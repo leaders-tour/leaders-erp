@@ -76,7 +76,10 @@ export class AuthService {
     });
 
     this.issueRefreshToken(metadata.res, refreshToken, refreshTokenExpiresAt);
-    return this.buildAuthPayload(employee);
+    return {
+      ...this.buildAuthPayload(employee),
+      refreshToken,
+    };
   }
 
   private async ensureAdminFloor(employeeId: string, nextRole: 'ADMIN' | 'STAFF' | 'OPS_STAFF', nextIsActive: boolean): Promise<void> {

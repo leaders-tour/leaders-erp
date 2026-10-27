@@ -25,6 +25,7 @@ type AuthPayload {
   accessToken: String!
   employee: Employee!
   expiresAt: DateTime!
+  refreshToken: String
 }
 
 input LoginInput {
@@ -64,8 +65,8 @@ extend type Query {
 extend type Mutation {
   login(input: LoginInput!): AuthPayload!
   registerEmployee(input: EmployeeSelfSignupInput!): AuthPayload!
-  refreshAccessToken: AuthPayload!
-  logout: Boolean!
+  refreshAccessToken(refreshToken: String): AuthPayload!
+  logout(refreshToken: String): Boolean!
 
   createEmployee(input: EmployeeCreateInput!): Employee!
   updateEmployee(id: ID!, input: EmployeeUpdateInput!): Employee!

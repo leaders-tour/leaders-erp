@@ -1,6 +1,15 @@
 import { EmployeeRole } from '@tour/domain';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { GRAPHQL_URL } from '../../lib/graphql-endpoint';
+import {
+  AUTH_SESSION_STORAGE_KEY,
+  clearAuthSession,
+  isAccessTokenFresh,
+  readAuthSession,
+  shouldClearSessionOnRefreshFailure,
+  parseStoredAuthSession,
+  writeAuthSession,
+} from './session-storage';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -15,6 +24,7 @@ interface AuthPayload {
   accessToken: string;
   employee: SessionEmployee;
   expiresAt: string;
+  refreshToken?: string | null;
 }
 
 const PDF_RENDER_AUTH_SESSION_STORAGE_KEY = 'tour_estimate_pdf_auth_session';
@@ -37,6 +47,7 @@ const LOGIN_MUTATION = `
     login(input: $input) {
       accessToken
       expiresAt
+      refreshToken
       employee {
         id
         name
@@ -52,6 +63,7 @@ const REGISTER_MUTATION = `
     registerEmployee(input: $input) {
       accessToken
       expiresAt
+      refreshToken
       employee {
         id
         name
@@ -63,10 +75,11 @@ const REGISTER_MUTATION = `
 `;
 
 const REFRESH_MUTATION = `
-  mutation RefreshAccessToken {
-    refreshAccessToken {
+  mutation RefreshAccessToken($refreshToken: String) {
+    refreshAccessToken(refreshToken: $refreshToken) {
       accessToken
       expiresAt
+      refreshToken
       employee {
         id
         name
@@ -78,8 +91,8 @@ const REFRESH_MUTATION = `
 `;
 
 const LOGOUT_MUTATION = `
-  mutation Logout {
-    logout
+  mutation Logout($refreshToken: String) {
+    logout(refreshToken: $refreshToken)
   }
 `;
 
@@ -155,6 +168,7 @@ export function AuthProvider({ children }: PropsWithChildren): JSX.Element {
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const accessTokenRef = useRef<string | null>(null);
   const expiresAtRef = useRef<string | null>(null);
+  const refreshTokenRef = useRef<string | null>(null);
   const statusRef = useRef<AuthStatus>('loading');
   const bootstrapSessionActiveRef = useRef(false);
   const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
@@ -162,22 +176,37 @@ export function AuthProvider({ children }: PropsWithChildren): JSX.Element {
   const applySession = useCallback((payload: AuthPayload, options?: { bootstrap?: boolean }): string => {
     accessTokenRef.current = payload.accessToken;
     expiresAtRef.current = payload.expiresAt;
+    if (payload.refreshToken && payload.refreshToken.trim().length > 0) {
+      refreshTokenRef.current = payload.refreshToken;
+    }
     bootstrapSessionActiveRef.current = options?.bootstrap === true;
     statusRef.current = 'authenticated';
     setEmployee(payload.employee);
     setExpiresAt(payload.expiresAt);
     setStatus('authenticated');
+
+    if (options?.bootstrap !== true && refreshTokenRef.current) {
+      writeAuthSession({
+        accessToken: payload.accessToken,
+        refreshToken: refreshTokenRef.current,
+        expiresAt: payload.expiresAt,
+        employee: payload.employee,
+      });
+    }
+
     return payload.accessToken;
   }, []);
 
   const clearSession = useCallback((): null => {
     accessTokenRef.current = null;
     expiresAtRef.current = null;
+    refreshTokenRef.current = null;
     bootstrapSessionActiveRef.current = false;
     statusRef.current = 'unauthenticated';
     setEmployee(null);
     setExpiresAt(null);
     setStatus('unauthenticated');
+    clearAuthSession();
     return null;
   }, []);
 
@@ -186,9 +215,22 @@ export function AuthProvider({ children }: PropsWithChildren): JSX.Element {
       return refreshPromiseRef.current;
     }
 
-    const promise = requestGraphql<{ refreshAccessToken: AuthPayload }>(REFRESH_MUTATION)
+    const promise = requestGraphql<{ refreshAccessToken: AuthPayload }>(REFRESH_MUTATION, {
+      refreshToken: refreshTokenRef.current,
+    })
       .then((data) => applySession(data.refreshAccessToken, { bootstrap: false }))
-      .catch(() => clearSession())
+      .catch((error: unknown) => {
+        if (
+          shouldClearSessionOnRefreshFailure({
+            error,
+            expiresAt: expiresAtRef.current,
+            nowMs: Date.now(),
+          })
+        ) {
+          return clearSession();
+        }
+        return accessTokenRef.current;
+      })
       .finally(() => {
         refreshPromiseRef.current = null;
       });
@@ -204,8 +246,45 @@ export function AuthProvider({ children }: PropsWithChildren): JSX.Element {
       return;
     }
 
+    const stored = readAuthSession();
+    if (stored) {
+      refreshTokenRef.current = stored.refreshToken;
+      applySession(stored, { bootstrap: false });
+    }
+
     void refreshSession();
   }, [applySession, refreshSession]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== AUTH_SESSION_STORAGE_KEY) {
+        return;
+      }
+      if (event.newValue == null) {
+        accessTokenRef.current = null;
+        expiresAtRef.current = null;
+        refreshTokenRef.current = null;
+        bootstrapSessionActiveRef.current = false;
+        statusRef.current = 'unauthenticated';
+        setEmployee(null);
+        setExpiresAt(null);
+        setStatus('unauthenticated');
+        return;
+      }
+
+      try {
+        const stored = parseStoredAuthSession(JSON.parse(event.newValue) as unknown);
+        if (stored) {
+          applySession(stored, { bootstrap: false });
+        }
+      } catch {
+        // Ignore malformed updates from other tabs.
+      }
+    };
+
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [applySession]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<void> => {
@@ -229,7 +308,9 @@ export function AuthProvider({ children }: PropsWithChildren): JSX.Element {
 
   const logout = useCallback(async (): Promise<void> => {
     try {
-      await requestGraphql<{ logout: boolean }>(LOGOUT_MUTATION);
+      await requestGraphql<{ logout: boolean }>(LOGOUT_MUTATION, {
+        refreshToken: refreshTokenRef.current,
+      });
     } catch (_error) {
       // Session may already be gone; local state still needs to clear.
     }
@@ -245,7 +326,7 @@ export function AuthProvider({ children }: PropsWithChildren): JSX.Element {
             return accessTokenRef.current;
           }
 
-          if (!bootstrapSessionActiveRef.current && expiresAtTime - Date.now() > 30_000) {
+          if (!bootstrapSessionActiveRef.current && isAccessTokenFresh(expiresAtRef.current, Date.now())) {
             return accessTokenRef.current;
           }
         }

@@ -1,3 +1,4 @@
+import { refreshTokenArgSchema } from '@tour/validation';
 import type { AppContext } from '../../context';
 import { requireAdmin, requireEmployee } from '../../lib/auth-guards';
 import { AuthService } from './auth.service';
@@ -39,6 +40,19 @@ interface IdArgs {
   id: string;
 }
 
+interface RefreshTokenArgs {
+  refreshToken?: string | null;
+}
+
+function resolveRefreshToken(args: RefreshTokenArgs, cookieToken: string | null): string | null {
+  const parsed = refreshTokenArgSchema.safeParse(args);
+  const fromArgs = parsed.success ? parsed.data.refreshToken?.trim() : undefined;
+  if (fromArgs && fromArgs.length > 0) {
+    return fromArgs;
+  }
+  return cookieToken;
+}
+
 export const authResolver = {
   Query: {
     me: (_parent: unknown, _args: unknown, ctx: AppContext) => new AuthService(ctx.prisma).me(requireEmployee(ctx)),
@@ -56,10 +70,10 @@ export const authResolver = {
         res: ctx.res,
         userAgent: Array.isArray(ctx.req.headers['user-agent']) ? ctx.req.headers['user-agent'][0] : ctx.req.headers['user-agent'],
       }),
-    refreshAccessToken: (_parent: unknown, _args: unknown, ctx: AppContext) =>
-      new AuthService(ctx.prisma).refreshAccessToken(ctx.refreshToken, { res: ctx.res }),
-    logout: (_parent: unknown, _args: unknown, ctx: AppContext) =>
-      new AuthService(ctx.prisma).logout(ctx.refreshToken, { res: ctx.res }),
+    refreshAccessToken: (_parent: unknown, args: RefreshTokenArgs, ctx: AppContext) =>
+      new AuthService(ctx.prisma).refreshAccessToken(resolveRefreshToken(args, ctx.refreshToken), { res: ctx.res }),
+    logout: (_parent: unknown, args: RefreshTokenArgs, ctx: AppContext) =>
+      new AuthService(ctx.prisma).logout(resolveRefreshToken(args, ctx.refreshToken), { res: ctx.res }),
     createEmployee: (_parent: unknown, args: EmployeeCreateArgs, ctx: AppContext) => {
       requireAdmin(ctx);
       return new AuthService(ctx.prisma).createEmployee(args.input);
