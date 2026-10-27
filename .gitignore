@@ -10,3 +10,6 @@ apps/web/src/generated/graphql.ts
 secrets
 tmp/artifacts
 infra/prisma/prisma/migrations_legacy
+
+# Local browser screenshots, snapshots and console logs
+.playwright-mcp/
