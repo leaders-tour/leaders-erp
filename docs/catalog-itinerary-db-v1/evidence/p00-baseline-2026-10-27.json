@@ -1,0 +1,1073 @@
+{
+  "capturedAt": "2026-10-27T12:55:17.366Z",
+  "mode": "SELECT and HTTP GET only",
+  "environment": {
+    "apiAndPrismaDatabaseUrlEqual": true,
+    "dbTargetFingerprint": "a7135a71b01bdc8d5e0ead7717180590834068b4dbcbbd76687cc7e21227c815",
+    "databaseKind": "mysql:",
+    "remoteDatabase": true,
+    "productionConfirmedByUser": true,
+    "separateValidationDatabaseConfirmedAbsent": true,
+    "supabaseUrlConfigured": true,
+    "supabaseServerKeyConfigured": true,
+    "mapsBrowserKeyConfigured": true
+  },
+  "database": {
+    "server": {
+      "version": "8.4.8",
+      "serverReadOnly": 0
+    },
+    "migrations": {
+      "localCount": 155,
+      "totalHistoryRows": 166,
+      "completedCount": 155,
+      "rolledBackCount": 11,
+      "unresolvedFailures": [],
+      "localNotApplied": [],
+      "appliedNotLocal": [],
+      "checksumMismatches": [],
+      "latestApplied": "20261019140000_add_catalog_route_estimate_rule"
+    },
+    "counts": {
+      "CatalogRegion": 4,
+      "CatalogPlace": 57,
+      "CatalogPlaceRegion": 48,
+      "CatalogVisitLink": 345,
+      "CatalogRoute": 13,
+      "CatalogRouteObservation": 44,
+      "CatalogElement": 8,
+      "CatalogElementItem": 5,
+      "CatalogBlock": 6,
+      "CatalogBlockItem": 2,
+      "CatalogBlockPlacement": 0,
+      "CatalogJourney": 0,
+      "CatalogJourneyPlacement": 0,
+      "CatalogChangeLog": 93,
+      "Accommodation": 132,
+      "AccommodationOption": 547,
+      "Employee": 12,
+      "Guide": 132,
+      "ConfirmedTrip": 445,
+      "ConfirmationDocument": 689
+    },
+    "employeeRoles": [
+      {
+        "role": "STAFF",
+        "isActive": 0,
+        "count": 2
+      },
+      {
+        "role": "ADMIN",
+        "isActive": 1,
+        "count": 3
+      },
+      {
+        "role": "STAFF",
+        "isActive": 1,
+        "count": 3
+      },
+      {
+        "role": "OPS_STAFF",
+        "isActive": 1,
+        "count": 4
+      }
+    ],
+    "guideLinks": [
+      {
+        "total": 132,
+        "linked": "1"
+      }
+    ],
+    "accommodationCoverage": [
+      {
+        "options": 547,
+        "offSeasonSet": "506",
+        "peakSeasonSet": "498",
+        "capacitySet": "535"
+      }
+    ],
+    "placeCoverage": [
+      {
+        "total": 57,
+        "lodgingLinked": "1",
+        "withoutCoordinates": "1",
+        "coordinateHalfMissing": "0",
+        "coordinatesOutOfRange": "0"
+      }
+    ],
+    "placeTypes": [
+      {
+        "placeType": "LODGING",
+        "count": 12
+      },
+      {
+        "placeType": "RESTAURANT",
+        "count": 5
+      },
+      {
+        "placeType": "EXPERIENCE",
+        "count": 35
+      },
+      {
+        "placeType": "MEETING",
+        "count": 1
+      },
+      {
+        "placeType": "GATE",
+        "count": 1
+      },
+      {
+        "placeType": "AREA",
+        "count": 3
+      }
+    ],
+    "elementKinds": [
+      {
+        "kind": "EXPERIENCE",
+        "composition": "SINGLE",
+        "lifecycleStatus": "ACTIVE",
+        "count": 3
+      },
+      {
+        "kind": "MEETING",
+        "composition": "SINGLE",
+        "lifecycleStatus": "ACTIVE",
+        "count": 1
+      },
+      {
+        "kind": "MEAL",
+        "composition": "SINGLE",
+        "lifecycleStatus": "ACTIVE",
+        "count": 1
+      },
+      {
+        "kind": "MIXED",
+        "composition": "SET",
+        "lifecycleStatus": "ACTIVE",
+        "count": 1
+      },
+      {
+        "kind": "EXPERIENCE",
+        "composition": "SET",
+        "lifecycleStatus": "ACTIVE",
+        "count": 1
+      },
+      {
+        "kind": "TRANSFER",
+        "composition": "SINGLE",
+        "lifecycleStatus": "ACTIVE",
+        "count": 1
+      }
+    ],
+    "blockShapes": [
+      {
+        "shape": "DAY",
+        "count": 5
+      },
+      {
+        "shape": "SET",
+        "count": 1
+      }
+    ],
+    "visitStatuses": [
+      {
+        "status": "AUTO",
+        "count": 60
+      },
+      {
+        "status": "UNLINKED",
+        "count": 284
+      },
+      {
+        "status": "MANUAL",
+        "count": 1
+      }
+    ],
+    "observationStatuses": [
+      {
+        "status": "AUTO",
+        "manualIncludeOverride": 1,
+        "includeElapsed": 1,
+        "includeDistance": 1,
+        "count": 2
+      },
+      {
+        "status": "HOLD",
+        "manualIncludeOverride": 0,
+        "includeElapsed": 0,
+        "includeDistance": 0,
+        "count": 22
+      },
+      {
+        "status": "AUTO",
+        "manualIncludeOverride": 0,
+        "includeElapsed": 1,
+        "includeDistance": 0,
+        "count": 13
+      },
+      {
+        "status": "AUTO",
+        "manualIncludeOverride": 0,
+        "includeElapsed": 1,
+        "includeDistance": 1,
+        "count": 7
+      }
+    ],
+    "logActors": [
+      {
+        "actorKind": "literal_staff",
+        "count": 93
+      }
+    ],
+    "duplicateCodes": {
+      "CatalogRegion": 0,
+      "CatalogPlace": 0,
+      "CatalogRoute": 0,
+      "CatalogElement": 0,
+      "CatalogBlock": 0,
+      "CatalogJourney": 0
+    },
+    "foreignKeyCount": 23,
+    "orphans": {
+      "CatalogBlockItem.memberBlockId": 0,
+      "CatalogBlockItem.setBlockId": 0,
+      "CatalogBlockPlacement.blockId": 0,
+      "CatalogBlockPlacement.elementId": 0,
+      "CatalogElement.defaultPlaceId": 0,
+      "CatalogElementItem.memberElementId": 0,
+      "CatalogElementItem.setElementId": 0,
+      "CatalogJourneyPlacement.blockId": 0,
+      "CatalogJourneyPlacement.journeyId": 0,
+      "CatalogPlace.accommodationId": 0,
+      "CatalogPlace.parentPlaceId": 0,
+      "CatalogPlace.regionId": 0,
+      "CatalogPlaceRegion.placeId": 0,
+      "CatalogPlaceRegion.regionId": 0,
+      "CatalogRoute.fromPlaceId": 0,
+      "CatalogRoute.regionId": 0,
+      "CatalogRoute.toPlaceId": 0,
+      "CatalogRouteObservation.fromPlaceId": 0,
+      "CatalogRouteObservation.fromVisitLinkId": 0,
+      "CatalogRouteObservation.routeId": 0,
+      "CatalogRouteObservation.toPlaceId": 0,
+      "CatalogRouteObservation.toVisitLinkId": 0,
+      "CatalogVisitLink.placeId": 0
+    },
+    "cycles": {
+      "placeParent": 0,
+      "elementSet": 0,
+      "blockSet": 0
+    },
+    "rangeAnomalies": {
+      "blockPlacement": [
+        {
+          "n": 0
+        }
+      ],
+      "journeyPlacement": [
+        {
+          "n": 0
+        }
+      ],
+      "observationNegativeTime": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    "relevantColumns": [
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "id",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "accommodationId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "roomType",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "level",
+        "COLUMN_TYPE": "enum('LV2','LV3','LV4','LV5')",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "LV3"
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "priceOffSeason",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "pricePeakSeason",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "priceCurrencyCode",
+        "COLUMN_TYPE": "enum('MNT','USD')",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "MNT"
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "paymentMethod",
+        "COLUMN_TYPE": "enum('PER_PERSON','PER_ROOM')",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "mealCostPerServing",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "mealIncluded",
+        "COLUMN_TYPE": "tinyint(1)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "0"
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "googleMapsUrl",
+        "COLUMN_TYPE": "text",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "imageUrls",
+        "COLUMN_TYPE": "json",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "note",
+        "COLUMN_TYPE": "text",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "createdAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "CURRENT_TIMESTAMP(3)"
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "updatedAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "AccommodationOption",
+        "COLUMN_NAME": "capacity",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "id",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "code",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "name",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "placeType",
+        "COLUMN_TYPE": "enum('LODGING','RESTAURANT','EXPERIENCE','MEETING','GATE','MART','HOSPITAL','AIRPORT','OTHER','AREA')",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "country",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "몽골"
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "regionId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "parentPlaceId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "latitude",
+        "COLUMN_TYPE": "double",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "longitude",
+        "COLUMN_TYPE": "double",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "lodgingLevel",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "rateSummary",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "linkLabel",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "status",
+        "COLUMN_TYPE": "enum('ACTIVE','INACTIVE')",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "ACTIVE"
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "sortOrder",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "0"
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "createdAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "CURRENT_TIMESTAMP(3)"
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "updatedAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "displayName",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "internalNote",
+        "COLUMN_TYPE": "text",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "accommodationId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "visitRadiusM",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "visitJudgmentType",
+        "COLUMN_TYPE": "enum('PASS','STAY')",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "visitMinStayMinutes",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogPlace",
+        "COLUMN_NAME": "otherTypeLabel",
+        "COLUMN_TYPE": "varchar(40)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "id",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "code",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "name",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "regionId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "fromPlaceId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "toPlaceId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "averageDistanceKm",
+        "COLUMN_TYPE": "double",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "averageTravelHours",
+        "COLUMN_TYPE": "double",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "status",
+        "COLUMN_TYPE": "enum('ACTIVE','INACTIVE')",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "ACTIVE"
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "sortOrder",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "0"
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "createdAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "CURRENT_TIMESTAMP(3)"
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "updatedAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "estimateMode",
+        "COLUMN_TYPE": "enum('AUTO','MANUAL')",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "AUTO"
+      },
+      {
+        "TABLE_NAME": "CatalogRoute",
+        "COLUMN_NAME": "bufferMinutes",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "0"
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "id",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "fromVisitLinkId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "toVisitLinkId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "projectId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "fromPlaceId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "toPlaceId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "routeId",
+        "COLUMN_TYPE": "varchar(191)",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "departedAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "arrivedAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "elapsedMs",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "distanceKm",
+        "COLUMN_TYPE": "double",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "maxGapMinutes",
+        "COLUMN_TYPE": "int",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "includeDistance",
+        "COLUMN_TYPE": "tinyint(1)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "includeElapsed",
+        "COLUMN_TYPE": "tinyint(1)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "status",
+        "COLUMN_TYPE": "enum('AUTO','HOLD')",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "holdReason",
+        "COLUMN_TYPE": "enum('GAP','JUMP','NO_PATH')",
+        "IS_NULLABLE": "YES",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "path",
+        "COLUMN_TYPE": "json",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "analyzedAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "createdAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "CURRENT_TIMESTAMP(3)"
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "updatedAt",
+        "COLUMN_TYPE": "datetime(3)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "TABLE_NAME": "CatalogRouteObservation",
+        "COLUMN_NAME": "manualIncludeOverride",
+        "COLUMN_TYPE": "tinyint(1)",
+        "IS_NULLABLE": "NO",
+        "COLUMN_DEFAULT": "0"
+      }
+    ],
+    "missingCatalogScalarColumns": [],
+    "seedIdOverlap": {
+      "CatalogRegion": {
+        "total": 4,
+        "idOccursInMigrationLiteral": 3
+      },
+      "CatalogPlace": {
+        "total": 57,
+        "idOccursInMigrationLiteral": 9
+      },
+      "CatalogRoute": {
+        "total": 13,
+        "idOccursInMigrationLiteral": 2
+      },
+      "CatalogElement": {
+        "total": 8,
+        "idOccursInMigrationLiteral": 8
+      },
+      "CatalogBlock": {
+        "total": 6,
+        "idOccursInMigrationLiteral": 6
+      },
+      "CatalogJourney": {
+        "total": 0,
+        "idOccursInMigrationLiteral": 0
+      }
+    }
+  },
+  "external": {
+    "supabase": {
+      "location_logs": {
+        "fields": [
+          "client_id",
+          "user_id",
+          "project_id",
+          "lat",
+          "lng",
+          "accuracy",
+          "timestamp",
+          "source",
+          "created_at"
+        ],
+        "ok": true,
+        "status": 200,
+        "sampleRows": 1,
+        "fieldNonNullInSample": {
+          "client_id": true,
+          "user_id": true,
+          "project_id": true,
+          "lat": true,
+          "lng": true,
+          "accuracy": true,
+          "timestamp": true,
+          "source": true,
+          "created_at": true
+        }
+      },
+      "place_visits": {
+        "fields": [
+          "id",
+          "user_id",
+          "project_id",
+          "segment_id",
+          "center_lat",
+          "center_lng",
+          "started_at",
+          "ended_at",
+          "duration_ms",
+          "radius_meters",
+          "point_count",
+          "representative_location_log_client_id",
+          "created_at"
+        ],
+        "ok": true,
+        "status": 200,
+        "sampleRows": 1,
+        "fieldNonNullInSample": {
+          "id": true,
+          "user_id": true,
+          "project_id": true,
+          "segment_id": false,
+          "center_lat": true,
+          "center_lng": true,
+          "started_at": true,
+          "ended_at": true,
+          "duration_ms": true,
+          "radius_meters": true,
+          "point_count": true,
+          "representative_location_log_client_id": true,
+          "created_at": true
+        }
+      },
+      "projects": {
+        "fields": [
+          "id",
+          "name",
+          "started_at",
+          "scheduled_ended_at",
+          "ended_at",
+          "is_active"
+        ],
+        "ok": true,
+        "status": 200,
+        "sampleRows": 1,
+        "fieldNonNullInSample": {
+          "id": true,
+          "name": true,
+          "started_at": true,
+          "scheduled_ended_at": true,
+          "ended_at": true,
+          "is_active": true
+        }
+      }
+    },
+    "optionalFieldProbes": {
+      "location_logs.device_id": {
+        "ok": false,
+        "status": 400,
+        "code": "42703"
+      },
+      "location_logs.received_at": {
+        "ok": false,
+        "status": 400,
+        "code": "42703"
+      },
+      "location_logs.recorded_at": {
+        "ok": false,
+        "status": 400,
+        "code": "42703"
+      }
+    }
+  },
+  "schemaDrift": {
+    "capturedAt": "2026-10-27T12:57:38.598Z",
+    "diffExitCode": 2,
+    "affectedTables": [
+      "CalendarNote",
+      "ConfirmedTripLodgingOption",
+      "CatalogPlace",
+      "ConfirmedTripLodging",
+      "PlanStop",
+      "PlanVersionMeta",
+      "PricingRule",
+      "User"
+    ],
+    "columns": [
+      {
+        "table": "CalendarNote",
+        "column": "id",
+        "metadata": {
+          "COLUMN_TYPE": "varchar(36)",
+          "IS_NULLABLE": "NO",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 36,
+          "over191": "0"
+        }
+      },
+      {
+        "table": "CalendarNote",
+        "column": "confirmedTripId",
+        "metadata": {
+          "COLUMN_TYPE": "varchar(36)",
+          "IS_NULLABLE": "YES",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 36,
+          "over191": "0"
+        }
+      },
+      {
+        "table": "CatalogPlace",
+        "column": "internalNote",
+        "metadata": {
+          "COLUMN_TYPE": "text",
+          "IS_NULLABLE": "YES",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 36,
+          "over191": "0"
+        }
+      },
+      {
+        "table": "ConfirmedTripLodging",
+        "column": "bookingMemo",
+        "metadata": {
+          "COLUMN_TYPE": "text",
+          "IS_NULLABLE": "YES",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 116,
+          "over191": "0"
+        }
+      },
+      {
+        "table": "PlanStop",
+        "column": "movementIntensityColorOverride",
+        "metadata": {
+          "COLUMN_TYPE": "varchar(7)",
+          "IS_NULLABLE": "YES",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 7,
+          "over191": "0"
+        }
+      },
+      {
+        "table": "PlanVersionMeta",
+        "column": "movementIntensityColorOverride",
+        "metadata": {
+          "COLUMN_TYPE": "varchar(7)",
+          "IS_NULLABLE": "YES",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 7,
+          "over191": "0"
+        }
+      },
+      {
+        "table": "PlanVersionMeta",
+        "column": "vehicleDisplayNote",
+        "metadata": {
+          "COLUMN_TYPE": "varchar(200)",
+          "IS_NULLABLE": "YES",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 25,
+          "over191": "0"
+        }
+      },
+      {
+        "table": "User",
+        "column": "nameDisambiguator",
+        "metadata": {
+          "COLUMN_TYPE": "varchar(8)",
+          "IS_NULLABLE": "YES",
+          "COLUMN_DEFAULT": null
+        },
+        "lengths": {
+          "maximumLength": 1,
+          "over191": "0"
+        }
+      }
+    ],
+    "pricingColumns": [
+      {
+        "COLUMN_NAME": "targetLineCode",
+        "COLUMN_TYPE": "enum('BASE','BASE_UPLIFT_5PLUS_5PCT','BASE_UPLIFT_5PLUS_10PCT','LONG_DISTANCE','NIGHT_TRAIN','HIACE','EXTRA_LODGING','LODGING_SELECTION','EARLY','EXTEND','MANUAL_ADJUSTMENT')",
+        "COLUMN_DEFAULT": null
+      },
+      {
+        "COLUMN_NAME": "title",
+        "COLUMN_TYPE": "varchar(191)",
+        "COLUMN_DEFAULT": ""
+      }
+    ]
+  },
+  "traceability": {
+    "tasks": 84,
+    "unique_tasks": 84,
+    "issues": 27,
+    "screens": 32,
+    "acceptance": 54,
+    "review_cases": 12,
+    "undefined_task_references": []
+  },
+  "schemaDiffExecuted": false,
+  "businessDataModified": false
+}

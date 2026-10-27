@@ -1,0 +1,1000 @@
+{
+  "schemaVersion": 1,
+  "synthetic": true,
+  "productionImportAllowed": false,
+  "purpose": "P00 contract fixtures; not an implemented API payload or executed acceptance test",
+  "timezone": "Asia/Ulaanbaatar",
+  "currency": "MNT",
+  "amountsAreTestValues": true,
+  "travellerIds": [
+    "TEST_TRAVELLER_1",
+    "TEST_TRAVELLER_2",
+    "TEST_TRAVELLER_3",
+    "TEST_TRAVELLER_4",
+    "TEST_TRAVELLER_5",
+    "TEST_TRAVELLER_6"
+  ],
+  "guideIds": [
+    "TEST_GUIDE_1"
+  ],
+  "groups": {
+    "arrivalA": [
+      "TEST_TRAVELLER_1",
+      "TEST_TRAVELLER_2",
+      "TEST_TRAVELLER_3",
+      "TEST_TRAVELLER_4"
+    ],
+    "arrivalB": [
+      "TEST_TRAVELLER_5",
+      "TEST_TRAVELLER_6"
+    ],
+    "activityC": [
+      "TEST_TRAVELLER_1",
+      "TEST_TRAVELLER_2"
+    ],
+    "activityD": [
+      "TEST_TRAVELLER_3",
+      "TEST_TRAVELLER_4",
+      "TEST_TRAVELLER_5",
+      "TEST_TRAVELLER_6"
+    ]
+  },
+  "policyForTestsOnly": {
+    "visitRadiusM": 50,
+    "stayMinimumMinutes": 5,
+    "distanceGapMinutes": 10,
+    "rounding": "explicit per case; production D02/D03 undecided"
+  },
+  "contexts": [
+    {
+      "id": "G01",
+      "requirementIds": [
+        "G01",
+        "C01",
+        "E01"
+      ],
+      "sourceJourney": {
+        "id": "TEST_JOURNEY_SOURCE",
+        "version": 3
+      },
+      "usageId": "TEST_USAGE_ARRIVAL",
+      "preStay": {
+        "executionId": "TEST_STAY_1",
+        "participants": [
+          "TEST_TRAVELLER_1",
+          "TEST_TRAVELLER_2",
+          "TEST_TRAVELLER_3",
+          "TEST_TRAVELLER_4"
+        ],
+        "nightCount": 1,
+        "companyProvides": true,
+        "customerCharge": 0,
+        "companyCost": 100
+      },
+      "arrivalGroups": {
+        "first": [
+          "TEST_TRAVELLER_1",
+          "TEST_TRAVELLER_2",
+          "TEST_TRAVELLER_3",
+          "TEST_TRAVELLER_4"
+        ],
+        "later": [
+          "TEST_TRAVELLER_5",
+          "TEST_TRAVELLER_6"
+        ]
+      },
+      "expected": {
+        "afterJoinTravellerCount": 6,
+        "guideNotInTravellerCount": true,
+        "sourceUnchanged": true,
+        "preStayChargedOnce": true
+      }
+    },
+    {
+      "id": "G02",
+      "requirementIds": [
+        "G02",
+        "C07",
+        "B08"
+      ],
+      "usageId": "TEST_USAGE_REGROUP",
+      "before": {
+        "10:00-11:00": {
+          "A": [
+            "TEST_TRAVELLER_1",
+            "TEST_TRAVELLER_2",
+            "TEST_TRAVELLER_3",
+            "TEST_TRAVELLER_4"
+          ],
+          "B": [
+            "TEST_TRAVELLER_5",
+            "TEST_TRAVELLER_6"
+          ]
+        }
+      },
+      "edit": {
+        "11:00-12:00": {
+          "C": [
+            "TEST_TRAVELLER_1",
+            "TEST_TRAVELLER_2"
+          ],
+          "D": [
+            "TEST_TRAVELLER_3",
+            "TEST_TRAVELLER_4",
+            "TEST_TRAVELLER_5",
+            "TEST_TRAVELLER_6"
+          ]
+        }
+      },
+      "joinAfter": "12:00",
+      "expected": {
+        "travellerCount": 6,
+        "earlierGroupMembershipUnchanged": true,
+        "commonCostMultiplicity": 1,
+        "sourceJourneyUnchanged": true,
+        "plannedNonParticipantIsFailure": false
+      }
+    },
+    {
+      "id": "G03",
+      "requirementIds": [
+        "G03",
+        "C01",
+        "C05"
+      ],
+      "usageId": "TEST_USAGE_RAIL",
+      "rail": {
+        "executionId": "TEST_NIGHT_RAIL",
+        "start": "2026-09-14T21:00:00+08:00",
+        "end": "2026-09-15T05:00:00+08:00",
+        "travellers": [
+          "TEST_TRAVELLER_1",
+          "TEST_TRAVELLER_2",
+          "TEST_TRAVELLER_3",
+          "TEST_TRAVELLER_4"
+        ],
+        "guides": [
+          "TEST_GUIDE_1"
+        ],
+        "cost": 80
+      },
+      "vehicle": {
+        "executionId": "TEST_CAR_1",
+        "travellers": [
+          "TEST_TRAVELLER_5",
+          "TEST_TRAVELLER_6"
+        ]
+      },
+      "hotel": {
+        "executionId": "TEST_NIGHT_STAY",
+        "nightCount": 1,
+        "cost": 100
+      },
+      "conflict": {
+        "previousEnd": "2026-09-15T11:00:00+08:00",
+        "nextFixedStart": "2026-09-15T09:00:00+08:00"
+      },
+      "expected": {
+        "railMinutes": 480,
+        "railSeats": 5,
+        "travellerTotal": 6,
+        "railCostMultiplicity": 1,
+        "hotelCostMultiplicity": 1,
+        "fixedTimeConflict": true
+      }
+    },
+    {
+      "id": "G04",
+      "requirementIds": [
+        "G04",
+        "D06",
+        "E04"
+      ],
+      "sourceVersions": [
+        {
+          "version": 1,
+          "minutes": 60
+        },
+        {
+          "version": 2,
+          "minutes": 45
+        },
+        {
+          "version": 3,
+          "minutes": 60,
+          "restoredFromVersion": 1
+        }
+      ],
+      "parents": [
+        {
+          "id": "TEST_PARENT_1",
+          "selected": true,
+          "minutes": 45,
+          "manual": false,
+          "replaceText": true
+        },
+        {
+          "id": "TEST_PARENT_2",
+          "selected": true,
+          "minutes": 45,
+          "manual": false,
+          "replaceText": false
+        },
+        {
+          "id": "TEST_PARENT_3",
+          "selected": true,
+          "minutes": 40,
+          "manual": true,
+          "replaceText": false
+        },
+        {
+          "id": "TEST_PARENT_4",
+          "selected": false,
+          "minutes": 45,
+          "manual": false,
+          "replaceText": false
+        },
+        {
+          "id": "TEST_PARENT_5",
+          "selected": false,
+          "minutes": 45,
+          "manual": false,
+          "replaceText": false
+        },
+        {
+          "id": "TEST_PARENT_6",
+          "selected": false,
+          "minutes": 45,
+          "manual": false,
+          "replaceText": false
+        }
+      ],
+      "expected": {
+        "newParentVersions": 3,
+        "changedTimeValues": 2,
+        "manualMinutes": 40,
+        "replacedTexts": 1,
+        "unselectedParentsUnchanged": true
+      }
+    },
+    {
+      "id": "PARTIAL_FIELDS",
+      "requirementIds": [
+        "R01",
+        "D06"
+      ],
+      "v1": {
+        "minutes": 60,
+        "cost": 10
+      },
+      "v2": {
+        "minutes": 45,
+        "cost": 20
+      },
+      "selectedFields": [
+        "minutes"
+      ],
+      "expected": {
+        "minutes": 45,
+        "cost": 10,
+        "costProvenance": {
+          "kind": "reference",
+          "version": 1
+        },
+        "costMustNotBecomeManual": true
+      }
+    },
+    {
+      "id": "RESET_OVERRIDE",
+      "requirementIds": [
+        "R02",
+        "B03"
+      ],
+      "cases": [
+        {
+          "reference": 60,
+          "manual": 60,
+          "expectedAfterReset": 60,
+          "provenanceChanges": true
+        },
+        {
+          "referenceState": "UNDETERMINED",
+          "manual": 40,
+          "expectedStateAfterReset": "UNDETERMINED"
+        },
+        {
+          "reference": 0,
+          "manual": 40,
+          "expectedAfterReset": 0
+        }
+      ],
+      "expected": {
+        "nullClearAndAbsentOverrideDistinct": true,
+        "resetDoesNotAdoptLatestImplicitly": true
+      }
+    },
+    {
+      "id": "NESTED_REPEAT",
+      "requirementIds": [
+        "B04",
+        "B05",
+        "C01"
+      ],
+      "sourceSet": "TEST_SET_A",
+      "placements": [
+        {
+          "id": "TEST_PLACEMENT_1",
+          "child": "TEST_ELEMENT_A",
+          "executionId": "TEST_EXECUTION_1"
+        },
+        {
+          "id": "TEST_PLACEMENT_2",
+          "child": "TEST_ELEMENT_A",
+          "executionId": "TEST_EXECUTION_2"
+        }
+      ],
+      "midnightDisplayFragments": [
+        {
+          "day": 1,
+          "executionId": "TEST_EXECUTION_1"
+        },
+        {
+          "day": 2,
+          "executionId": "TEST_EXECUTION_1"
+        }
+      ],
+      "invalidCycle": [
+        [
+          "TEST_SET_A",
+          "TEST_SET_B"
+        ],
+        [
+          "TEST_SET_B",
+          "TEST_SET_A"
+        ]
+      ],
+      "expected": {
+        "repeatedExecutionCount": 2,
+        "midnightExecutionCount": 1,
+        "cycleRejected": true
+      }
+    },
+    {
+      "id": "STOP_TIME",
+      "requirementIds": [
+        "R04",
+        "F05"
+      ],
+      "rawElapsedMinutes": 39,
+      "unclassifiedStop": {
+        "startMinute": 12,
+        "endMinute": 19
+      },
+      "confirmedStops": [
+        {
+          "startMinute": 12,
+          "endMinute": 17
+        },
+        {
+          "startMinute": 15,
+          "endMinute": 19
+        }
+      ],
+      "linkedSeparateElementMinutes": 7,
+      "expected": {
+        "unclassifiedElapsedMinutes": 39,
+        "confirmedStopUnionMinutes": 7,
+        "separatedTravelMinutes": 32,
+        "combinedScheduleMinutes": 39
+      }
+    },
+    {
+      "id": "TIME_RANGE",
+      "requirementIds": [
+        "R05",
+        "F03"
+      ],
+      "departure": [
+        "2026-09-15T08:59:00+08:00",
+        "2026-09-15T09:01:00+08:00"
+      ],
+      "arrival": [
+        "2026-09-15T09:31:00+08:00",
+        "2026-09-15T09:32:00+08:00"
+      ],
+      "manualCorrection": {
+        "at": "2026-09-15T09:00:00+08:00",
+        "source": "GUIDE_CONFIRMED",
+        "reason": "Synthetic independent clock check",
+        "employeeId": "TEST_EMPLOYEE_1"
+      },
+      "expected": {
+        "minimumMinutes": 30,
+        "maximumMinutes": 33,
+        "rawTimestampsPreserved": true,
+        "defaultExactMinute": null
+      }
+    },
+    {
+      "id": "GPS_RAW",
+      "requirementIds": [
+        "F02",
+        "F06",
+        "R09"
+      ],
+      "points": [
+        {
+          "eventId": "TEST_GPS_00",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:00:00+08:00",
+          "receivedAt": "2026-09-15T09:00:10+08:00",
+          "latitude": 47.0,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_01",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:01:00+08:00",
+          "receivedAt": "2026-09-15T09:01:10+08:00",
+          "latitude": 47.001,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_02",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:02:00+08:00",
+          "receivedAt": "2026-09-15T09:02:10+08:00",
+          "latitude": 47.002,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_03",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:03:00+08:00",
+          "receivedAt": "2026-09-15T09:03:10+08:00",
+          "latitude": 47.003,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_04",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:04:00+08:00",
+          "receivedAt": "2026-09-15T09:04:10+08:00",
+          "latitude": 47.004,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_05",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:05:00+08:00",
+          "receivedAt": "2026-09-15T09:05:10+08:00",
+          "latitude": 47.005,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_06",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:06:00+08:00",
+          "receivedAt": "2026-09-15T09:06:10+08:00",
+          "latitude": 47.006,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_07",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:07:00+08:00",
+          "receivedAt": "2026-09-15T09:07:10+08:00",
+          "latitude": 47.007,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_08",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:08:00+08:00",
+          "receivedAt": "2026-09-15T09:08:10+08:00",
+          "latitude": 47.008,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_09",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:09:00+08:00",
+          "receivedAt": "2026-09-15T09:09:10+08:00",
+          "latitude": 47.009,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_10",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:10:00+08:00",
+          "receivedAt": "2026-09-15T09:10:10+08:00",
+          "latitude": 47.01,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_11",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:11:00+08:00",
+          "receivedAt": "2026-09-15T09:11:10+08:00",
+          "latitude": 47.011,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_12",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:12:00+08:00",
+          "receivedAt": "2026-09-15T09:12:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_13",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:13:00+08:00",
+          "receivedAt": "2026-09-15T09:13:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_14",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:14:00+08:00",
+          "receivedAt": "2026-09-15T09:14:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_15",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:15:00+08:00",
+          "receivedAt": "2026-09-15T09:15:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_16",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:16:00+08:00",
+          "receivedAt": "2026-09-15T09:16:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_17",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:17:00+08:00",
+          "receivedAt": "2026-09-15T09:17:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_18",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:18:00+08:00",
+          "receivedAt": "2026-09-15T09:18:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_19",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:19:00+08:00",
+          "receivedAt": "2026-09-15T09:19:10+08:00",
+          "latitude": 47.012,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_20",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:20:00+08:00",
+          "receivedAt": "2026-09-15T09:20:10+08:00",
+          "latitude": 47.02,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_21",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:21:00+08:00",
+          "receivedAt": "2026-09-15T09:21:10+08:00",
+          "latitude": 47.021,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_22",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:22:00+08:00",
+          "receivedAt": "2026-09-15T09:22:10+08:00",
+          "latitude": 47.022,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_23",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:23:00+08:00",
+          "receivedAt": "2026-09-15T09:23:10+08:00",
+          "latitude": 47.023,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_24",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:24:00+08:00",
+          "receivedAt": "2026-09-15T09:24:10+08:00",
+          "latitude": 47.024,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_25",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:25:00+08:00",
+          "receivedAt": "2026-09-15T09:25:10+08:00",
+          "latitude": 47.025,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_26",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:26:00+08:00",
+          "receivedAt": "2026-09-15T09:26:10+08:00",
+          "latitude": 47.026,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_27",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:27:00+08:00",
+          "receivedAt": "2026-09-15T09:27:10+08:00",
+          "latitude": 47.027,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_28",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:28:00+08:00",
+          "receivedAt": "2026-09-15T09:28:10+08:00",
+          "latitude": 47.028,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_29",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:29:00+08:00",
+          "receivedAt": "2026-09-15T09:29:10+08:00",
+          "latitude": 47.029,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_30",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:30:00+08:00",
+          "receivedAt": "2026-09-15T09:30:10+08:00",
+          "latitude": 47.03,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_31",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:31:00+08:00",
+          "receivedAt": "2026-09-15T09:31:10+08:00",
+          "latitude": 47.031,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_32",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:32:00+08:00",
+          "receivedAt": "2026-09-15T09:32:10+08:00",
+          "latitude": 47.032,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_33",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:33:00+08:00",
+          "receivedAt": "2026-09-15T09:33:10+08:00",
+          "latitude": 47.033,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_34",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:34:00+08:00",
+          "receivedAt": "2026-09-15T09:34:10+08:00",
+          "latitude": 47.034,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_35",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:35:00+08:00",
+          "receivedAt": "2026-09-15T09:35:10+08:00",
+          "latitude": 47.035,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_36",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:36:00+08:00",
+          "receivedAt": "2026-09-15T09:36:10+08:00",
+          "latitude": 47.036,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_37",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:37:00+08:00",
+          "receivedAt": "2026-09-15T09:37:10+08:00",
+          "latitude": 47.037,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_38",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:38:00+08:00",
+          "receivedAt": "2026-09-15T09:38:10+08:00",
+          "latitude": 47.038,
+          "longitude": 106,
+          "accuracyM": 10
+        },
+        {
+          "eventId": "TEST_GPS_39",
+          "deviceId": "TEST_DEVICE_A",
+          "guideId": "TEST_GUIDE_1",
+          "recordedAt": "2026-09-15T09:39:00+08:00",
+          "receivedAt": "2026-09-15T09:39:10+08:00",
+          "latitude": 47.039,
+          "longitude": 106,
+          "accuracyM": 10
+        }
+      ],
+      "redeliveryEventId": "TEST_GPS_05",
+      "secondDevice": {
+        "deviceId": "TEST_DEVICE_B",
+        "physicalOccurrenceId": "TEST_PHYSICAL_MOVE_1"
+      },
+      "firstDevice": {
+        "deviceId": "TEST_DEVICE_A",
+        "physicalOccurrenceId": "TEST_PHYSICAL_MOVE_1"
+      },
+      "separateRevisit": {
+        "visitId": "TEST_REVISIT_2",
+        "physicalOccurrenceId": "TEST_PHYSICAL_MOVE_2"
+      },
+      "expected": {
+        "redeliveryCreatesNewEvent": false,
+        "sameMovementTwoDevicesSampleCount": 1,
+        "otherGroupCompletionInferred": false
+      }
+    },
+    {
+      "id": "GPS_GAP_JUMP",
+      "requirementIds": [
+        "F02",
+        "R09"
+      ],
+      "gap": [
+        "2026-09-15T09:00:00+08:00",
+        "2026-09-15T09:12:00+08:00"
+      ],
+      "sameTimestampPoints": [
+        {
+          "latitude": 47,
+          "longitude": 106,
+          "recordedAt": "2026-09-15T09:00:00+08:00"
+        },
+        {
+          "latitude": 48,
+          "longitude": 106,
+          "recordedAt": "2026-09-15T09:00:00+08:00"
+        }
+      ],
+      "manualFields": {
+        "includeElapsed": false
+      },
+      "automaticFieldsBefore": {
+        "includeDistance": false
+      },
+      "automaticFieldsAfterValidReanalysis": {
+        "includeDistance": true
+      },
+      "expected": {
+        "gapIsStay": false,
+        "sameTimeJumpIsZeroDurationNormalMove": false,
+        "manualElapsedPreserved": true,
+        "automaticDistanceCanRecover": true
+      }
+    },
+    {
+      "id": "ROUTE_IDENTITY",
+      "requirementIds": [
+        "R08",
+        "F04"
+      ],
+      "oldRoute": {
+        "from": "TEST_PLACE_A",
+        "to": "TEST_PLACE_B"
+      },
+      "changedRoute": {
+        "from": "TEST_PLACE_A",
+        "to": "TEST_PLACE_C"
+      },
+      "expected": {
+        "oldABObservationContributesToAC": false,
+        "historicalObservationPreserved": true,
+        "staleJobCannotReactivate": true
+      }
+    },
+    {
+      "id": "BLOCK_CONNECTION",
+      "requirementIds": [
+        "R06",
+        "C05"
+      ],
+      "fromBlockPlacement": "TEST_BLOCK_PLACE_1",
+      "toBlockPlacement": "TEST_BLOCK_PLACE_2",
+      "participants": [
+        "TEST_TRAVELLER_1",
+        "TEST_TRAVELLER_2",
+        "TEST_TRAVELLER_3",
+        "TEST_TRAVELLER_4",
+        "TEST_TRAVELLER_5",
+        "TEST_TRAVELLER_6"
+      ],
+      "expected": {
+        "afterFirstInspectionMoves": 1,
+        "afterSecondInspectionMoves": 1,
+        "manualValuePreserved": true,
+        "unknownPlaceRemainsPending": true
+      }
+    },
+    {
+      "id": "SAVE_RETRY",
+      "requirementIds": [
+        "R07",
+        "D04",
+        "D07",
+        "D08"
+      ],
+      "sameRequestIds": [
+        "TEST_REQUEST_1",
+        "TEST_REQUEST_1"
+      ],
+      "sameContentNewRequest": "TEST_REQUEST_2",
+      "expected": {
+        "newContentVersionsForRepeatedRequest": 1,
+        "additionalVersionsForSameMeaning": 0,
+        "changedProvenanceWithSameNumberIsChange": true,
+        "dependentParentAfterChildFailure": "UNPROCESSED",
+        "independentSuccessPreserved": true
+      }
+    },
+    {
+      "id": "DRAFT_DISPLAY",
+      "requirementIds": [
+        "B06",
+        "B07",
+        "C08"
+      ],
+      "internalMinutes": 60,
+      "savedCustomerText": "TEST_CURRENT_TEXT",
+      "proposedCustomerText": "TEST_PROPOSAL_TEXT",
+      "expected": {
+        "hideCustomerDisplayChangesInternalMinutes": false,
+        "generatedProposalAutomaticallyReplacesSavedText": false,
+        "newPlaceSaveCommitsCallerDraft": false
+      }
+    },
+    {
+      "id": "EXCEL_STATES",
+      "requirementIds": [
+        "D02",
+        "D03",
+        "B03"
+      ],
+      "cells": [
+        {
+          "input": "",
+          "meaning": "KEEP"
+        },
+        {
+          "input": {
+            "operation": "CLEAR"
+          },
+          "meaning": "EXPLICIT_CLEAR"
+        },
+        {
+          "input": 0,
+          "meaning": "ACTUAL_ZERO"
+        },
+        {
+          "input": {
+            "state": "NOT_APPLICABLE"
+          },
+          "meaning": "NOT_APPLICABLE"
+        }
+      ],
+      "expected": {
+        "omittedRowsRemoved": false,
+        "unknownReferenceAutoCreatedByName": false,
+        "parentFailureLeavesDependentRowsUnprocessed": true
+      }
+    }
+  ]
+}
