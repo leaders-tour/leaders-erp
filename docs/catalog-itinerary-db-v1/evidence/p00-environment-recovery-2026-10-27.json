@@ -1,0 +1,158 @@
+{
+  "recordedAt": "2026-10-27T13:25:48.680581+00:00",
+  "productionDatabaseConnectedThisTurn": false,
+  "productionChanged": false,
+  "activeSchemaChanged": false,
+  "activeMigrationsChanged": false,
+  "localServerStarted": false,
+  "cloudResourcesCreated": false,
+  "localEnvironment": {
+    "platform": "macOS arm64",
+    "installedMySQLServerVersion": "9.5.0",
+    "mysqldumpVersion": "9.5.0",
+    "dockerCLI": false,
+    "dockerApp": false,
+    "colima": false,
+    "podman": false,
+    "awsCLI": false,
+    "awsSharedConfigFiles": false
+  },
+  "validationDecision": {
+    "runtime": "dedicated Colima Docker profile",
+    "imageCandidate": "mysql:8.4.8",
+    "imagePullVerified": false,
+    "host": "127.0.0.1",
+    "port": 13316,
+    "database": "leaders_validation",
+    "data": "synthetic only; separate RDS recovery rehearsal",
+    "composeRuntimeValidated": false
+  },
+  "rdsReadOnlyProbe": {
+    "capturedAt": "2026-10-27T13:15:58.802Z",
+    "target": "leaders-prd-db",
+    "region": "ap-northeast-2",
+    "mode": "RDS Describe actions only; no database connection",
+    "results": [
+      {
+        "action": "DescribeDBInstances",
+        "httpStatus": 403,
+        "errorCode": "AccessDenied",
+        "hasMore": false
+      },
+      {
+        "action": "DescribeDBSnapshots",
+        "httpStatus": 403,
+        "errorCode": "AccessDenied",
+        "hasMore": false
+      },
+      {
+        "action": "DescribeDBInstanceAutomatedBackups",
+        "httpStatus": 403,
+        "errorCode": "AccessDenied",
+        "hasMore": false
+      }
+    ]
+  },
+  "backupUserConfirmation": {
+    "source": "user message in this chat, AWS console report",
+    "retentionDays": 1,
+    "latestRestorableTime": "2026-10-27T22:15:00+09:00",
+    "availableSnapshotCount": 3,
+    "snapshotIdentifiers": null,
+    "snapshotTypes": null,
+    "earliestRestorableTime": null,
+    "restoreActuallyTested": false
+  },
+  "driftSource": "p00-baseline-2026-10-27.json schemaDrift captured 2026-10-27T12:57:38.598Z; no fresh production SQL in this turn",
+  "affectedTables": [
+    "CalendarNote",
+    "CatalogPlace",
+    "ConfirmedTripLodging",
+    "ConfirmedTripLodgingOption",
+    "PlanStop",
+    "PlanVersionMeta",
+    "User",
+    "PricingRule"
+  ],
+  "migrationEvidence": [
+    {
+      "table": "CalendarNote",
+      "path": "infra/prisma/prisma/migrations/20260420000000_add_calendar_note/migration.sql",
+      "sha256": "3752c7e1e84da23cf9199f67b2daeea964437fbedaefcadfbaeccabfc6befa69"
+    },
+    {
+      "table": "CatalogPlace",
+      "path": "infra/prisma/prisma/migrations/20260923200000_catalog_itinerary_db_v1/migration.sql",
+      "sha256": "e4ffcc5dc064c1e1c5040332c2a653355c8f39f709e009ec3a05e4b0c0bc15d8"
+    },
+    {
+      "table": "ConfirmedTripLodging",
+      "path": "infra/prisma/prisma/migrations/20260417000000_add_confirmed_trip_lodging/migration.sql",
+      "sha256": "5eb09c7777b4ac43ffa87381787e12f63903ff359b0e64508ee4302a6ef63b03"
+    },
+    {
+      "table": "ConfirmedTripLodgingOption",
+      "path": "infra/prisma/prisma/migrations/20260513170000_confirmed_trip_lodging_multi_option/migration.sql",
+      "sha256": "c23a8c44c7ae2d9887976637c8cd6d626dbcb8f455b93f558fd28c4dd082ecf6"
+    },
+    {
+      "table": "PlanStop",
+      "path": "infra/prisma/prisma/migrations/20260611120000_add_plan_stop_movement_intensity_color_override/migration.sql",
+      "sha256": "e40e8fdbe9721045081bd8f05ec47cf52344f0f3350951aba42affd5a4e98b26"
+    },
+    {
+      "table": "PlanVersionMeta",
+      "path": "infra/prisma/prisma/migrations/20260622120000_add_plan_version_meta_movement_intensity_color_override/migration.sql",
+      "sha256": "7aa9239a48f9a085ee0e5eb830cf4622251f7d9c8651f72bd786092fb2108cf9"
+    },
+    {
+      "table": "PlanVersionMeta",
+      "path": "infra/prisma/prisma/migrations/20260729140000_add_plan_version_meta_vehicle_display_note/migration.sql",
+      "sha256": "72d32a206ec1048d4355b649cc8e1a56d7266fef9e6172ad21a4082c503e140d"
+    },
+    {
+      "table": "User",
+      "path": "infra/prisma/prisma/migrations/20260720120000_add_user_name_disambiguator/migration.sql",
+      "sha256": "99a96abc7739daf38b659659a2e764baca3366f0d75bc82747dc6e7e73bda98c"
+    },
+    {
+      "table": "PricingRule",
+      "path": "infra/prisma/prisma/migrations/20260402143000_pricing_rule_type_conditions/migration.sql",
+      "sha256": "345ac9227a370c29fd5c288ef0d180584cb4b38d2c95f76e6380360e85e243c4"
+    },
+    {
+      "table": "PricingRule",
+      "path": "infra/prisma/prisma/migrations/20260403110000_pricing_rule_night_train_long_distance_conditions/migration.sql",
+      "sha256": "760c73b3369ca8e47bed370d7bc502e4dfdbf9aa5553bf872404a801e73910b3"
+    },
+    {
+      "table": "PricingRule",
+      "path": "infra/prisma/prisma/migrations/20260403213000_add_price_item_preset_and_line_codes/migration.sql",
+      "sha256": "2c988ce32f8df0f9c2f8e3edbb50e1fc80a123383be2d2a122addfff7db97ad2"
+    }
+  ],
+  "offlineProposal": {
+    "file": "tmp/artifacts/p00-contracts-20261027/proposed-schema.prisma",
+    "sha256": "920d67f15f653110c7a64f95cffd7275d6904c34bd0b6b16714d003b3459a055",
+    "prismaValidate": "passed",
+    "generatedClientTypecheck": "not run against proposal",
+    "databaseDiff": "not run against proposal",
+    "purpose": "syntax check for native types, mappings, default and separate target enum; not deployment"
+  },
+  "nextGates": [
+    "local MySQL 8.4.8 runtime and migration replay",
+    "local synthetic backup/restore",
+    "specific RDS backup selection and isolated restore rehearsal",
+    "model-only reconciliation verification",
+    "separate PricingRule index change evaluation"
+  ],
+  "checks": {
+    "activePrismaGenerate": "passed",
+    "apiTypecheck": "passed",
+    "webTypecheck": "passed",
+    "composeYamlParse": "passed",
+    "composeRuntimeConfig": "not run; Docker absent",
+    "documentLinksAndEvidence": "passed",
+    "activeSchemaMigrationDiff": "empty"
+  }
+}
