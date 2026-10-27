@@ -87,6 +87,21 @@ enum PricingLineCode {
   MANUAL_ADJUSTMENT
 }
 
+/// Persisted percentage targets retain their own deployed enum values.
+enum PricingTargetLineCode {
+  BASE
+  BASE_UPLIFT_5PLUS_5PCT
+  BASE_UPLIFT_5PLUS_10PCT
+  LONG_DISTANCE
+  NIGHT_TRAIN
+  HIACE
+  EXTRA_LODGING
+  LODGING_SELECTION
+  EARLY
+  EXTEND
+  MANUAL_ADJUSTMENT
+}
+
 enum PricingCalcType {
   AMOUNT
   PERCENT_OF_LINE
@@ -455,7 +470,7 @@ model ContactSuppression {
 model User {
   id                String    @id @default(uuid(7))
   name              String
-  nameDisambiguator String?
+  nameDisambiguator String? @db.VarChar(8)
   email             String?   @unique
   dealStage       DealStage @default(CONSULTING)
   dealStageOrder  Int       @default(0)
@@ -1457,7 +1472,7 @@ enum CalendarNoteKind {
 }
 
 model CalendarNote {
-  id              String           @id @default(uuid(7))
+  id              String           @id @default(uuid(7)) @db.VarChar(36)
   occursOn        DateTime         @db.Date
   kind            CalendarNoteKind
   customText      String?          @db.VarChar(500)
@@ -1465,7 +1480,7 @@ model CalendarNote {
   timeText        String?          @db.VarChar(10)
   /// 선택: 해당 일정 인원
   headcount       Int?
-  confirmedTripId String?
+  confirmedTripId String? @db.VarChar(36)
   memo            String?          @db.Text
 
   confirmedTrip ConfirmedTrip? @relation(fields: [confirmedTripId], references: [id], onDelete: SetNull)
@@ -1511,7 +1526,7 @@ model ConfirmedTripLodging {
   totalPriceKrw       Int?
 
   bookingStatus    LodgingBookingStatus @default(PENDING)
-  bookingMemo      String?
+  bookingMemo      String? @db.Text
   bookingReference String?
 
   createdAt DateTime @default(now())
@@ -1522,8 +1537,8 @@ model ConfirmedTripLodging {
 
   optionAssignments ConfirmedTripLodgingOption[]
 
-  @@index([confirmedTripId, dayIndex])
-  @@index([accommodationId, checkInDate, checkOutDate])
+  @@index([confirmedTripId, dayIndex], map: "CTL_tripId_dayIndex_idx")
+  @@index([accommodationId, checkInDate, checkOutDate], map: "CTL_accId_dates_idx")
 }
 
 /// 확정 숙소 1건에 대한 객실 옵션 선택(복수)·옵션별 객실 수
@@ -1536,8 +1551,8 @@ model ConfirmedTripLodgingOption {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  confirmedTripLodging ConfirmedTripLodging @relation(fields: [confirmedTripLodgingId], references: [id], onDelete: Cascade)
-  accommodationOption  AccommodationOption  @relation(fields: [accommodationOptionId], references: [id], onDelete: Restrict)
+  confirmedTripLodging ConfirmedTripLodging @relation(fields: [confirmedTripLodgingId], references: [id], onDelete: Cascade, map: "CTLO_lodging_fk")
+  accommodationOption  AccommodationOption  @relation(fields: [accommodationOptionId], references: [id], onDelete: Restrict, map: "CTLO_accOpt_fk")
 
   @@unique([confirmedTripLodgingId, accommodationOptionId], map: "CTLO_lodging_opt_uq")
   @@index([confirmedTripLodgingId], map: "CTLO_lodgingId_idx")
@@ -1556,7 +1571,7 @@ model PlanVersionMeta {
   headcountFemale               Int
   vehicleType                   String
   /// 견적서 1p 차량 칸 하단 보조 문구 (예: *푸르공 사진촬영 가능)
-  vehicleDisplayNote            String?
+  vehicleDisplayNote            String? @db.VarChar(200)
   flightInTime                  String?
   flightOutTime                 String?
   pickupDate                    DateTime?
@@ -1589,7 +1604,7 @@ model PlanVersionMeta {
   /// 견적서 여행지 안내 페이지별 장수(예: [3,2,2]). null이면 estimateGuideImagesPerPage로 균등 분할
   estimateGuidePageSplits       Json?
   /// 견적서 일정표 상단 전체 이동강도 칩 색상 오버라이드 (전역 5색 팔레트 hex)
-  movementIntensityColorOverride String?
+  movementIntensityColorOverride String? @db.VarChar(7)
   /// 견적 차량 배정 [{ vehicleType, count }]
   vehicleAssignments            Json?
   /// 견적서 유효기간 (만료일, UTC 자정 기준 DateTime)
@@ -1687,10 +1702,10 @@ model PricingRule {
   policyId                    String
   priceItemPreset             PricingPriceItemPreset
   ruleType                    PricingRuleType
-  title                       String                        @db.VarChar(191)
+  title                       String                        @db.VarChar(191) @default("")
   lineCode                    PricingLineCode
   calcType                    PricingCalcType
-  targetLineCode              PricingLineCode?
+  targetLineCode              PricingTargetLineCode?
   amountKrw                   Int?
   percentBps                  Int?
   quantitySource              PricingQuantitySource
@@ -1871,7 +1886,7 @@ model PlanStop {
   scheduleCellText                 String          @db.Text
   lodgingCellText                  String          @db.Text
   mealCellText                     String          @db.Text
-  movementIntensityColorOverride   String?
+  movementIntensityColorOverride   String? @db.VarChar(7)
 
   planVersion                    PlanVersion                     @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
   segment                        Segment?                        @relation(fields: [segmentId], references: [id], onDelete: SetNull)
@@ -2372,7 +2387,7 @@ model CatalogPlace {
   rateSummary      String?
   linkLabel        String?
   displayName      String?
-  internalNote     String?
+  internalNote     String? @db.Text
   accommodationId      String?
   visitJudgmentType    CatalogVisitJudgmentType?
   visitRadiusM         Int?

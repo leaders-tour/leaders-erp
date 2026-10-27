@@ -41,6 +41,8 @@ colima stop leaders-p00
 
 ## 현재 검증 결과
 
-빈 DB에서 155개 migration이 수정/resolve 없이 모두 적용됐다. 실패·미적용·체크섬 차이0, 테이블94개다. 그러나 모델과의 diff는9개 테이블이다. 기존 운영 조사8개 차이 외에 `ConfirmationDocument.renderAppendixData` 생성 SQL 누락이 추가 발견됐다. 따라서 전체 앱 호환성이 확보됐다고 판단하지 않는다.
+빈 DB에서155개 migration을 재생한 뒤, 누락 컬럼/인덱스 복구2개와 모델 매핑을 적용했다. 현재157개 적용, 실패·미적용·체크섬 차이0, 테이블94개, 실제 모델 diff0이다. 전체 앱/외부 연동 인수는 별도다.
 
-[실행 결과](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/p00-local-replay-2026-10-27.md) · [실행 추적표](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/execution-tracker.md)
+로컬 합성 데이터 통합 검증(자동 롤백): `node infra/validation-db/verify-reconciliation.cjs`. 고정 로컬 preflight와 mysql 클라이언트를 사용하며 JSON·메모·관계·가격 enum·복구 SQL의 기존 정의 재실행을 검사한다.
+
+[재생 결과](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/p00-local-replay-2026-10-27.md) · [정합화 결과](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/p00-schema-reconciliation-2026-10-27.md) · [실행 추적표](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/execution-tracker.md)

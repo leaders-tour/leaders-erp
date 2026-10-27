@@ -1,0 +1,49 @@
+{
+  "capturedAt": "2026-10-27T13:55:13.080049+00:00",
+  "baselineCommit": "f70d75e",
+  "target": "127.0.0.1:13316/leaders_validation",
+  "productionAccessed": false,
+  "original155MigrationFilesUnchanged": true,
+  "productionEnvFilesUnchanged": true,
+  "newMigrations": {
+    "20261027230000_repair_confirmation_render_appendix": "51c5419dedada80f4bff1073132cd23d5e70f7a75dbd8c56823d7cb90a51ba14",
+    "20261027230100_add_pricing_rule_type_index": "0bde09f43af01735ee4fa8d18baeb8e6af9419f48aa75ee39bd74416040f9f41"
+  },
+  "completedMigrations": 157,
+  "pending": [],
+  "unresolvedFailures": [],
+  "checksumMismatches": [],
+  "schemaDiff": {
+    "exitCode": 0,
+    "empty": true
+  },
+  "repeatDeploy": "passed; no pending migrations",
+  "integration": {
+    "checkedAt": "2026-10-27T13:53:26.210Z",
+    "target": "127.0.0.1:13316/leaders_validation",
+    "passed": [
+      "Exact migration SQL rerun preserves existing JSON and transaction rollback",
+      "JSON object and SQL NULL roundtrip through Prisma",
+      "500-character place note and 2000-character lodging memo roundtrip",
+      "Lodging option RESTRICT and CASCADE behavior retained",
+      "Calendar UUID/SET NULL relation and 8-character name disambiguator",
+      "200-character vehicle memo and seven-character color fields roundtrip",
+      "All 11 persisted percentage targets, title default and composite index",
+      "All synthetic fixture changes rolled back across 16 models"
+    ],
+    "fixtureChangesRolledBack": true
+  },
+  "unitTests": {
+    "files": 5,
+    "passed": 25
+  },
+  "prismaGenerate": "passed",
+  "apiTypecheck": "passed",
+  "webTypecheck": "passed",
+  "notes": [
+    "155 preexisting migrations were replayed in the prior turn; 2 forward migrations applied in this turn",
+    "Exact new SQL rerun tested on existing compatible definitions with JSON data preserved",
+    "Initial Prisma prepared-protocol attempt to test SQL PREPARE returned MySQL1295; test harness switched to mysql text protocol; migrations themselves deployed successfully",
+    "No production rollout, API server, external delivery, or restore rehearsal performed"
+  ]
+}
