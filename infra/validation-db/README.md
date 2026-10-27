@@ -1,6 +1,6 @@
 # 로컬 검증 DB
 
-2026-10-27 P00.4-C에서 기동했다. 운영 env는 유지한다. API 서버는 이 DB 구성만으로 안전하게 실행할 수 있는 상태가 아니며, 루트 env 덮어쓰기·발송 worker 격리는 별도 작업이다.
+2026-10-27 P00.4-C에서 기동했다. 운영 env는 유지한다. API는 아래 P00.4-D 전용 격리 구성으로 실행한다. 일반 개발 서버 실행과 구분한다.
 
 - Colima 프로필: `leaders-p00` / Docker 컨텍스트: `colima-leaders-p00`
 - Compose 프로젝트: `leaders-p00-validation` / MySQL: `8.4.8` arm64
@@ -46,3 +46,30 @@ colima stop leaders-p00
 로컬 합성 데이터 통합 검증(자동 롤백): `node infra/validation-db/verify-reconciliation.cjs`. 고정 로컬 preflight와 mysql 클라이언트를 사용하며 JSON·메모·관계·가격 enum·복구 SQL의 기존 정의 재실행을 검사한다.
 
 [재생 결과](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/p00-local-replay-2026-10-27.md) · [정합화 결과](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/p00-schema-reconciliation-2026-10-27.md) · [실행 추적표](/Users/luke/Documents/leaders-erp/docs/catalog-itinerary-db-v1/execution-tracker.md)
+
+## P00.4-D 합성 자료·격리 API·복원
+
+P00.4-D 전용 API는 운영 env가 없는 allowlist 빌드 문맥, 로컬 secret, Docker 내부 네트워크에서만 실행한다. 일반 `pnpm dev`는 이 격리를 제공하지 않는다. 원본 DB는 위13316을 유지하고, 복원 DB와 API는 호스트 포트를 공개하지 않는다.
+
+최초 준비 순서(원본 DB가 실행 중이어야 함):
+
+```sh
+node infra/validation-db/p00-d.cjs seed
+node infra/validation-db/prepare-api-build.cjs
+docker --context colima-leaders-p00 build -f tmp/artifacts/p00-d/build-context/infra/validation-db/api.Dockerfile -t leaders-p00-api:local tmp/artifacts/p00-d/build-context
+docker-compose --context colima-leaders-p00 --project-name leaders-p00-isolation --file infra/validation-db/isolation.compose.yaml up -d --wait
+node infra/validation-db/p00-d.cjs backup-restore
+node infra/validation-db/p00-d.cjs api-check
+```
+
+빌드에 저장소 루트를 전달하지 않는다. `seed`는 기존16개 문맥의 해시가 같으면 기존 자료를 유지한다. 여행자6명·가이드1명·확정여행3건·장소2건·경로·확정서·발송대기2건을 연결하며, 미구현 기능 문맥은 AppSetting JSON으로 보존한다. 제품 인수 통과를 뜻하지 않는다. 직원 로그인 암호와 인증 secret은 최초 생성 후 Git 제외 경로에0600으로 보존한다.
+
+`backup-restore`는 빈 복원 DB와 새 덤프 파일만 허용한다. 이미 데이터가 있으면 중단하며 자동 초기화하지 않는다. 복원 후 비교만 다시 하려면 `verify-restore`를 사용한다. API 수정 시험 전 원본과 같아야 하므로, API 시험 이후 전체 비교 불일치는 예상 결과다. `api-check`는 복원본 장소 메모를 변경하고 원본 메모가 그대로인지 확인한다. 테스트 요청은 컨테이너 내부4000으로 보낸다.
+
+덤프와 상세 결과는 `tmp/artifacts/p00-d/`에 보관한다. 원본 볼륨과 별개의 `leaders-p00-isolation_restore_data`를 사용한다. 네트워크 `leaders-p00-isolation_isolated`는 internal=true이며 API·복원 DB만 연결한다. 외부 연동 자격증명은 주입하지 않고 두 발송 큐 worker는 검증 모드에서 시작하지 않는다. 실제 외부 서비스 성공 경로 시험은 포함하지 않는다.
+
+```sh
+docker-compose --context colima-leaders-p00 --project-name leaders-p00-isolation --file infra/validation-db/isolation.compose.yaml stop
+```
+
+위 명령으로 격리 API/복원 DB를 먼저 중지한 뒤 원본 DB와 Colima를 중지할 수 있다. 볼륨 삭제나 운영 백업 복원은 이 절차에 포함하지 않는다.

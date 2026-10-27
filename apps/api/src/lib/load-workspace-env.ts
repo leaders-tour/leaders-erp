@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { assertValidationEnvironment, isValidationMode } from './validation-mode';
 
 let workspaceRootCache: string | null = null;
 let loaded = false;
@@ -60,6 +61,11 @@ function parseEnvFile(filePath: string): Record<string, string> {
  * workers의 getWorkerEnv와 달리, 로컬에서 루트 `.env`만 수정해도 API가 동일 설정을 쓰도록 합니다.
  */
 export function loadWorkspaceEnv(): void {
+  if (isValidationMode()) {
+    assertValidationEnvironment();
+    loaded = true;
+    return;
+  }
   if (loaded) {
     return;
   }

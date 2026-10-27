@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { isValidationMode } from '../../lib/validation-mode';
 import { GuideConfirmationDeliveryService } from './guide-confirmation-delivery.service';
 import { GuideTripNoteDeliveryService } from '../guide-trip-note-delivery/guide-trip-note-delivery.service';
 
@@ -9,6 +10,7 @@ let workerTimer: NodeJS.Timeout | null = null;
 let isProcessing = false;
 
 export function startGuideConfirmationDeliveryWorker(prisma: PrismaClient): void {
+  if (isValidationMode()) return;
   if (workerTimer) {
     return;
   }

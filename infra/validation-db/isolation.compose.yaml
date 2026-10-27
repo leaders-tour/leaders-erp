@@ -1,0 +1,42 @@
+services:
+  restore-mysql:
+    image: mysql:8.4.8
+    restart: "no"
+    environment:
+      MYSQL_DATABASE: leaders_validation
+      MYSQL_USER: validation
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/root_password
+      MYSQL_PASSWORD_FILE: /run/secrets/app_password
+    secrets: [root_password, app_password]
+    volumes: ["restore_data:/var/lib/mysql"]
+    networks: [isolated]
+    command: ["--mysqlx=OFF", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 1g
+  api:
+    image: leaders-p00-api:local
+    restart: "no"
+    secrets: [app_password, auth_secret, employee_password]
+    networks: [isolated]
+    depends_on:
+      restore-mysql:
+        condition: service_healthy
+    mem_limit: 1g
+networks:
+  isolated:
+    internal: true
+volumes:
+  restore_data:
+secrets:
+  root_password:
+    file: ../../tmp/artifacts/validation-db/root-password
+  app_password:
+    file: ../../tmp/artifacts/validation-db/app-password
+  auth_secret:
+    file: ../../tmp/artifacts/validation-db/auth-secret
+  employee_password:
+    file: ../../tmp/artifacts/validation-db/employee-password
