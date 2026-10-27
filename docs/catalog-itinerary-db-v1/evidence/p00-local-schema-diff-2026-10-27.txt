@@ -1,0 +1,56 @@
+-- DIAGNOSTIC ONLY. NOT EXECUTED. LOCAL REPLAY DATABASE.
+-- DropForeignKey
+ALTER TABLE `CalendarNote` DROP FOREIGN KEY `CalendarNote_confirmedTripId_fkey`;
+
+-- DropForeignKey
+ALTER TABLE `ConfirmedTripLodgingOption` DROP FOREIGN KEY `CTLO_accOpt_fk`;
+
+-- DropForeignKey
+ALTER TABLE `ConfirmedTripLodgingOption` DROP FOREIGN KEY `CTLO_lodging_fk`;
+
+-- AlterTable
+ALTER TABLE `CalendarNote` DROP PRIMARY KEY,
+    MODIFY `id` VARCHAR(191) NOT NULL,
+    MODIFY `confirmedTripId` VARCHAR(191) NULL,
+    ADD PRIMARY KEY (`id`);
+
+-- AlterTable
+ALTER TABLE `CatalogPlace` MODIFY `internalNote` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `ConfirmationDocument` ADD COLUMN `renderAppendixData` JSON NULL;
+
+-- AlterTable
+ALTER TABLE `ConfirmedTripLodging` MODIFY `bookingMemo` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `PlanStop` MODIFY `movementIntensityColorOverride` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `PlanVersionMeta` MODIFY `movementIntensityColorOverride` VARCHAR(191) NULL,
+    MODIFY `vehicleDisplayNote` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `PricingRule` MODIFY `targetLineCode` ENUM('BASE', 'BASE_PERCENT', 'BASE_UPLIFT_5PLUS_5PCT', 'BASE_UPLIFT_5PLUS_10PCT', 'LONG_DISTANCE', 'NIGHT_TRAIN', 'PICKUP_DROP', 'EXTRA_LODGING', 'LODGING_SELECTION', 'CONDITIONAL', 'HIACE', 'EARLY', 'EXTEND', 'MANUAL_ADJUSTMENT') NULL,
+    ALTER COLUMN `title` DROP DEFAULT;
+
+-- AlterTable
+ALTER TABLE `User` MODIFY `nameDisambiguator` VARCHAR(191) NULL;
+
+-- CreateIndex
+CREATE INDEX `PricingRule_policyId_ruleType_isEnabled_sortOrder_idx` ON `PricingRule`(`policyId`, `ruleType`, `isEnabled`, `sortOrder`);
+
+-- AddForeignKey
+ALTER TABLE `CalendarNote` ADD CONSTRAINT `CalendarNote_confirmedTripId_fkey` FOREIGN KEY (`confirmedTripId`) REFERENCES `ConfirmedTrip`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `ConfirmedTripLodgingOption` ADD CONSTRAINT `ConfirmedTripLodgingOption_confirmedTripLodgingId_fkey` FOREIGN KEY (`confirmedTripLodgingId`) REFERENCES `ConfirmedTripLodging`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `ConfirmedTripLodgingOption` ADD CONSTRAINT `ConfirmedTripLodgingOption_accommodationOptionId_fkey` FOREIGN KEY (`accommodationOptionId`) REFERENCES `AccommodationOption`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- RenameIndex
+ALTER TABLE `ConfirmedTripLodging` RENAME INDEX `CTL_accId_dates_idx` TO `ConfirmedTripLodging_accommodationId_checkInDate_checkOutDat_idx`;
+
+-- RenameIndex
+ALTER TABLE `ConfirmedTripLodging` RENAME INDEX `CTL_tripId_dayIndex_idx` TO `ConfirmedTripLodging_confirmedTripId_dayIndex_idx`;
