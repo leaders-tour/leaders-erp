@@ -1,4 +1,12 @@
-import { catalogRouteDisplayStats, catalogRoutePlannedStats } from '@tour/domain';
+import {
+  catalogRouteDisplayStats,
+  catalogRoutePlannedStats,
+  observationPlayheadAt,
+  splitObservationSegments,
+  summarizeObservationSegments,
+  type ObservationSegment,
+  type ObservationSegmentSummary,
+} from '@tour/domain';
 import { Input, Table, Td, Th } from '@tour/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -18,6 +26,7 @@ import {
   catalogRoutePlannedSummary,
   formatCatalogRouteKm,
   formatCatalogRouteMinutes,
+  observationPlaybackBadge,
   routeObservationHoldReasonLabel,
   type CatalogRouteEstimateMode,
   type CatalogUsageStatus,
@@ -31,6 +40,11 @@ import {
   DatasetPageShell,
   datasetControlClass,
 } from '../../features/dataset/ui';
+import {
+  DatasetRouteObservationPlayback,
+  PLAYBACK_SPEEDS,
+  type PlaybackSpeed,
+} from './DatasetRouteObservationPlayback';
 import { DatasetRouteObservationsMap, type RouteObservationMapFocus } from './DatasetRouteObservationsMap';
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', {
@@ -86,6 +100,9 @@ export function DatasetRouteDetailPage(): JSX.Element {
   const [selectedObservationId, setSelectedObservationId] = useState<string | null>(null);
   const [focus, setFocus] = useState<RouteObservationMapFocus>('fit-route');
   const [focusNonce, setFocusNonce] = useState(0);
+  const [playAtMs, setPlayAtMs] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(PLAYBACK_SPEEDS[0]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
@@ -110,6 +127,21 @@ export function DatasetRouteDetailPage(): JSX.Element {
   const selectedObservation =
     observations.find((row) => row.id === selectedObservationId) ?? observations[0] ?? null;
 
+  const playbackById = useMemo(() => {
+    const next = new Map<string, { segments: ObservationSegment[]; summary: ObservationSegmentSummary }>();
+    for (const row of observations) {
+      const segments = splitObservationSegments(row.path);
+      next.set(row.id, { segments, summary: summarizeObservationSegments(segments) });
+    }
+    return next;
+  }, [observations]);
+
+  const selectedPlayback = selectedObservation ? playbackById.get(selectedObservation.id) ?? emptyPlayback() : emptyPlayback();
+  const rangeStartMs = selectedObservation ? new Date(selectedObservation.departedAt).getTime() : 0;
+  const rangeEndMs = selectedObservation ? new Date(selectedObservation.arrivedAt).getTime() : 0;
+  const currentPlayAtMs = playAtMs ?? rangeStartMs;
+  const playhead = observationPlayheadAt(selectedPlayback.segments, currentPlayAtMs);
+
   const mapRows = useMemo(
     () =>
       observations.map((row) => ({
@@ -119,6 +151,38 @@ export function DatasetRouteDetailPage(): JSX.Element {
       })),
     [observations],
   );
+  const selectedMapSegments = selectedPlayback.segments.map((segment) => ({
+    kind: segment.kind,
+    path: segment.path.map((point) => ({ lat: point.lat, lng: point.lng })),
+  }));
+
+  useEffect(() => {
+    setPlaying(false);
+    setPlayAtMs(Number.isFinite(rangeStartMs) ? rangeStartMs : null);
+  }, [selectedObservation?.id, rangeStartMs]);
+
+  useEffect(() => {
+    if (!playing || !Number.isFinite(rangeStartMs) || !Number.isFinite(rangeEndMs) || rangeEndMs <= rangeStartMs) {
+      return;
+    }
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const delta = now - last;
+      last = now;
+      setPlayAtMs((current) => {
+        const next = (current ?? rangeStartMs) + delta * speed;
+        if (next >= rangeEndMs) {
+          setPlaying(false);
+          return rangeEndMs;
+        }
+        return next;
+      });
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [playing, rangeEndMs, rangeStartMs, speed]);
 
   const draftBuffer = Math.max(0, Math.round(Number(bufferMinutes) || 0));
   const planned = catalogRoutePlannedStats({
@@ -268,6 +332,8 @@ export function DatasetRouteDetailPage(): JSX.Element {
               selectedObservationId={selectedObservation?.id ?? null}
               focus={focus}
               focusNonce={focusNonce}
+              selectedSegments={selectedMapSegments}
+              playhead={playhead}
               onSelectObservation={handleSelectObservation}
             />
           </DatasetCard>
@@ -341,11 +407,23 @@ export function DatasetRouteDetailPage(): JSX.Element {
             >
               {updateRouteState.loading ? '저장 중…' : '경로 설정 저장'}
             </DatasetButton>
-            <p className="text-xs text-[#8B83B8]">정차 분류, 기록 재생, 반대방향·Google 추정은 이 화면에 아직 없습니다.</p>
+            <p className="text-xs text-[#8B83B8]">정차 분류·반대방향·Google 추정은 아직 없습니다.</p>
           </DatasetCard>
         </div>
 
-        {selectedObservation ? <SelectedObservationCard row={selectedObservation} /> : null}
+        {selectedObservation ? (
+          <SelectedObservationCard
+            row={selectedObservation}
+            segments={selectedPlayback.segments}
+            summary={selectedPlayback.summary}
+            playAtMs={currentPlayAtMs}
+            playing={playing}
+            speed={speed}
+            onScrub={setPlayAtMs}
+            onTogglePlay={() => setPlaying((value) => !value)}
+            onSpeedChange={setSpeed}
+          />
+        ) : null}
 
         <DatasetCard>
           <div className="border-b border-slate-100 px-4 py-3">
@@ -371,6 +449,7 @@ export function DatasetRouteDetailPage(): JSX.Element {
                   <ObservationRow
                     key={row.id}
                     row={row}
+                    badge={observationPlaybackBadge(playbackById.get(row.id)?.summary ?? { gapMinutes: 0, stayMinutes: 0 })}
                     selected={row.id === selectedObservation?.id}
                     disabled={row.status !== 'AUTO' || updateObservationState.loading}
                     onSelect={() => handleSelectObservation(row.id)}
@@ -396,29 +475,67 @@ export function DatasetRouteDetailPage(): JSX.Element {
   );
 }
 
-function SelectedObservationCard({ row }: { row: CatalogRouteObservationRow }): JSX.Element {
+function emptyPlayback(): { segments: ObservationSegment[]; summary: ObservationSegmentSummary } {
+  return { segments: [], summary: { gapMinutes: 0, stayMinutes: 0 } };
+}
+
+function SelectedObservationCard({
+  row,
+  segments,
+  summary,
+  playAtMs,
+  playing,
+  speed,
+  onScrub,
+  onTogglePlay,
+  onSpeedChange,
+}: {
+  row: CatalogRouteObservationRow;
+  segments: ObservationSegment[];
+  summary: ObservationSegmentSummary;
+  playAtMs: number;
+  playing: boolean;
+  speed: PlaybackSpeed;
+  onScrub: (playAtMs: number) => void;
+  onTogglePlay: () => void;
+  onSpeedChange: (speed: PlaybackSpeed) => void;
+}): JSX.Element {
   return (
-    <DatasetCard className="grid gap-1 px-4 py-3 text-sm">
-      <p className="text-xs font-medium text-[#8B83B8]">선택 기록</p>
-      <p className="font-medium text-slate-900">
-        {row.fromPlace.name} → {row.toPlace.name}
-      </p>
-      <p className="text-xs text-slate-600">
-        {TIME_FORMAT.format(new Date(row.departedAt))} ~ {TIME_FORMAT.format(new Date(row.arrivedAt))} · 경과{' '}
-        {formatElapsed(row.elapsedMs)} · 거리 {formatCatalogRouteKm(row.distanceKm)}
-        {row.maxGapMinutes > 0 ? ` · 공백 ${row.maxGapMinutes}분` : ''}
-      </p>
-      <p className="text-xs text-slate-500">
-        {ROUTE_OBSERVATION_STATUS_LABEL[row.status]}
-        {row.status === 'HOLD' ? ` · ${routeObservationHoldReasonLabel(row.status, row.holdReason)}` : ''}
-        {row.manualIncludeOverride ? ' · 집계 수동 조정' : ''}
-      </p>
+    <DatasetCard className="grid gap-3 px-4 py-3 text-sm">
+      <div className="grid gap-1">
+        <p className="text-xs font-medium text-[#8B83B8]">선택 기록</p>
+        <p className="font-medium text-slate-900">
+          {row.fromPlace.name} → {row.toPlace.name}
+        </p>
+        <p className="text-xs text-slate-600">
+          {TIME_FORMAT.format(new Date(row.departedAt))} ~ {TIME_FORMAT.format(new Date(row.arrivedAt))} · 경과{' '}
+          {formatElapsed(row.elapsedMs)} · 거리 {formatCatalogRouteKm(row.distanceKm)}
+        </p>
+        <p className="text-xs text-slate-500">
+          {ROUTE_OBSERVATION_STATUS_LABEL[row.status]}
+          {row.status === 'HOLD' ? ` · ${routeObservationHoldReasonLabel(row.status, row.holdReason)}` : ''}
+          {row.manualIncludeOverride ? ' · 집계 수동 조정' : ''}
+        </p>
+      </div>
+      <DatasetRouteObservationPlayback
+        departedAt={row.departedAt}
+        arrivedAt={row.arrivedAt}
+        segments={segments}
+        summary={summary}
+        playAtMs={playAtMs}
+        playing={playing}
+        speed={speed}
+        onScrub={onScrub}
+        onTogglePlay={onTogglePlay}
+        onSpeedChange={onSpeedChange}
+      />
     </DatasetCard>
   );
 }
 
 function ObservationRow({
   row,
+  badge,
   selected,
   disabled,
   onSelect,
@@ -426,6 +543,7 @@ function ObservationRow({
   onToggleDistance,
 }: {
   row: CatalogRouteObservationRow;
+  badge: string | null;
   selected: boolean;
   disabled: boolean;
   onSelect: () => void;
@@ -459,6 +577,7 @@ function ObservationRow({
       </Td>
       <Td className="text-xs">
         {ROUTE_OBSERVATION_STATUS_LABEL[row.status]}
+        {badge ? ` · ${badge}` : ''}
         {row.manualIncludeOverride ? ' · 조정' : ''}
       </Td>
     </tr>

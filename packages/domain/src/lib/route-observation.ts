@@ -4,6 +4,8 @@ export const ROUTE_OBS_DISTANCE_GAP_MS = 10 * 60_000;
 export const ROUTE_OBS_HOLD_GAP_MS = 30 * 60_000;
 export const ROUTE_OBS_JUMP_KMH = 200;
 export const ROUTE_OBS_SIMPLIFY_M = 75;
+export const ROUTE_OBS_STAY_RADIUS_M = 50;
+export const ROUTE_OBS_STAY_MIN_MS = 5 * 60_000;
 
 export type RouteObservationStatus = 'AUTO' | 'HOLD';
 export type RouteObservationHoldReason = 'GAP' | 'JUMP' | 'NO_PATH';
@@ -31,6 +33,20 @@ export interface ObservationPathPoint {
   lat: number;
   lng: number;
   at: string;
+}
+
+export type ObservationSegmentKind = 'MOVE' | 'GAP' | 'STAY';
+
+export interface ObservationSegment {
+  kind: ObservationSegmentKind;
+  startAt: string;
+  endAt: string;
+  path: ObservationPathPoint[];
+}
+
+export interface ObservationSegmentSummary {
+  gapMinutes: number;
+  stayMinutes: number;
 }
 
 export interface ObservationPathMetrics {
@@ -295,6 +311,181 @@ export function shouldPreserveObservationIncludes(row: {
 } | null | undefined): boolean {
   if (!row) return false;
   return shouldPreserveHeldObservation(row.status) || Boolean(row.manualIncludeOverride);
+}
+
+export function splitObservationSegments(path: readonly ObservationPathPoint[]): ObservationSegment[] {
+  const points = sortPathPoints(path);
+  if (points.length === 0) return [];
+  if (points.length === 1) {
+    return [{ kind: 'MOVE', startAt: points[0]!.at, endAt: points[0]!.at, path: points }];
+  }
+
+  const segments: ObservationSegment[] = [];
+  let runStart = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const prev = points[index - 1]!;
+    const curr = points[index]!;
+    const gapMs = pathPointMs(curr) - pathPointMs(prev);
+    if (gapMs < ROUTE_OBS_DISTANCE_GAP_MS) continue;
+    pushConnectedSegments(points.slice(runStart, index), segments);
+    segments.push({
+      kind: 'GAP',
+      startAt: prev.at,
+      endAt: curr.at,
+      path: [prev, curr],
+    });
+    runStart = index;
+  }
+  pushConnectedSegments(points.slice(runStart), segments);
+  return segments;
+}
+
+export function summarizeObservationSegments(segments: readonly ObservationSegment[]): ObservationSegmentSummary {
+  return {
+    gapMinutes: minutesFromSegments(segments, 'GAP'),
+    stayMinutes: minutesFromSegments(segments, 'STAY'),
+  };
+}
+
+export function observationPlayheadAt(
+  segments: readonly ObservationSegment[],
+  at: string | number | Date,
+): ObservationPathPoint | null {
+  if (segments.length === 0) return null;
+  const atMs = new Date(at).getTime();
+  if (!Number.isFinite(atMs)) return null;
+
+  const first = segments[0]!;
+  const last = segments[segments.length - 1]!;
+  if (atMs <= pathPointMs(first.path[0] ?? { lat: 0, lng: 0, at: first.startAt })) {
+    return first.path[0] ?? { lat: 0, lng: 0, at: first.startAt };
+  }
+
+  for (const segment of segments) {
+    const startMs = new Date(segment.startAt).getTime();
+    const endMs = new Date(segment.endAt).getTime();
+    if (atMs > endMs) continue;
+    if (segment.kind === 'GAP') {
+      return segment.path[0] ?? null;
+    }
+    return interpolateSegmentPoint(segment, atMs < startMs ? startMs : atMs);
+  }
+
+  return last.path[last.path.length - 1] ?? last.path[0] ?? null;
+}
+
+function pushConnectedSegments(run: ObservationPathPoint[], segments: ObservationSegment[]): void {
+  if (run.length < 2) return;
+
+  const stays = collectStayRanges(run);
+  let cursor = 0;
+  for (const stay of stays) {
+    if (stay.start > cursor) {
+      segments.push(makeSegment('MOVE', run, cursor, stay.start));
+    }
+    segments.push(makeSegment('STAY', run, stay.start, stay.end));
+    cursor = stay.end;
+  }
+  if (cursor < run.length - 1) {
+    segments.push(makeSegment('MOVE', run, cursor, run.length - 1));
+  } else if (stays.length === 0) {
+    segments.push(makeSegment('MOVE', run, 0, run.length - 1));
+  }
+}
+
+function collectStayRanges(run: ObservationPathPoint[]): Array<{ start: number; end: number }> {
+  const ranges: Array<{ start: number; end: number }> = [];
+  let cursor = 0;
+  while (cursor < run.length) {
+    const stay = longestStayFrom(run, cursor);
+    if (!stay) {
+      cursor += 1;
+      continue;
+    }
+    ranges.push(stay);
+    cursor = stay.end > stay.start ? stay.end : stay.end + 1;
+  }
+  return ranges;
+}
+
+function longestStayFrom(run: ObservationPathPoint[], start: number): { start: number; end: number } | null {
+  let end = start;
+  while (end + 1 < run.length && clusterSpreadM(run, start, end + 1) <= ROUTE_OBS_STAY_RADIUS_M) {
+    end += 1;
+  }
+  if (end > start && pathPointMs(run[end]!) - pathPointMs(run[start]!) >= ROUTE_OBS_STAY_MIN_MS) {
+    return { start, end };
+  }
+  return null;
+}
+
+function clusterSpreadM(run: ObservationPathPoint[], from: number, to: number): number {
+  const origin = run[from]!;
+  let maxM = 0;
+  for (let index = from; index <= to; index += 1) {
+    const point = run[index]!;
+    maxM = Math.max(maxM, haversineMeters(fromPathPoint(origin), fromPathPoint(point)));
+  }
+  return maxM;
+}
+
+function makeSegment(
+  kind: Exclude<ObservationSegmentKind, 'GAP'>,
+  run: ObservationPathPoint[],
+  from: number,
+  to: number,
+): ObservationSegment {
+  const path = run.slice(from, to + 1);
+  return {
+    kind,
+    startAt: run[from]!.at,
+    endAt: run[to]!.at,
+    path,
+  };
+}
+
+function interpolateSegmentPoint(segment: ObservationSegment, atMs: number): ObservationPathPoint | null {
+  const path = segment.path;
+  if (path.length === 0) return null;
+  if (path.length === 1 || atMs <= pathPointMs(path[0]!)) return path[0]!;
+  const last = path[path.length - 1]!;
+  if (atMs >= pathPointMs(last)) return last;
+
+  for (let index = 1; index < path.length; index += 1) {
+    const prev = path[index - 1]!;
+    const curr = path[index]!;
+    const prevMs = pathPointMs(prev);
+    const currMs = pathPointMs(curr);
+    if (atMs > currMs) continue;
+    const span = currMs - prevMs;
+    const ratio = span > 0 ? (atMs - prevMs) / span : 0;
+    return {
+      lat: prev.lat + (curr.lat - prev.lat) * ratio,
+      lng: prev.lng + (curr.lng - prev.lng) * ratio,
+      at: new Date(atMs).toISOString(),
+    };
+  }
+  return last;
+}
+
+function sortPathPoints(path: readonly ObservationPathPoint[]): ObservationPathPoint[] {
+  return path
+    .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng) && Number.isFinite(new Date(point.at).getTime()))
+    .slice()
+    .sort((left, right) => pathPointMs(left) - pathPointMs(right));
+}
+
+function pathPointMs(point: ObservationPathPoint): number {
+  return new Date(point.at).getTime();
+}
+
+function minutesFromSegments(segments: readonly ObservationSegment[], kind: ObservationSegmentKind): number {
+  let totalMs = 0;
+  for (const segment of segments) {
+    if (segment.kind !== kind) continue;
+    totalMs += Math.max(0, new Date(segment.endAt).getTime() - new Date(segment.startAt).getTime());
+  }
+  return Math.round(totalMs / 60_000);
 }
 
 function toPathPoint(point: ObservationGpsPoint): ObservationPathPoint {

@@ -3,8 +3,11 @@ import {
   measureObservationPath,
   medianNumber,
   observationElapsedMs,
+  observationPlayheadAt,
   pairConfirmedVisits,
   shouldPreserveHeldObservation,
+  splitObservationSegments,
+  summarizeObservationSegments,
   summarizeRouteObservations,
   catalogRouteDisplayStats,
   catalogRoutePlannedStats,
@@ -203,5 +206,67 @@ describe('shouldPreserveObservationIncludes', () => {
   it('keeps operator include overrides on AUTO rows', () => {
     expect(shouldPreserveObservationIncludes({ status: 'AUTO', manualIncludeOverride: true })).toBe(true);
     expect(shouldPreserveObservationIncludes({ status: 'AUTO', manualIncludeOverride: false })).toBe(false);
+  });
+});
+
+describe('splitObservationSegments', () => {
+  it('marks a 10-minute hole as a gap, not a stay', () => {
+    const segments = splitObservationSegments([
+      { lat: 47.2, lng: 102.8, at: '2026-09-10T01:00:00.000Z' },
+      { lat: 47.21, lng: 102.81, at: '2026-09-10T01:12:00.000Z' },
+    ]);
+    expect(segments.map((segment) => segment.kind)).toEqual(['GAP']);
+    expect(summarizeObservationSegments(segments)).toEqual({ gapMinutes: 12, stayMinutes: 0 });
+  });
+
+  it('marks nearby points that linger 5 minutes as a stay candidate', () => {
+    const segments = splitObservationSegments([
+      { lat: 47.2, lng: 102.8, at: '2026-09-15T01:12:00.000Z' },
+      { lat: 47.2002, lng: 102.8002, at: '2026-09-15T01:19:00.000Z' },
+    ]);
+    expect(segments.map((segment) => segment.kind)).toEqual(['STAY']);
+    expect(summarizeObservationSegments(segments)).toEqual({ gapMinutes: 0, stayMinutes: 7 });
+  });
+
+  it('keeps moving points as a single move when there is no hole or linger', () => {
+    const segments = splitObservationSegments([
+      { lat: 47.2, lng: 102.8, at: '2026-09-15T01:00:00.000Z' },
+      { lat: 47.21, lng: 102.81, at: '2026-09-15T01:04:00.000Z' },
+      { lat: 47.22, lng: 102.82, at: '2026-09-15T01:08:00.000Z' },
+    ]);
+    expect(segments.map((segment) => segment.kind)).toEqual(['MOVE']);
+    expect(summarizeObservationSegments(segments)).toEqual({ gapMinutes: 0, stayMinutes: 0 });
+  });
+
+  it('splits move, gap, and stay without overlapping minutes', () => {
+    const segments = splitObservationSegments([
+      { lat: 47.2, lng: 102.8, at: '2026-09-15T01:00:00.000Z' },
+      { lat: 47.21, lng: 102.81, at: '2026-09-15T01:05:00.000Z' },
+      { lat: 47.25, lng: 102.85, at: '2026-09-15T01:20:00.000Z' },
+      { lat: 47.2501, lng: 102.8501, at: '2026-09-15T01:26:00.000Z' },
+    ]);
+    expect(segments.map((segment) => segment.kind)).toEqual(['MOVE', 'GAP', 'STAY']);
+    expect(summarizeObservationSegments(segments)).toEqual({ gapMinutes: 15, stayMinutes: 6 });
+  });
+
+  it('freezes the playhead at the last confirmed point during a gap', () => {
+    const segments = splitObservationSegments([
+      { lat: 47.2, lng: 102.8, at: '2026-09-10T01:00:00.000Z' },
+      { lat: 47.21, lng: 102.81, at: '2026-09-10T01:12:00.000Z' },
+    ]);
+    const playhead = observationPlayheadAt(segments, '2026-09-10T01:06:00.000Z');
+    expect(playhead?.lat).toBe(47.2);
+    expect(playhead?.lng).toBe(102.8);
+  });
+
+  it('keeps the playhead in the stay cluster while time advances', () => {
+    const segments = splitObservationSegments([
+      { lat: 47.2, lng: 102.8, at: '2026-09-15T01:12:00.000Z' },
+      { lat: 47.2002, lng: 102.8002, at: '2026-09-15T01:19:00.000Z' },
+    ]);
+    const playhead = observationPlayheadAt(segments, '2026-09-15T01:15:00.000Z');
+    expect(playhead).not.toBeNull();
+    expect(playhead!.lat).toBeGreaterThan(47.2);
+    expect(playhead!.lat).toBeLessThan(47.2002);
   });
 });

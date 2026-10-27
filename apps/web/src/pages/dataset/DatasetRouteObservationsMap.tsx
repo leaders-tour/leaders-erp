@@ -1,3 +1,4 @@
+import type { ObservationSegmentKind } from '@tour/domain';
 import { GoogleMap, MarkerF, PolylineF } from '@react-google-maps/api';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogRouteObservationStatus } from '../../features/dataset/labels';
@@ -25,6 +26,11 @@ export interface RouteObservationMapRow {
   path: RouteObservationMapPathPoint[];
 }
 
+export interface RouteObservationMapSegment {
+  kind: ObservationSegmentKind;
+  path: RouteObservationMapPathPoint[];
+}
+
 export type RouteObservationMapFocus = 'fit-all' | 'fit-route' | 'zoom-obs';
 
 interface DatasetRouteObservationsMapProps {
@@ -32,12 +38,49 @@ interface DatasetRouteObservationsMapProps {
   selectedObservationId: string | null;
   focus: RouteObservationMapFocus;
   focusNonce?: number;
+  selectedSegments?: RouteObservationMapSegment[];
+  playhead?: RouteObservationMapPathPoint | null;
   onSelectObservation: (id: string) => void;
 }
 
 function strokeColor(status: CatalogRouteObservationStatus, selected: boolean): string {
   if (status === 'HOLD') return selected ? '#b45309' : '#d97706';
   return selected ? '#5b21b6' : '#2563eb';
+}
+
+function segmentStroke(kind: ObservationSegmentKind): google.maps.PolylineOptions {
+  if (kind === 'GAP') {
+    return {
+      strokeColor: '#94a3b8',
+      strokeOpacity: 0,
+      strokeWeight: 4,
+      zIndex: 28,
+      clickable: false,
+      icons: [
+        {
+          icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.85, scale: 3 },
+          offset: '0',
+          repeat: '14px',
+        },
+      ],
+    };
+  }
+  if (kind === 'STAY') {
+    return {
+      strokeColor: '#ea580c',
+      strokeOpacity: 1,
+      strokeWeight: 8,
+      zIndex: 32,
+      clickable: false,
+    };
+  }
+  return {
+    strokeColor: '#5b21b6',
+    strokeOpacity: 1,
+    strokeWeight: 5,
+    zIndex: 30,
+    clickable: false,
+  };
 }
 
 function pinIcon(fill: string): google.maps.Icon {
@@ -79,6 +122,8 @@ function DatasetRouteObservationsMapView({
   selectedObservationId,
   focus,
   focusNonce = 0,
+  selectedSegments = [],
+  playhead = null,
   onSelectObservation,
 }: DatasetRouteObservationsMapProps): JSX.Element {
   const { isLoaded, loadError } = useGoogleMapsLoader();
@@ -130,6 +175,7 @@ function DatasetRouteObservationsMapView({
       {observations.map((row) => {
         if (row.path.length < 2) return null;
         const isSelected = row.id === selectedObservationId;
+        if (isSelected && selectedSegments.length > 0) return null;
         return (
           <PolylineF
             key={row.id}
@@ -145,6 +191,27 @@ function DatasetRouteObservationsMapView({
           />
         );
       })}
+      {selectedSegments.map((segment, index) => {
+        if (segment.path.length < 2) return null;
+        return (
+          <PolylineF
+            key={`selected-segment-${segment.kind}-${index}`}
+            path={segment.path}
+            options={segmentStroke(segment.kind)}
+          />
+        );
+      })}
+      {selectedSegments
+        .filter((segment) => segment.kind === 'STAY' && segment.path[0])
+        .map((segment, index) => (
+          <MarkerF
+            key={`stay-${index}`}
+            position={segment.path[0]!}
+            icon={pinIcon('#ea580c')}
+            clickable={false}
+            zIndex={36}
+          />
+        ))}
       {endpoints.map((point) => (
         <MarkerF
           key={point.key}
@@ -154,6 +221,14 @@ function DatasetRouteObservationsMapView({
           zIndex={8}
         />
       ))}
+      {playhead ? (
+        <MarkerF
+          position={{ lat: playhead.lat, lng: playhead.lng }}
+          icon={pinIcon('#5B4BD6')}
+          clickable={false}
+          zIndex={50}
+        />
+      ) : null}
     </GoogleMap>
   );
 }

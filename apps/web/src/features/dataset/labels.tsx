@@ -3,6 +3,7 @@ import {
   catalogRoutePlannedStats,
   type CatalogRouteEstimateMode,
   type CatalogRouteMeasureSource,
+  type ObservationSegmentSummary,
 } from '@tour/domain';
 import { datasetTheme } from './theme';
 
@@ -220,6 +221,20 @@ export function catalogRouteMeasureSummary(route: {
   const distance = catalogRouteMeasureLabel(stats.distanceSource) || '없음';
   const elapsed = catalogRouteMeasureLabel(stats.elapsedSource) || '없음';
   return { primary, source: `거리 ${distance} · 시간 ${elapsed}` };
+}
+
+export function observationPlaybackSummary(summary: ObservationSegmentSummary): string {
+  const parts: string[] = [];
+  if (summary.gapMinutes > 0) parts.push(`공백 ${summary.gapMinutes}분`);
+  if (summary.stayMinutes > 0) parts.push(`정차 후보 ${summary.stayMinutes}분(미분류)`);
+  return parts.length > 0 ? parts.join(' · ') : '별도 정차 미확인';
+}
+
+export function observationPlaybackBadge(summary: ObservationSegmentSummary): string | null {
+  const parts: string[] = [];
+  if (summary.gapMinutes > 0) parts.push(`공백 ${summary.gapMinutes}분`);
+  if (summary.stayMinutes > 0) parts.push(`정차 ${summary.stayMinutes}분`);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 export function routeObservationHoldReasonLabel(
