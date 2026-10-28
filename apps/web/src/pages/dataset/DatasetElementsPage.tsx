@@ -196,12 +196,12 @@ export function DatasetElementsPage(): JSX.Element {
                   <thead>
                     <tr className="bg-slate-50">
                       <Th />
-                      <Th>이름 / 버전</Th>
+                      <Th>이름 / 수정 회차</Th>
                       <Th>구분</Th>
                       <Th>유형</Th>
                       <Th>기본 위치</Th>
-                      <Th>기본 시간</Th>
-                      <Th>비용 규칙</Th>
+                      <Th>기본 시간 (입력 설명)</Th>
+                      <Th>비용 규칙 (입력 설명)</Th>
                       <Th>고객 기본문구</Th>
                       <Th>사용처</Th>
                       <Th>값 설정 상태</Th>
@@ -247,7 +247,7 @@ export function DatasetElementsPage(): JSX.Element {
                                     {row.name}
                                   </button>
                                   <div className="text-xs text-slate-400">
-                                    {row.code} · v{row.version}
+                                    {row.code} · 수정 회차 {row.version}
                                     {isSet ? ` · ${row.setItems.length}개` : ''}
                                   </div>
                                 </div>
@@ -263,7 +263,7 @@ export function DatasetElementsPage(): JSX.Element {
                             <Td>{row.durationText ?? '-'}</Td>
                             <Td>{row.costRuleText ?? '미설정'}</Td>
                             <Td className="max-w-[220px] truncate">{row.customerText ?? '-'}</Td>
-                            <Td>{row.usageCount}곳</Td>
+                            <Td>미확인 <span className="text-xs text-slate-500">(저장값 {row.usageCount})</span></Td>
                             <Td>
                               <TypePill
                                 label={row.valueStatusText}
@@ -294,7 +294,7 @@ export function DatasetElementsPage(): JSX.Element {
           </DatasetCard>
 
           <p className="text-xs text-slate-400">
-            세트 시간은 순차 기준이며, 실제 시간·비용은 일정에 배치된 뒤 조건에 따라 계산됩니다. (1차는 시드 값 표시)
+            시간·비용 규칙은 입력된 설명이며 검증된 계산 결과가 아닙니다. 사용처 저장값은 실제 참조 수가 아니며, 상세의 사용처 탭에서 현재 참조를 확인하세요.
           </p>
         </>
       )}

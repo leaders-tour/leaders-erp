@@ -35,7 +35,7 @@ export function DatasetBlockDetailPanel({ block, onClose }: DatasetBlockDetailPa
               <p className="text-xs text-[#8B83B8]">일정 블록 / 1~n일 편집</p>
               <h2 className="text-lg font-semibold">{block.name}</h2>
               <p className="text-xs text-[#9A93C2]">
-                {block.code} · v{block.version} · {block.dayCount}일 · 같은 블록 ID
+                {block.code} · 수정 회차 {block.version} · {block.dayCount}일 · 같은 블록 ID
               </p>
             </div>
             <DatasetButton type="button" variant="outline" onClick={onClose}>

@@ -88,14 +88,14 @@ export function DatasetTemplatesPage(): JSX.Element {
                         <Td>
                           <div className="font-medium">{row.name}</div>
                           <div className="text-xs text-[#9A93C2]">
-                            {row.code} · v{row.version}
+                            {row.code} · 수정 회차 {row.version}
                           </div>
                         </Td>
                         <Td>
                           {row.nightCount}박{row.dayCount}일
                         </Td>
                         <Td>블록 {row.placements.length}개</Td>
-                        <Td>{row.calcStatusText}</Td>
+                        <Td>미검증 · 계산 결과 없음</Td>
                         <Td>
                           <StatusBadge status={row.status} />
                         </Td>
@@ -142,7 +142,7 @@ export function DatasetTemplatesPage(): JSX.Element {
                 <h2 className="text-sm font-semibold">{selected ? selected.name : '여정을 선택하세요'}</h2>
                 {selected ? (
                   <p className="mt-1 text-xs text-[#8B83B8]">
-                    {selected.code} · 지표는 {selected.calcStatusText}. 가짜 총액을 만들지 않습니다.
+                    {selected.code} · 현재 구성의 비용·시간 지표는 아직 계산되지 않았습니다. 수정 회차는 보관된 불변 버전이 아닙니다.
                   </p>
                 ) : null}
               </div>

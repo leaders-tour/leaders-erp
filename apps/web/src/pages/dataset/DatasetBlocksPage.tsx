@@ -31,12 +31,6 @@ function formatDistanceTime(row: Pick<CatalogBlockRow, 'distanceKm' | 'travelHou
   return `${distance} · ${hours}`;
 }
 
-function calcTone(text: string): 'sky' | 'amber' | 'slate' {
-  if (text.includes('계산됨')) return 'sky';
-  if (text.includes('필요') || text.includes('확인')) return 'amber';
-  return 'slate';
-}
-
 export function DatasetBlocksPage(): JSX.Element {
   const [mode, setMode] = useState<ModeTab>('source');
   const [shapeFilter, setShapeFilter] = useState<ShapeFilter>('ALL');
@@ -150,12 +144,12 @@ export function DatasetBlocksPage(): JSX.Element {
                 </select>
               </label>
               <label className="grid gap-1 text-xs text-[#8B83B8]">
-                비교 조건
+                비교 조건 (미적용)
                 <Input value="6인 · 차량 1대" readOnly className="bg-slate-50" />
               </label>
               <label className="grid gap-1 text-xs text-[#8B83B8]">
-                계산 기준
-                <select className={datasetControlClass} defaultValue="basic">
+                계산 기준 (미적용)
+                <select className={datasetControlClass} defaultValue="basic" disabled>
                   <option value="basic">기본 조건</option>
                 </select>
               </label>
@@ -163,7 +157,7 @@ export function DatasetBlocksPage(): JSX.Element {
                 <StubButton label="+ 상세 조건 추가" onStub={() => showStub('상세 조건은 다음 단계에서 연결합니다.')} />
               </div>
             </div>
-            <p className="text-xs text-slate-400">예상 값은 기본 조건 기준 시드 표시입니다. 실시간 재계산은 없습니다.</p>
+            <p className="text-xs text-slate-400">거리·시간·포화도·피로도·비용·사용처 수는 출처 미확인 저장값입니다. 현재 구성의 계산 결과나 실제 사용처 수로 사용할 수 없습니다.</p>
           </DatasetFilterBar>
 
           <DatasetSelectionBar
@@ -265,7 +259,7 @@ export function DatasetBlocksPage(): JSX.Element {
                                     {row.name}
                                   </button>
                                   <div className="text-xs text-slate-400">
-                                    {row.code} · v{row.version}
+                                    {row.code} · 수정 회차 {row.version}
                                   </div>
                                 </div>
                               </div>
@@ -277,16 +271,16 @@ export function DatasetBlocksPage(): JSX.Element {
                               {row.fromLabel ?? '-'} → {row.toLabel ?? '-'}
                             </Td>
                             <Td>{row.compositionText ?? '-'}</Td>
-                            <Td>{formatDistanceTime(row)}</Td>
+                            <Td>{formatDistanceTime(row)} · 미검증 저장값</Td>
                             <Td>
                               {row.timeSaturationPct != null ? `${row.timeSaturationPct}%` : '-'}
-                              {row.timeSaturationText ? ` · ${row.timeSaturationText}` : ''}
+                              {row.timeSaturationText ? ` · ${row.timeSaturationText}` : ''} · 미검증 저장값
                             </Td>
-                            <Td>{row.fatigueScore != null ? row.fatigueScore.toFixed(2) : '-'}</Td>
-                            <Td>{row.estimatedCostText ?? '-'}</Td>
-                            <Td>{row.usageCount}곳</Td>
+                            <Td>{row.fatigueScore != null ? row.fatigueScore.toFixed(2) : '-'} · 미검증 저장값</Td>
+                            <Td>{row.estimatedCostText ?? '-'} · 미검증 저장값</Td>
+                            <Td>미확인 <span className="text-xs text-slate-500">(저장값 {row.usageCount})</span></Td>
                             <Td>
-                              <TypePill label={row.calcStatusText} tone={calcTone(row.calcStatusText)} />
+                              <TypePill label="미검증 · 계산 결과 없음" tone="amber" />
                             </Td>
                           </tr>
                           {expanded

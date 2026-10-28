@@ -63,7 +63,7 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
               <p className="text-xs text-[#8B83B8]">일정요소 / 원본 상세</p>
               <h2 className="text-lg font-semibold">{element.name}</h2>
               <p className="text-xs text-[#9A93C2]">
-                {element.code} · v{element.version} · {element.composition}
+                {element.code} · 수정 회차 {element.version} · {element.composition}
               </p>
             </div>
             <DatasetButton type="button" variant="outline" onClick={onClose}>
@@ -179,8 +179,13 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
 
           {tab === 'usage' ? (
             <div className="mt-4 grid gap-2">
-              {(usages.data?.catalogElementUsages ?? []).length === 0 ? (
-                <p className="text-sm text-slate-500">사용처 없음. 고객 일정 사용본은 미연동입니다.</p>
+              <p className="text-xs text-slate-500">현재 세트·블록의 직접 참조입니다. 고객 일정 사용본은 미연동입니다.</p>
+              {usages.loading ? (
+                <p>사용처 조회 중…</p>
+              ) : usages.error ? (
+                <p role="alert">사용처 조회에 실패했습니다. 사용 여부를 확인할 수 없습니다.</p>
+              ) : (usages.data?.catalogElementUsages ?? []).length === 0 ? (
+                <p className="text-sm text-slate-500">조회된 직접 참조가 없습니다.</p>
               ) : (
                 (usages.data?.catalogElementUsages ?? []).map((row) => (
                   <div key={`${row.kind}-${row.id}`} className="rounded-xl border border-slate-100 px-3 py-2 text-sm">
