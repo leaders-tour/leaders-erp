@@ -2356,6 +2356,7 @@ enum CatalogRouteEstimateMode {
 }
 
 model CatalogRegion {
+  contentSource CatalogContentSource? @relation("CatalogRegionContentSource")
   id          String             @id @default(uuid(7))
   code        String             @unique
   name        String
@@ -2375,6 +2376,7 @@ model CatalogRegion {
 }
 
 model CatalogPlace {
+  contentSource CatalogContentSource? @relation("CatalogPlaceContentSource")
   id               String             @id @default(uuid(7))
   code             String             @unique
   name             String
@@ -2461,6 +2463,7 @@ model CatalogVisitLink {
 }
 
 model CatalogRoute {
+  contentSource CatalogContentSource? @relation("CatalogRouteContentSource")
   id                 String                   @id @default(uuid(7))
   code               String                   @unique
   name               String
@@ -2527,6 +2530,7 @@ model CatalogRouteObservation {
 }
 
 model CatalogElement {
+  contentSource CatalogContentSource? @relation("CatalogElementContentSource")
   id               String                     @id @default(uuid(7))
   code             String                     @unique
   name             String
@@ -2574,6 +2578,7 @@ model CatalogElementItem {
 }
 
 model CatalogBlock {
+  contentSource CatalogContentSource? @relation("CatalogBlockContentSource")
   id                   String             @id @default(uuid(7))
   code                 String             @unique
   name                 String
@@ -2640,6 +2645,7 @@ model CatalogBlockPlacement {
 }
 
 model CatalogJourney {
+  contentSource CatalogContentSource? @relation("CatalogJourneyContentSource")
   id             String             @id @default(uuid(7))
   code           String             @unique
   name           String
@@ -2691,4 +2697,100 @@ model CatalogChangeLog {
 model CatalogWriteState {
   key   String @id @db.VarChar(32)
   value Int    @default(0)
+}
+
+
+// P02.1: additive version storage; legacy reads/writes transition in P02.3/P02.8.
+enum CatalogSourceKind {
+  REGION
+  PLACE
+  ROUTE
+  ELEMENT
+  BLOCK
+  JOURNEY
+}
+
+enum CatalogDraftCompleteness {
+  INCOMPLETE
+  READY
+}
+
+enum CatalogTemporaryApproval {
+  UNREVIEWED
+  TEMPORARILY_APPROVED
+}
+
+enum CatalogVersionOrigin {
+  CURRENT_STATE_BASELINE
+  EXPLICIT_CHECKPOINT
+}
+
+model CatalogContentSource {
+  kind CatalogSourceKind
+  entityId String
+  currentVersionNumber Int?
+  usageStatus CatalogUsageStatus @default(ACTIVE)
+  draftCompleteness CatalogDraftCompleteness @default(INCOMPLETE)
+  temporaryApproval CatalogTemporaryApproval @default(UNREVIEWED)
+  revision Int @default(1)
+  regionId String? @unique
+  placeId String? @unique
+  routeId String? @unique
+  elementId String? @unique
+  blockId String? @unique
+  journeyId String? @unique
+
+  region CatalogRegion? @relation("CatalogRegionContentSource", fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  place CatalogPlace? @relation("CatalogPlaceContentSource", fields: [placeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  route CatalogRoute? @relation("CatalogRouteContentSource", fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  element CatalogElement? @relation("CatalogElementContentSource", fields: [elementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  block CatalogBlock? @relation("CatalogBlockContentSource", fields: [blockId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  journey CatalogJourney? @relation("CatalogJourneyContentSource", fields: [journeyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  versions CatalogContentVersion[] @relation("SourceVersions")
+  currentVersion CatalogContentVersion? @relation("CurrentSourceVersion", fields: [kind, entityId, currentVersionNumber], references: [sourceKind, sourceEntityId, number], onDelete: Restrict, onUpdate: Restrict)
+  lifecycleEvents CatalogSourceLifecycleEvent[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([kind, entityId])
+  @@index([kind, entityId, currentVersionNumber])
+}
+
+model CatalogContentVersion {
+  id String @id @default(uuid(7))
+  sourceKind CatalogSourceKind
+  sourceEntityId String
+  number Int
+  schemaVersion Int @default(1)
+  content Json
+  contentHash String @db.Char(64)
+  origin CatalogVersionOrigin
+  reason String @db.VarChar(500)
+  sourceUpdatedAt DateTime
+  recordedAt DateTime @default(now())
+
+  source CatalogContentSource @relation("SourceVersions", fields: [sourceKind, sourceEntityId], references: [kind, entityId], onDelete: Restrict, onUpdate: Restrict)
+  currentFor CatalogContentSource[] @relation("CurrentSourceVersion")
+  lifecycleEvents CatalogSourceLifecycleEvent[]
+
+  @@unique([sourceKind, sourceEntityId, number])
+}
+
+model CatalogSourceLifecycleEvent {
+  id String @id @default(uuid(7))
+  sourceKind CatalogSourceKind
+  sourceEntityId String
+  versionNumber Int
+  revision Int
+  action String @db.VarChar(40)
+  beforeState Json
+  afterState Json
+  reason String @db.VarChar(500)
+  recordedAt DateTime @default(now())
+
+  source CatalogContentSource @relation(fields: [sourceKind, sourceEntityId], references: [kind, entityId], onDelete: Restrict, onUpdate: Restrict)
+  version CatalogContentVersion @relation(fields: [sourceKind, sourceEntityId, versionNumber], references: [sourceKind, sourceEntityId, number], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([sourceKind, sourceEntityId, revision])
+  @@index([sourceKind, sourceEntityId, versionNumber])
 }

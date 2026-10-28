@@ -73,3 +73,12 @@ docker-compose --context colima-leaders-p00 --project-name leaders-p00-isolation
 ```
 
 위 명령으로 격리 API/복원 DB를 먼저 중지한 뒤 원본 DB와 Colima를 중지할 수 있다. 볼륨 삭제나 운영 백업 복원은 이 절차에 포함하지 않는다.
+
+
+## P02.1 버전 저장 검증
+
+- `pnpm --filter @tour/api exec tsx ../../infra/validation-db/verify-p02-versions.mts`: 고정 로컬 DB에서 버전/상태/제약/실패 롤백을 검증하고 합성 자료를 정리한다.
+- `node infra/validation-db/verify-p02-version-replay.cjs`: 같은 검증 서버에 이름이 고정된 별도 임시 DB를 만들고 활성 migration 전체를 재생한 뒤 DB와 추가 권한을 제거한다. 해당 DB가 이미 있으면 재사용하지 않고 중단한다.
+- 불변 트리거 설치를 위해 로컬 Compose에 `--log-bin-trust-function-creators=ON`을 추가했다. 이 설정은 로컬 전용이다.
+- `recover-p02-1.cjs`는 최초 P3018/1419 실패를 복구한 기록용 도구다. 정확한 해당 실패와 로컬 환경을 확인한 뒤 누락 트리거 SQL만 적용하고 resolve --applied한다. 정상 DB의 평상시 실행 명령이 아니다.
+- 계약과 최초 실패/복구 사유는 [P02.1 실행 보고서](../../docs/catalog-itinerary-db-v1/p02-1-content-version-contract-2026-10-29.md)에 기록했다.

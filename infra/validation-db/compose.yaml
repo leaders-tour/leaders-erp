@@ -18,6 +18,8 @@ services:
       - data:/var/lib/mysql
     command:
       - --mysqlx=OFF
+      # Required for immutable-version triggers with binary logging enabled.
+      - --log-bin-trust-function-creators=ON
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
     healthcheck:

@@ -589,3 +589,79 @@ extend type Mutation {
   analyzeCatalogRouteObservations(input: CatalogRouteObservationAnalyzeInput): CatalogRouteObservationAnalyzeResult!
   updateCatalogRouteObservation(id: ID!, input: CatalogRouteObservationUpdateInput!): CatalogRouteObservation!
 }
+
+"""P02.1 opt-in version storage; legacy editors are migrated in later stages."""
+enum CatalogSourceKind {
+  REGION
+  PLACE
+  ROUTE
+  ELEMENT
+  BLOCK
+  JOURNEY
+}
+enum CatalogDraftCompleteness {
+  INCOMPLETE
+  READY
+}
+enum CatalogTemporaryApproval {
+  UNREVIEWED
+  TEMPORARILY_APPROVED
+}
+enum CatalogVersionOrigin {
+  CURRENT_STATE_BASELINE
+  EXPLICIT_CHECKPOINT
+}
+
+type CatalogContentVersion {
+  id: ID!
+  sourceKind: CatalogSourceKind!
+  sourceEntityId: ID!
+  number: Int!
+  schemaVersion: Int!
+  content: JSON!
+  contentHash: String!
+  origin: CatalogVersionOrigin!
+  reason: String!
+  sourceUpdatedAt: DateTime!
+  recordedAt: DateTime!
+}
+
+type CatalogContentSource {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  currentVersionNumber: Int!
+  currentVersion: CatalogContentVersion!
+  usageStatus: CatalogUsageStatus!
+  draftCompleteness: CatalogDraftCompleteness!
+  temporaryApproval: CatalogTemporaryApproval!
+  revision: Int!
+  legacyContentMatchesCurrent: Boolean!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+input CaptureCatalogSourceInput {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  """Explicit null creates the first known baseline; later captures require the current number."""
+  expectedVersionNumber: Int
+  reason: String!
+}
+input CatalogSourceLifecycleInput {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  expectedRevision: Int!
+  usageStatus: CatalogUsageStatus
+  draftCompleteness: CatalogDraftCompleteness
+  temporaryApproval: CatalogTemporaryApproval
+  reason: String!
+}
+
+extend type Query {
+  catalogContentSource(kind: CatalogSourceKind!, entityId: ID!): CatalogContentSource
+  catalogContentVersion(kind: CatalogSourceKind!, entityId: ID!, number: Int!): CatalogContentVersion
+}
+extend type Mutation {
+  captureCatalogSourceVersion(input: CaptureCatalogSourceInput!): CatalogContentSource!
+  updateCatalogSourceLifecycle(input: CatalogSourceLifecycleInput!): CatalogContentSource!
+}

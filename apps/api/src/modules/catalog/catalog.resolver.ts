@@ -1,5 +1,7 @@
+import type { CatalogSourceKind } from '@prisma/client';
 import type { AppContext } from '../../context';
 import { CatalogService } from './catalog.service';
+import { CatalogVersionService, type CaptureCatalogSourceInput, type CatalogSourceLifecycleInput } from './catalog-version.service';
 
 type CatalogUsageStatus = 'ACTIVE' | 'INACTIVE';
 type CatalogPlaceType =
@@ -56,6 +58,10 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogContentSource: (_parent: unknown, args: { kind: CatalogSourceKind; entityId: string }, ctx: AppContext) =>
+      new CatalogVersionService(ctx.prisma).getSource(args.kind, args.entityId),
+    catalogContentVersion: (_parent: unknown, args: { kind: CatalogSourceKind; entityId: string; number: number }, ctx: AppContext) =>
+      new CatalogVersionService(ctx.prisma).getVersion(args.kind, args.entityId, args.number),
     catalogRegions: (_parent: unknown, args: StatusArgs, ctx: AppContext) =>
       new CatalogService(ctx.prisma).listRegions(args.status),
     catalogPlaces: (_parent: unknown, args: PlacesArgs, ctx: AppContext) =>
@@ -83,6 +89,10 @@ export const catalogResolver = {
     ) => new CatalogService(ctx.prisma).listRouteObservations(args),
   },
   Mutation: {
+    captureCatalogSourceVersion: (_parent: unknown, args: { input: CaptureCatalogSourceInput }, ctx: AppContext) =>
+      new CatalogVersionService(ctx.prisma).capture(args.input),
+    updateCatalogSourceLifecycle: (_parent: unknown, args: { input: CatalogSourceLifecycleInput }, ctx: AppContext) =>
+      new CatalogVersionService(ctx.prisma).updateLifecycle(args.input),
     createCatalogRegion: (_parent: unknown, args: { input: never }, ctx: AppContext) =>
       new CatalogService(ctx.prisma).createRegion(args.input),
     updateCatalogRegion: (_parent: unknown, args: IdArgs & { input: never }, ctx: AppContext) =>

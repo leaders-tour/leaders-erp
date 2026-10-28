@@ -98,3 +98,5 @@ flowchart TD
 - [P01.6 파생 결과 무효화 검증](./p01-6-observation-invalidation-2026-10-28.md)
 
 - [P01.7 미검증 숫자 표시 검증](./p01-7-unverified-values-2026-10-28.md)
+
+- [P02.1 불변 버전·생명주기 저장 계약 및 검증](./p02-1-content-version-contract-2026-10-29.md)
