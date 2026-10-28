@@ -49,7 +49,7 @@ function barItems(departedAt: string, arrivedAt: string, segments: ObservationSe
     const segmentEnd = new Date(segment.endAt).getTime();
     if (!Number.isFinite(segmentStart) || !Number.isFinite(segmentEnd)) continue;
     if (segmentStart > cursor) {
-      items.push({ kind: 'MOVE', durationMs: segmentStart - cursor });
+      items.push({ kind: 'GAP', durationMs: segmentStart - cursor });
     }
     const clippedStart = Math.max(cursor, segmentStart);
     const clippedEnd = Math.max(clippedStart, segmentEnd);
@@ -59,9 +59,9 @@ function barItems(departedAt: string, arrivedAt: string, segments: ObservationSe
     cursor = Math.max(cursor, clippedEnd);
   }
   if (endMs > cursor) {
-    items.push({ kind: 'MOVE', durationMs: endMs - cursor });
+    items.push({ kind: 'GAP', durationMs: endMs - cursor });
   }
-  return items.length > 0 ? items : [{ kind: 'MOVE', durationMs: endMs - startMs }];
+  return items.length > 0 ? items : [{ kind: 'GAP', durationMs: endMs - startMs }];
 }
 
 function segmentBarClass(kind: ObservationSegmentKind): string {

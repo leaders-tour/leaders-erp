@@ -24,10 +24,10 @@ export type CatalogElementComposition = 'SINGLE' | 'SET';
 export type CatalogElementKind = 'MEETING' | 'TRANSFER' | 'MEAL' | 'EXPERIENCE' | 'MIXED';
 export type CatalogBlockShape = 'DAY' | 'SET';
 export type CatalogVisitLinkStatus = 'AUTO' | 'REVIEW' | 'UNLINKED' | 'MANUAL';
-export type CatalogVisitLinkReviewReason = 'OVERLAP' | 'NONE';
+export type CatalogVisitLinkReviewReason = 'OVERLAP' | 'NONE' | 'EVIDENCE_MISSING';
 export type CatalogVisitRegion = 'GOBI' | 'CENTRAL' | 'KHUVSGUL' | 'TERELJ' | 'ULAANBAATAR' | 'OTHER';
 export type CatalogRouteObservationStatus = 'AUTO' | 'HOLD';
-export type CatalogRouteObservationHoldReason = 'GAP' | 'JUMP' | 'NO_PATH';
+export type CatalogRouteObservationHoldReason = 'GAP' | 'JUMP' | 'NO_PATH' | 'TIME_ORDER';
 export type { CatalogRouteEstimateMode };
 
 export const ROUTE_ESTIMATE_MODE_LABEL: Record<CatalogRouteEstimateMode, string> = {
@@ -144,6 +144,7 @@ export const VISIT_LINK_STATUS_LABEL: Record<CatalogVisitLinkStatus, string> = {
 export const VISIT_LINK_REVIEW_REASON_LABEL: Record<CatalogVisitLinkReviewReason, string> = {
   OVERLAP: '장소 범위 겹침',
   NONE: '근처 등록 장소 없음',
+  EVIDENCE_MISSING: '체류·통과 근거 확인 필요',
 };
 
 export const ROUTE_OBSERVATION_STATUS_LABEL: Record<CatalogRouteObservationStatus, string> = {
@@ -155,6 +156,7 @@ export const ROUTE_OBSERVATION_HOLD_REASON_LABEL: Record<CatalogRouteObservation
   GAP: '공백',
   JUMP: '점프',
   NO_PATH: '경로 없음',
+  TIME_ORDER: '방문 시간 겹침·순서 확인 필요',
 };
 
 export function formatCatalogRouteMinutes(value: number | null): string {
@@ -224,6 +226,7 @@ export function catalogRouteMeasureSummary(route: {
 }
 
 export function observationPlaybackSummary(summary: ObservationSegmentSummary): string {
+  if (summary.evidenceMissing) return '원시 경로 근거 미확인 · 재분석 필요';
   const parts: string[] = [];
   if (summary.gapMinutes > 0) parts.push(`공백 ${summary.gapMinutes}분`);
   if (summary.stayMinutes > 0) parts.push(`정차 후보 ${summary.stayMinutes}분(미분류)`);
@@ -231,6 +234,7 @@ export function observationPlaybackSummary(summary: ObservationSegmentSummary): 
 }
 
 export function observationPlaybackBadge(summary: ObservationSegmentSummary): string | null {
+  if (summary.evidenceMissing) return '원시 근거 미확인';
   const parts: string[] = [];
   if (summary.gapMinutes > 0) parts.push(`공백 ${summary.gapMinutes}분`);
   if (summary.stayMinutes > 0) parts.push(`정차 ${summary.stayMinutes}분`);

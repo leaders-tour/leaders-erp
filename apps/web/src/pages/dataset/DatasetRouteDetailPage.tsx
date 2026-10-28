@@ -2,7 +2,8 @@ import {
   catalogRouteDisplayStats,
   catalogRoutePlannedStats,
   observationPlayheadAt,
-  splitObservationSegments,
+  observationSegmentsForRecord,
+  simplifyObservationSegments,
   summarizeObservationSegments,
   type ObservationSegment,
   type ObservationSegmentSummary,
@@ -130,8 +131,8 @@ export function DatasetRouteDetailPage(): JSX.Element {
   const playbackById = useMemo(() => {
     const next = new Map<string, { segments: ObservationSegment[]; summary: ObservationSegmentSummary }>();
     for (const row of observations) {
-      const segments = splitObservationSegments(row.path);
-      next.set(row.id, { segments, summary: summarizeObservationSegments(segments) });
+      const segments = observationSegmentsForRecord(row);
+      next.set(row.id, { segments, summary: row.pathIsRaw ? summarizeObservationSegments(segments) : { gapMinutes: 0, stayMinutes: 0, evidenceMissing: true } });
     }
     return next;
   }, [observations]);
@@ -147,14 +148,18 @@ export function DatasetRouteDetailPage(): JSX.Element {
       observations.map((row) => ({
         id: row.id,
         status: row.status,
+        segments: simplifyObservationSegments(observationSegmentsForRecord(row)),
         path: row.path.map((point) => ({ lat: point.lat, lng: point.lng })),
       })),
     [observations],
   );
-  const selectedMapSegments = selectedPlayback.segments.map((segment) => ({
-    kind: segment.kind,
-    path: segment.path.map((point) => ({ lat: point.lat, lng: point.lng })),
-  }));
+  const selectedMapSegments = useMemo(
+    () => simplifyObservationSegments(selectedPlayback.segments).map((segment) => ({
+      kind: segment.kind,
+      path: segment.path.map((point) => ({ lat: point.lat, lng: point.lng })),
+    })),
+    [selectedPlayback.segments],
+  );
 
   useEffect(() => {
     setPlaying(false);

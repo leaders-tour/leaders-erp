@@ -1,4 +1,4 @@
-import { catalogRouteDisplayStats, visitRegionFromCatalogName } from '@tour/domain';
+import { observationSegmentsForRecord, simplifyObservationSegments, catalogRouteDisplayStats, visitRegionFromCatalogName } from '@tour/domain';
 import { Table, Td, Th } from '@tour/ui';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -88,6 +88,7 @@ export function DatasetRouteObservationsPage(): JSX.Element {
       visibleObservations.map((row) => ({
         id: row.id,
         status: row.status,
+        segments: simplifyObservationSegments(observationSegmentsForRecord(row)),
         path: row.path.map((point) => ({ lat: point.lat, lng: point.lng })),
       })),
     [visibleObservations],

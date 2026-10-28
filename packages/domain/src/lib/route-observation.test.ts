@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   measureObservationPath,
+  observationSegmentsForRecord,
+  simplifyObservationSegments,
   medianNumber,
   observationElapsedMs,
   observationPlayheadAt,
@@ -40,12 +42,12 @@ describe('observationElapsedMs', () => {
 });
 
 describe('measureObservationPath', () => {
-  it('keeps time and drops distance when the path is too thin', () => {
+  it('holds when path evidence is insufficient', () => {
     const metrics = measureObservationPath([
       { latitude: 47.2, longitude: 102.8, recordedAt: '2026-08-01T01:10:00.000Z' },
     ]);
-    expect(metrics.status).toBe('AUTO');
-    expect(metrics.includeElapsed).toBe(true);
+    expect(metrics.status).toBe('HOLD');
+    expect(metrics.includeElapsed).toBe(false);
     expect(metrics.includeDistance).toBe(false);
     expect(metrics.distanceKm).toBeNull();
   });
@@ -268,5 +270,42 @@ describe('splitObservationSegments', () => {
     expect(playhead).not.toBeNull();
     expect(playhead!.lat).toBeGreaterThan(47.2);
     expect(playhead!.lat).toBeLessThan(47.2002);
+  });
+});
+
+describe('P01.5 raw evidence regressions', () => {
+  const at=(minute:number)=>new Date(Date.UTC(2026,0,1,0,minute)).toISOString();
+  it('holds different positions at identical timestamps', () => {
+    const m=measureObservationPath([{latitude:0,longitude:0,recordedAt:at(0)},{latitude:1,longitude:0,recordedAt:at(0)}]);
+    expect(m.status).toBe('HOLD');expect(m.holdReason).toBe('JUMP');expect(m.includeElapsed).toBe(false);
+  });
+  it('holds overlapping or zero-length visit transitions', () => {
+    for(const end of [-1,0]) {
+      const m=measureObservationPath([], {departedAt:at(0),arrivedAt:at(end)});
+      expect(m.holdReason).toBe('TIME_ORDER');expect(m.includeElapsed).toBe(false);
+    }
+  });
+  it('retains stationary samples so 20 minutes of stay never becomes a gap', () => {
+    const points=Array.from({length:21},(_,i)=>({latitude:0,longitude:0,recordedAt:at(i)}));
+    const m=measureObservationPath(points,{departedAt:at(0),arrivedAt:at(20)});
+    expect(m.path).toHaveLength(21);
+    const segments=observationSegmentsForRecord({path:m.path,pathIsRaw:true,departedAt:at(0),arrivedAt:at(20)});
+    expect(summarizeObservationSegments(segments)).toEqual({gapMinutes:0,stayMinutes:20});
+    expect(simplifyObservationSegments(segments)[0]?.path).toHaveLength(2);
+    expect(segments[0]?.path).toHaveLength(21);
+  });
+  it('counts leading and trailing omissions in quality and timeline', () => {
+    const m=measureObservationPath([{latitude:0,longitude:0,recordedAt:at(35)},{latitude:0,longitude:0,recordedAt:at(36)}],{departedAt:at(0),arrivedAt:at(40)});
+    expect(m.holdReason).toBe('GAP');expect(m.maxGapMinutes).toBe(35);
+    const segments=observationSegmentsForRecord({path:m.path,pathIsRaw:true,departedAt:at(0),arrivedAt:at(40)});
+    expect(segments.map(s=>s.kind)).toEqual(['GAP','MOVE','GAP']);
+    expect(summarizeObservationSegments(segments).gapMinutes).toBe(39);
+  });
+  it('does not classify legacy simplified evidence as a measured stay', () => {
+    const segments=observationSegmentsForRecord({path:[{lat:0,lng:0,at:at(0)},{lat:0,lng:0,at:at(20)}],pathIsRaw:false,departedAt:at(0),arrivedAt:at(20)});
+    expect(segments.map(s=>s.kind)).toEqual(['GAP']);
+  });
+  it('ignores invalid coordinates and timestamps safely', () => {
+    expect(measureObservationPath([{latitude:999,longitude:0,recordedAt:at(0)},{latitude:0,longitude:0,recordedAt:'bad'}]).holdReason).toBe('NO_PATH');
   });
 });

@@ -8,7 +8,7 @@ export const ROUTE_OBS_STAY_RADIUS_M = 50;
 export const ROUTE_OBS_STAY_MIN_MS = 5 * 60_000;
 
 export type RouteObservationStatus = 'AUTO' | 'HOLD';
-export type RouteObservationHoldReason = 'GAP' | 'JUMP' | 'NO_PATH';
+export type RouteObservationHoldReason = 'GAP' | 'JUMP' | 'NO_PATH' | 'TIME_ORDER';
 
 export interface LinkedVisitForPair {
   id: string;
@@ -45,6 +45,7 @@ export interface ObservationSegment {
 }
 
 export interface ObservationSegmentSummary {
+  evidenceMissing?: boolean;
   gapMinutes: number;
   stayMinutes: number;
 }
@@ -186,7 +187,7 @@ export function simplifyObservationPath(
   minDistanceM = ROUTE_OBS_SIMPLIFY_M,
 ): ObservationPathPoint[] {
   const source = points
-    .filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude))
+    .filter(validGpsPoint)
     .map(toPathPoint);
   if (source.length <= 2) return source;
 
@@ -206,12 +207,21 @@ export function simplifyObservationPath(
   return thinned;
 }
 
-export function measureObservationPath(points: readonly ObservationGpsPoint[]): ObservationPathMetrics {
+export function measureObservationPath(
+  points: readonly ObservationGpsPoint[],
+  window?: { departedAt: string | Date; arrivedAt: string | Date },
+): ObservationPathMetrics {
   const sorted = points
-    .filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude))
+    .filter(validGpsPoint)
     .slice()
     .sort((left, right) => new Date(left.recordedAt).getTime() - new Date(right.recordedAt).getTime());
-  const path = simplifyObservationPath(sorted);
+  // Retain sampling times for quality/stay calculations; simplify only after segmentation for the map.
+  const path = sorted.map(toPathPoint);
+  const startMs = window ? new Date(window.departedAt).getTime() : null;
+  const endMs = window ? new Date(window.arrivedAt).getTime() : null;
+  if (window && (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs! <= startMs!)) {
+    return { path, distanceKm: null, maxGapMinutes: 0, includeDistance: false, includeElapsed: false, status: 'HOLD', holdReason: 'TIME_ORDER' };
+  }
 
   if (sorted.length < 2) {
     return {
@@ -219,14 +229,17 @@ export function measureObservationPath(points: readonly ObservationGpsPoint[]): 
       distanceKm: null,
       maxGapMinutes: 0,
       includeDistance: false,
-      includeElapsed: true,
-      status: 'AUTO',
-      holdReason: null,
+      includeElapsed: false,
+      status: 'HOLD',
+      holdReason: 'NO_PATH',
     };
   }
 
   let distanceM = 0;
-  let maxGapMs = 0;
+  let maxGapMs = window ? Math.max(
+    0, new Date(sorted[0]!.recordedAt).getTime() - startMs!,
+    endMs! - new Date(sorted[sorted.length - 1]!.recordedAt).getTime(),
+  ) : 0;
   let hasJump = false;
   for (let index = 1; index < sorted.length; index += 1) {
     const prev = sorted[index - 1]!;
@@ -235,6 +248,7 @@ export function measureObservationPath(points: readonly ObservationGpsPoint[]): 
     const stepM = haversineMeters(prev, curr);
     if (gapMs > maxGapMs) maxGapMs = gapMs;
     distanceM += stepM;
+    if (gapMs === 0 && stepM > 0) hasJump = true;
     if (gapMs > 0) {
       const kmh = stepM / 1000 / (gapMs / 3_600_000);
       if (kmh > ROUTE_OBS_JUMP_KMH) hasJump = true;
@@ -338,6 +352,34 @@ export function splitObservationSegments(path: readonly ObservationPathPoint[]):
   }
   pushConnectedSegments(points.slice(runStart), segments);
   return segments;
+}
+
+export function observationSegmentsForRecord(record: {
+  path: readonly ObservationPathPoint[];
+  departedAt: string;
+  arrivedAt: string;
+  pathIsRaw: boolean;
+}): ObservationSegment[] {
+  const points = sortPathPoints(record.path);
+  if (!record.pathIsRaw || points.length === 0) {
+    return [{ kind: 'GAP', startAt: record.departedAt, endAt: record.arrivedAt, path: points }];
+  }
+  const segments = splitObservationSegments(points);
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  if (new Date(record.departedAt).getTime() < pathPointMs(first)) {
+    segments.unshift({ kind: 'GAP', startAt: record.departedAt, endAt: first.at, path: [first] });
+  }
+  if (new Date(record.arrivedAt).getTime() > pathPointMs(last)) {
+    segments.push({ kind: 'GAP', startAt: last.at, endAt: record.arrivedAt, path: [last] });
+  }
+  return segments;
+}
+
+export function simplifyObservationSegments(segments: readonly ObservationSegment[]): ObservationSegment[] {
+  return segments.map(segment => ({ ...segment, path: segment.kind === 'GAP' ? segment.path : simplifyObservationPath(
+    segment.path.map(point => ({ latitude: point.lat, longitude: point.lng, recordedAt: point.at })),
+  ) }));
 }
 
 export function summarizeObservationSegments(segments: readonly ObservationSegment[]): ObservationSegmentSummary {
@@ -498,4 +540,10 @@ function toPathPoint(point: ObservationGpsPoint): ObservationPathPoint {
 
 function fromPathPoint(point: ObservationPathPoint): { latitude: number; longitude: number } {
   return { latitude: point.lat, longitude: point.lng };
+}
+
+function validGpsPoint(point: ObservationGpsPoint): boolean {
+  return Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 90
+    && Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180
+    && Number.isFinite(new Date(point.recordedAt).getTime());
 }

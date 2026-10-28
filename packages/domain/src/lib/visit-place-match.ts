@@ -1,7 +1,7 @@
 export const VISIT_PLACE_BASE_M = 150;
 
 export type VisitLinkStatus = 'AUTO' | 'REVIEW' | 'UNLINKED' | 'MANUAL';
-export type VisitLinkReviewReason = 'OVERLAP' | 'NONE';
+export type VisitLinkReviewReason = 'OVERLAP' | 'NONE' | 'EVIDENCE_MISSING';
 
 export interface VisitMatchPlace {
   id: string;
@@ -42,7 +42,7 @@ export function haversineMeters(
 }
 
 export function visitPlaceMatchLimitM(visitRadiusM: number | null | undefined): number {
-  return Math.max(VISIT_PLACE_BASE_M, visitRadiusM ?? 0);
+  return visitRadiusM == null ? VISIT_PLACE_BASE_M : visitRadiusM;
 }
 
 export function findVisitPlaceCandidates(
@@ -83,10 +83,11 @@ export function matchVisitToPlaces(
   if (candidates.length === 1) {
     const only = candidates[0]!;
     return {
-      status: 'AUTO',
-      placeId: only.id,
+      // A centroid in range does not prove the configured PASS/STAY condition.
+      status: 'REVIEW',
+      placeId: null,
       distanceM: only.distanceM,
-      reviewReason: null,
+      reviewReason: 'EVIDENCE_MISSING',
       candidates,
     };
   }

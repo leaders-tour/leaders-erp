@@ -92,3 +92,5 @@ flowchart TD
 - [P01.3 저장 원자성·코드 발급 검증](./p01-3-atomic-codes-2026-10-28.md)
 
 - [P01.4 입력·선택 오류 검증](./p01-4-input-selection-2026-10-28.md)
+
+- [P01.5 GPS 오판정·원시 근거 검증](./p01-5-gps-evidence-2026-10-28.md)

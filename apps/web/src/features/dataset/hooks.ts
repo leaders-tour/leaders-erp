@@ -107,6 +107,7 @@ export interface CatalogRouteObservationRow {
   manualIncludeOverride: boolean;
   status: CatalogRouteObservationStatus;
   holdReason: CatalogRouteObservationHoldReason | null;
+  pathIsRaw: boolean;
   path: CatalogRouteObservationPathPoint[];
   analyzedAt: string;
 }
@@ -959,6 +960,7 @@ const ROUTE_OBSERVATIONS_QUERY = gql`
       manualIncludeOverride
       status
       holdReason
+      pathIsRaw
       path {
         lat
         lng

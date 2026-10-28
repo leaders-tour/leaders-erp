@@ -2335,6 +2335,7 @@ enum CatalogVisitLinkStatus {
 enum CatalogVisitLinkReviewReason {
   OVERLAP
   NONE
+  EVIDENCE_MISSING
 }
 
 enum CatalogRouteObservationStatus {
@@ -2346,6 +2347,7 @@ enum CatalogRouteObservationHoldReason {
   GAP
   JUMP
   NO_PATH
+  TIME_ORDER
 }
 
 enum CatalogRouteEstimateMode {
@@ -2503,6 +2505,7 @@ model CatalogRouteObservation {
   status                 CatalogRouteObservationStatus
   holdReason             CatalogRouteObservationHoldReason?
   path             Json
+  pathIsRaw        Boolean @default(false)
   analyzedAt       DateTime
 
   fromVisitLink CatalogVisitLink @relation("ObservationFromVisit", fields: [fromVisitLinkId], references: [id], onDelete: Cascade)

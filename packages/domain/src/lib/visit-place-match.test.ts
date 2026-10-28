@@ -30,12 +30,12 @@ describe('matchVisitToPlaces', () => {
     expect(match.candidates).toHaveLength(0);
   });
 
-  it('auto-links when exactly one place is in range', () => {
+  it('requires evidence review even with one candidate', () => {
     const match = matchVisitToPlaces(POINT, [place({ id: 'bayanzag', name: '바양작', code: 'PL-010' })]);
-    expect(match.status).toBe('AUTO');
-    expect(match.placeId).toBe('bayanzag');
+    expect(match.status).toBe('REVIEW');
+    expect(match.placeId).toBeNull();
     expect(match.distanceM).toBe(0);
-    expect(match.reviewReason).toBeNull();
+    expect(match.reviewReason).toBe('EVIDENCE_MISSING');
   });
 
   it('marks review when two places overlap', () => {
@@ -57,12 +57,12 @@ describe('matchVisitToPlaces', () => {
     expect(candidates.map((item) => item.id)).toEqual(['spot']);
   });
 
-  it('uses a 150m floor when the place has no visit radius', () => {
+  it('uses a 150m fallback when the place has no visit radius', () => {
     const inside = matchVisitToPlaces(
       { latitude: 47.332, longitude: 103.6735 },
       [place({ id: 'near', name: '근처', visitRadiusM: null })],
     );
-    expect(inside.status).toBe('AUTO');
+    expect(inside.status).toBe('REVIEW');
     expect(VISIT_PLACE_BASE_M).toBe(150);
   });
 });
@@ -75,4 +75,11 @@ describe('shouldPreserveManualVisitLink', () => {
     expect(shouldPreserveManualVisitLink('UNLINKED')).toBe(false);
     expect(shouldPreserveManualVisitLink(null)).toBe(false);
   });
+});
+
+it('honors explicit 50m and 100m without widening to 150m', () => {
+  for (const radius of [50,100]) {
+    const offset = (radius + 10) / 111320;
+    expect(findVisitPlaceCandidates({latitude:POINT.latitude+offset,longitude:POINT.longitude}, [place({id:'a',name:'A',visitRadiusM:radius})])).toHaveLength(0);
+  }
 });

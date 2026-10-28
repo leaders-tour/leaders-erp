@@ -678,7 +678,7 @@ export class CatalogService {
         const at = new Date(point.recordedAt).getTime();
         return at >= departedAt.getTime() && at <= arrivedAt.getTime();
       });
-      const metrics = measureObservationPath(windowLogs);
+      const metrics = measureObservationPath(windowLogs, { departedAt, arrivedAt });
       const elapsedMs = observationElapsedMs(fromLink.endedAt, toLink.startedAt);
       let routeId: string | null = null;
       if (metrics.status === 'AUTO') {

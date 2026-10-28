@@ -1,0 +1,4 @@
+ALTER TABLE `CatalogVisitLink` MODIFY `reviewReason` ENUM('OVERLAP', 'NONE', 'EVIDENCE_MISSING') NULL;
+ALTER TABLE `CatalogRouteObservation`
+  MODIFY `holdReason` ENUM('GAP', 'JUMP', 'NO_PATH', 'TIME_ORDER') NULL,
+  ADD COLUMN `pathIsRaw` BOOLEAN NOT NULL DEFAULT false;

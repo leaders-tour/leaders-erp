@@ -49,6 +49,7 @@ enum CatalogVisitLinkStatus {
 enum CatalogVisitLinkReviewReason {
   OVERLAP
   NONE
+  EVIDENCE_MISSING
 }
 
 enum CatalogRouteObservationStatus {
@@ -60,6 +61,7 @@ enum CatalogRouteObservationHoldReason {
   GAP
   JUMP
   NO_PATH
+  TIME_ORDER
 }
 
 enum CatalogRouteEstimateMode {
@@ -179,6 +181,7 @@ type CatalogRouteObservation {
   manualIncludeOverride: Boolean!
   status: CatalogRouteObservationStatus!
   holdReason: CatalogRouteObservationHoldReason
+  pathIsRaw: Boolean!
   path: [CatalogRouteObservationPathPoint!]!
   analyzedAt: DateTime!
   createdAt: DateTime!

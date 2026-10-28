@@ -23,6 +23,7 @@ export interface RouteObservationMapPathPoint {
 export interface RouteObservationMapRow {
   id: string;
   status: CatalogRouteObservationStatus;
+  segments: RouteObservationMapSegment[];
   path: RouteObservationMapPathPoint[];
 }
 
@@ -176,20 +177,22 @@ function DatasetRouteObservationsMapView({
         if (row.path.length < 2) return null;
         const isSelected = row.id === selectedObservationId;
         if (isSelected && selectedSegments.length > 0) return null;
-        return (
+        return row.segments.map((segment, index) => segment.path.length < 2 ? null : (
           <PolylineF
-            key={row.id}
-            path={row.path}
+            key={`${row.id}-${index}`}
+            path={segment.path}
             options={{
-              strokeColor: strokeColor(row.status, isSelected),
-              strokeOpacity: isSelected ? 1 : 0.7,
-              strokeWeight: isSelected ? 5 : 3,
+              ...(segment.kind === 'GAP' ? segmentStroke('GAP') : {
+                strokeColor: strokeColor(row.status, isSelected),
+                strokeOpacity: isSelected ? 1 : 0.7,
+                strokeWeight: isSelected ? 5 : 3,
+              }),
               zIndex: isSelected ? 30 : 10,
               clickable: true,
             }}
             onClick={() => onSelectObservation(row.id)}
           />
-        );
+        ));
       })}
       {selectedSegments.map((segment, index) => {
         if (segment.path.length < 2) return null;

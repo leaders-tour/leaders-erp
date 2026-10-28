@@ -33,7 +33,7 @@ type CatalogPlaceType =
   | 'OTHER'
   | 'AREA';
 type CatalogVisitLinkStatus = 'AUTO' | 'REVIEW' | 'UNLINKED' | 'MANUAL';
-type CatalogVisitLinkReviewReason = 'OVERLAP' | 'NONE';
+type CatalogVisitLinkReviewReason = 'OVERLAP' | 'NONE' | 'EVIDENCE_MISSING';
 
 export interface CatalogVisitLinkCandidateRecord {
   placeId: string;
@@ -94,7 +94,7 @@ const observationInclude = {
 } as const;
 
 type CatalogRouteObservationStatus = 'AUTO' | 'HOLD';
-type CatalogRouteObservationHoldReason = 'GAP' | 'JUMP' | 'NO_PATH';
+type CatalogRouteObservationHoldReason = 'GAP' | 'JUMP' | 'NO_PATH' | 'TIME_ORDER';
 
 export interface CatalogRouteObservationWriteData {
   fromVisitLinkId: string;
@@ -915,6 +915,7 @@ export class CatalogRepository {
       status: data.status,
       holdReason: data.holdReason,
       path: data.path as unknown as Prisma.InputJsonValue,
+      pathIsRaw: true,
       analyzedAt: data.analyzedAt,
     };
     return this.prisma.catalogRouteObservation.upsert({
