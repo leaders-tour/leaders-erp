@@ -1,0 +1,481 @@
+{
+  "recordedAt": "2026-10-27T14:23:26Z",
+  "status": "preflight incomplete: RDS metadata access denied",
+  "productionDatabaseConnected": false,
+  "cloudResourcesCreated": false,
+  "awsMutations": false,
+  "probe": {
+    "capturedAt": "2026-10-27T14:23:26.227Z",
+    "target": "leaders-prd-db",
+    "region": "ap-northeast-2",
+    "mode": "RDS Describe actions only; no database connection",
+    "results": [
+      {
+        "action": "DescribeDBInstances",
+        "httpStatus": 403,
+        "errorCode": "AccessDenied",
+        "hasMore": false
+      },
+      {
+        "action": "DescribeDBSnapshots",
+        "httpStatus": 403,
+        "errorCode": "AccessDenied",
+        "hasMore": false
+      },
+      {
+        "action": "DescribeDBInstanceAutomatedBackups",
+        "httpStatus": 403,
+        "errorCode": "AccessDenied",
+        "hasMore": false
+      }
+    ]
+  },
+  "pricing": {
+    "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/ap-northeast-2/index.json",
+    "publicationDate": "2026-10-26T21:47:16Z",
+    "currency": "USD",
+    "products": [
+      {
+        "sku": "JD8WXA2CDU7EE28M",
+        "attributes": {
+          "servicecode": "AmazonRDS",
+          "location": "Asia Pacific (Seoul)",
+          "locationType": "AWS Region",
+          "instanceType": "db.t4g.small",
+          "currentGeneration": "Yes",
+          "instanceFamily": "General purpose",
+          "vcpu": "2",
+          "physicalProcessor": "AWS Graviton2",
+          "memory": "2 GiB",
+          "storage": "EBS Only",
+          "networkPerformance": "Up to 5 Gigabit",
+          "processorArchitecture": "64-bit",
+          "engineCode": "2",
+          "databaseEngine": "MySQL",
+          "licenseModel": "No license required",
+          "deploymentOption": "Single-AZ",
+          "usagetype": "APN2-InstanceUsage:db.t4g.small",
+          "operation": "CreateDBInstance:0002",
+          "instanceTypeFamily": "T4G",
+          "normalizationSizeFactor": "1",
+          "regionCode": "ap-northeast-2",
+          "servicename": "Amazon Relational Database Service",
+          "unbundledLicensing": "FALSE"
+        },
+        "onDemand": {
+          "JD8WXA2CDU7EE28M.JRTCKXETXF": {
+            "offerTermCode": "JRTCKXETXF",
+            "sku": "JD8WXA2CDU7EE28M",
+            "effectiveDate": "2026-10-01T00:00:00Z",
+            "priceDimensions": {
+              "JD8WXA2CDU7EE28M.JRTCKXETXF.6YS6EN2CT7": {
+                "rateCode": "JD8WXA2CDU7EE28M.JRTCKXETXF.6YS6EN2CT7",
+                "description": "$ 0.051 per RDS db.t4g.small Single-AZ instance hour (or partial hour) running MySQL",
+                "beginRange": "0",
+                "endRange": "Inf",
+                "unit": "Hrs",
+                "pricePerUnit": {
+                  "USD": "0.0510000000"
+                },
+                "appliesTo": []
+              }
+            },
+            "termAttributes": {}
+          }
+        }
+      },
+      {
+        "sku": "PMDNEUW2QTW5GFAC",
+        "attributes": {
+          "servicecode": "AmazonRDS",
+          "location": "Asia Pacific (Seoul)",
+          "locationType": "AWS Region",
+          "instanceType": "db.t4g.medium",
+          "currentGeneration": "Yes",
+          "instanceFamily": "General purpose",
+          "vcpu": "2",
+          "physicalProcessor": "AWS Graviton2",
+          "memory": "4 GiB",
+          "storage": "EBS Only",
+          "networkPerformance": "Up to 5 Gigabit",
+          "processorArchitecture": "64-bit",
+          "engineCode": "2",
+          "databaseEngine": "MySQL",
+          "licenseModel": "No license required",
+          "deploymentOption": "Single-AZ",
+          "usagetype": "APN2-InstanceUsage:db.t4g.medium",
+          "operation": "CreateDBInstance:0002",
+          "instanceTypeFamily": "T4G",
+          "normalizationSizeFactor": "2",
+          "regionCode": "ap-northeast-2",
+          "servicename": "Amazon Relational Database Service",
+          "unbundledLicensing": "FALSE"
+        },
+        "onDemand": {
+          "PMDNEUW2QTW5GFAC.JRTCKXETXF": {
+            "offerTermCode": "JRTCKXETXF",
+            "sku": "PMDNEUW2QTW5GFAC",
+            "effectiveDate": "2026-10-01T00:00:00Z",
+            "priceDimensions": {
+              "PMDNEUW2QTW5GFAC.JRTCKXETXF.6YS6EN2CT7": {
+                "rateCode": "PMDNEUW2QTW5GFAC.JRTCKXETXF.6YS6EN2CT7",
+                "description": "$ 0.102 per RDS db.t4g.medium Single-AZ instance hour (or partial hour) running MySQL",
+                "beginRange": "0",
+                "endRange": "Inf",
+                "unit": "Hrs",
+                "pricePerUnit": {
+                  "USD": "0.1020000000"
+                },
+                "appliesTo": []
+              }
+            },
+            "termAttributes": {}
+          }
+        }
+      },
+      {
+        "sku": "HN5UJMXZCYTYFCUG",
+        "attributes": {
+          "servicecode": "AmazonRDS",
+          "location": "Asia Pacific (Seoul)",
+          "locationType": "AWS Region",
+          "storageMedia": "SSD",
+          "volumeType": "General Purpose-GP3",
+          "minVolumeSize": "5 GB",
+          "maxVolumeSize": "16 TB",
+          "engineCode": "2",
+          "databaseEngine": "MySQL",
+          "deploymentOption": "Single-AZ",
+          "usagetype": "APN2-RDS:GP3-Storage",
+          "operation": "CreateDBInstance:0002",
+          "regionCode": "ap-northeast-2",
+          "servicename": "Amazon Relational Database Service"
+        },
+        "onDemand": {
+          "HN5UJMXZCYTYFCUG.JRTCKXETXF": {
+            "offerTermCode": "JRTCKXETXF",
+            "sku": "HN5UJMXZCYTYFCUG",
+            "effectiveDate": "2026-10-01T00:00:00Z",
+            "priceDimensions": {
+              "HN5UJMXZCYTYFCUG.JRTCKXETXF.6YS6EN2CT7": {
+                "rateCode": "HN5UJMXZCYTYFCUG.JRTCKXETXF.6YS6EN2CT7",
+                "description": "$0.131 per GB-month of provisioned GP3 storage running MySQL",
+                "beginRange": "0",
+                "endRange": "Inf",
+                "unit": "GB-Mo",
+                "pricePerUnit": {
+                  "USD": "0.1310000000"
+                },
+                "appliesTo": []
+              }
+            },
+            "termAttributes": {}
+          }
+        }
+      },
+      {
+        "sku": "BPG3YURZB726ENN7",
+        "attributes": {
+          "servicecode": "AmazonRDS",
+          "location": "Asia Pacific (Seoul)",
+          "locationType": "AWS Region",
+          "storageMedia": "AmazonS3",
+          "engineCode": "2",
+          "databaseEngine": "MySQL",
+          "deploymentOption": "Single-AZ",
+          "usagetype": "APN2-RDS:ChargedBackupUsage",
+          "operation": "CreateDBInstance:0002",
+          "regionCode": "ap-northeast-2",
+          "servicename": "Amazon Relational Database Service"
+        },
+        "onDemand": {
+          "BPG3YURZB726ENN7.JRTCKXETXF": {
+            "offerTermCode": "JRTCKXETXF",
+            "sku": "BPG3YURZB726ENN7",
+            "effectiveDate": "2026-10-01T00:00:00Z",
+            "priceDimensions": {
+              "BPG3YURZB726ENN7.JRTCKXETXF.6YS6EN2CT7": {
+                "rateCode": "BPG3YURZB726ENN7.JRTCKXETXF.6YS6EN2CT7",
+                "description": "$0.095 per additional GB-month of backup storage exceeding free allocation running MySQL",
+                "beginRange": "0",
+                "endRange": "Inf",
+                "unit": "GB-Mo",
+                "pricePerUnit": {
+                  "USD": "0.0950000000"
+                },
+                "appliesTo": []
+              }
+            },
+            "termAttributes": {}
+          }
+        }
+      },
+      {
+        "sku": "YKEWHTH2Q9RTFSRE",
+        "attributes": {
+          "servicecode": "AmazonRDS",
+          "location": "Asia Pacific (Seoul)",
+          "locationType": "AWS Region",
+          "instanceFamily": "T4G",
+          "engineCode": "2",
+          "databaseEngine": "MySQL",
+          "usagetype": "APN2-CPUCredits:db.t4g",
+          "operation": "CreateDBInstance:0002",
+          "regionCode": "ap-northeast-2",
+          "servicename": "Amazon Relational Database Service"
+        },
+        "onDemand": {
+          "YKEWHTH2Q9RTFSRE.JRTCKXETXF": {
+            "offerTermCode": "JRTCKXETXF",
+            "sku": "YKEWHTH2Q9RTFSRE",
+            "effectiveDate": "2026-10-01T00:00:00Z",
+            "priceDimensions": {
+              "YKEWHTH2Q9RTFSRE.JRTCKXETXF.6YS6EN2CT7": {
+                "rateCode": "YKEWHTH2Q9RTFSRE.JRTCKXETXF.6YS6EN2CT7",
+                "description": "USD 0.075 per vCPU-Hour of T4g CPU Credits",
+                "beginRange": "0",
+                "endRange": "Inf",
+                "unit": "vCPU-Hours",
+                "pricePerUnit": {
+                  "USD": "0.0750000000"
+                },
+                "appliesTo": []
+              }
+            },
+            "termAttributes": {}
+          }
+        }
+      }
+    ]
+  },
+  "examples": [
+    {
+      "instance": "db.t4g.small",
+      "storageGiB": 20,
+      "hours": 4,
+      "computeAndGp3USD": 0.2184,
+      "excludes": "CPU credits, network access infrastructure, extra IOPS/throughput, backup, KMS, logs, taxes"
+    },
+    {
+      "instance": "db.t4g.small",
+      "storageGiB": 20,
+      "hours": 24,
+      "computeAndGp3USD": 1.3101,
+      "excludes": "CPU credits, network access infrastructure, extra IOPS/throughput, backup, KMS, logs, taxes"
+    },
+    {
+      "instance": "db.t4g.small",
+      "storageGiB": 100,
+      "hours": 4,
+      "computeAndGp3USD": 0.2758,
+      "excludes": "CPU credits, network access infrastructure, extra IOPS/throughput, backup, KMS, logs, taxes"
+    },
+    {
+      "instance": "db.t4g.small",
+      "storageGiB": 100,
+      "hours": 24,
+      "computeAndGp3USD": 1.6547,
+      "excludes": "CPU credits, network access infrastructure, extra IOPS/throughput, backup, KMS, logs, taxes"
+    },
+    {
+      "instance": "db.t4g.small",
+      "storageGiB": 500,
+      "hours": 4,
+      "computeAndGp3USD": 0.5629,
+      "excludes": "CPU credits, network access infrastructure, extra IOPS/throughput, backup, KMS, logs, taxes"
+    },
+    {
+      "instance": "db.t4g.small",
+      "storageGiB": 500,
+      "hours": 24,
+      "computeAndGp3USD": 3.3774,
+      "excludes": "CPU credits, network access infrastructure, extra IOPS/throughput, backup, KMS, logs, taxes"
+    }
+  ],
+  "checks": {
+    "prismaGenerate": "passed; no DB connection",
+    "apiTypecheck": "passed",
+    "webTypecheck": "passed",
+    "jsonParse": "passed",
+    "documentLinks": "passed",
+    "diffCheck": "passed"
+  },
+  "userConsoleFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user text and attached configuration screenshot",
+    "instanceClass": "db.t3.large",
+    "storageType": "gp2",
+    "allocatedStorageGiB": 20,
+    "encrypted": true,
+    "kmsDisplay": "aws/rds",
+    "storageAutoscaling": true,
+    "maxAllocatedStorageGiB": 1000,
+    "snapshotPropertiesVerified": false
+  },
+  "snapshotListFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user screenshot of system snapshots tab",
+    "visibleCount": 2,
+    "snapshots": [
+      {
+        "identifier": "rds:leaders-prd-db-2026-10-26-20-33",
+        "createdAt": "2026-10-27T05:33:00+09:00"
+      },
+      {
+        "identifier": "rds:leaders-prd-db-2026-10-27-20-33",
+        "createdAt": "2026-10-28T05:33:00+09:00"
+      }
+    ],
+    "engineVersion": "8.4.8",
+    "allocatedStorageGiB": 20,
+    "progress": "complete",
+    "statusDisplayed": "사용 가능…",
+    "latestCandidate": "rds:leaders-prd-db-2026-10-27-20-33",
+    "snapshotEncryptionVerified": false,
+    "restoreExecuted": false
+  },
+  "snapshotDetailFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user attached snapshot detail screenshot",
+    "identifier": "rds:leaders-prd-db-2026-10-27-20-33",
+    "type": "automated",
+    "status": "available",
+    "engine": "mysql",
+    "engineVersion": "8.4.8",
+    "storageType": "gp2",
+    "allocatedStorageGiB": 20,
+    "displayedTotalSnapshotSizeGiB": 3.75,
+    "kmsKeyId": "77d9b309-06aa-4d3d-a186-9b85a1b0db3b",
+    "kmsPermissionsVerified": false,
+    "sourceVpcId": "vpc-0eecfca86dd40c150",
+    "sourceAvailabilityZone": "ap-northeast-2b",
+    "optionGroup": "default:mysql-8-4",
+    "createdAt": "2026-10-28T05:33:00+09:00",
+    "completedEventAt": "2026-10-28T05:35:00+09:00",
+    "retentionDays": 1,
+    "restoreExecuted": false
+  },
+  "validationVpcCreationFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user screenshot with creation success banner",
+    "createdBy": "user via AWS console",
+    "name": "leaders-p00-validation-vpc",
+    "vpcId": "vpc-0b2b454fd41fb3067",
+    "state": "Available",
+    "ipv4Cidr": "10.240.0.0/16",
+    "isDefault": false,
+    "dnsResolutionEnabled": true,
+    "dnsHostnamesEnabled": false,
+    "visibleSubnetCount": 0,
+    "visibleRouteTableCount": 1,
+    "visibleNetworkConnectionCount": 0,
+    "fullIsolationVerified": false,
+    "rdsRestoreExecuted": false
+  },
+  "validationSubnetCreationFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user creation success screenshot",
+    "vpcId": "vpc-0b2b454fd41fb3067",
+    "subnets": [
+      {
+        "name": "leaders-p00-private-a",
+        "id": "subnet-07b650fa1a9330ba4",
+        "availabilityZone": "ap-northeast-2a",
+        "cidr": "10.240.1.0/24",
+        "state": "Available"
+      },
+      {
+        "name": "leaders-p00-private-b",
+        "id": "subnet-0be0c9ed4fdedeb4c",
+        "availabilityZone": "ap-northeast-2b",
+        "cidr": "10.240.2.0/24",
+        "state": "Available"
+      }
+    ],
+    "routesVerified": false,
+    "mapPublicIpOnLaunchVerified": false,
+    "rdsRestoreExecuted": false
+  },
+  "privateBDetailFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user subnet detail screenshot",
+    "subnetId": "subnet-0be0c9ed4fdedeb4c",
+    "mapPublicIpOnLaunch": false,
+    "assignIpv6AddressOnCreation": false,
+    "routeTableTab": "load error",
+    "routesVerified": false,
+    "cause": "unknown"
+  },
+  "validationRouteFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "two user screenshots plus user report that both a and b are checked",
+    "routeTableId": "rtb-03332bbd152ae541e",
+    "routes": [
+      {
+        "destination": "10.240.0.0/16",
+        "target": "local"
+      }
+    ],
+    "visibleRouteCountEach": 1,
+    "subnetHeadingsVisible": false,
+    "fullIsolationVerified": false
+  },
+  "dbSubnetGroupCreationFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user creation success screenshot",
+    "name": "leaders-p00-validation-subnets",
+    "vpcId": "vpc-0b2b454fd41fb3067",
+    "statusDisplayed": "완료",
+    "memberSubnetIdsVerified": false,
+    "rdsRestoreExecuted": false
+  },
+  "dbSubnetGroupMembershipFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user text confirmation",
+    "groupName": "leaders-p00-validation-subnets",
+    "reportedMembers": [
+      "subnet-07b650fa1a9330ba4",
+      "subnet-0be0c9ed4fdedeb4c"
+    ],
+    "independentlyQueried": false
+  },
+  "restoreFormNetworkFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user screenshot after reopening restore form",
+    "vpcId": "vpc-0b2b454fd41fb3067",
+    "dbSubnetGroup": "leaders-p00-validation-subnets",
+    "displayedSubnetCount": 2,
+    "displayedAzCount": 2,
+    "publiclyAccessible": false,
+    "securityGroupNames": [
+      "leaders-p00-restore-db-sg"
+    ],
+    "securityGroupIdVerified": false,
+    "networkType": "IPV4",
+    "restoreExecuted": false
+  },
+  "eventSchedulerFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user parameter result screenshot and preceding group context",
+    "parameterGroup": "leaders-p00-restore-mysql84",
+    "parameter": "event_scheduler",
+    "value": "OFF",
+    "sourceDisplayed": "Modified",
+    "applyType": "Dynamic",
+    "attachedToRestoredDbVerified": false
+  },
+  "rdsRestoreCreationFollowUp": {
+    "dateKST": "2026-10-28",
+    "source": "user screenshot after explicit user decision to create",
+    "dbInstanceIdentifier": "leaders-p00-restore-20261028-01",
+    "statusDisplayed": "생성 중",
+    "engineDisplayed": "MySQL Community",
+    "instanceClass": "db.t4g.small",
+    "vpcId": "vpc-0b2b454fd41fb3067",
+    "creationInitiated": true,
+    "requestTimestampKnown": false,
+    "availableVerified": false,
+    "databaseLoginVerified": false,
+    "dataValidationComplete": false
+  }
+}

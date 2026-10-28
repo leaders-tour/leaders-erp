@@ -1,0 +1,58 @@
+{
+  "dateKST": "2026-10-28",
+  "source": "user supplied CloudShell MySQL output",
+  "target": "leaders-p00-restore-20261028-01",
+  "database": "leaders-db",
+  "engineVersion": "8.4.8",
+  "eventScheduler": "OFF",
+  "tlsCipher": "TLS_AES_256_GCM_SHA384",
+  "tlsCertificateIdentityVerified": false,
+  "baseTables": 94,
+  "migrations": {
+    "historyRows": 166,
+    "applied": 155,
+    "rolledBack": 11,
+    "unresolved": 0
+  },
+  "counts": {
+    "User": 731,
+    "ConfirmedTrip": 445,
+    "ConfirmationDocument": 689,
+    "CatalogPlace": 57,
+    "CatalogRoute": 13
+  },
+  "orphans": {
+    "tripsWithoutUser": 0,
+    "documentsWithoutTrip": 0,
+    "routesWithoutPlace": 0
+  },
+  "baselineCountMatches": [
+    "ConfirmedTrip",
+    "ConfirmationDocument",
+    "CatalogPlace",
+    "CatalogRoute"
+  ],
+  "fullDataChecksumCompared": false,
+  "migrationChecksumsCompared": false,
+  "renderAppendixDataQueryExecuted": false,
+  "exactRtoMeasured": false,
+  "pitrTested": false,
+  "cleanupComplete": true,
+  "cleanupEvidence": {
+    "dateKST": "2026-10-28",
+    "source": "user reports CLEANUP_COMPLETE from supplied fail-fast cleanup block",
+    "independentAwsRequery": false,
+    "scope": [
+      "temporary restore DB and its automated backups",
+      "validation DB subnet group",
+      "validation DB parameter group",
+      "two validation security groups and their cross-reference rules",
+      "two validation subnets",
+      "validation VPC"
+    ],
+    "cloudShellVpcEnvironment": "console deletion instructed; cleanup success implies no VPC ENIs remained; environment inventory not independently queried",
+    "productionDbAndOriginalBackup": "excluded from all deletion commands",
+    "billingInvoiceVerified": false
+  },
+  "status": "P00.4-E technical verification and cleanup complete"
+}

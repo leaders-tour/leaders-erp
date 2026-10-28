@@ -1,0 +1,12 @@
+SET SESSION MAX_EXECUTION_TIME=15000;
+START TRANSACTION READ ONLY;
+SELECT DATABASE() AS db, VERSION() AS version, @@global.event_scheduler AS event_scheduler;
+SHOW SESSION STATUS LIKE 'Ssl_cipher';
+SELECT COUNT(*) AS base_tables FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE';
+SELECT COUNT(*) AS history_rows, SUM(finished_at IS NOT NULL AND rolled_back_at IS NULL) AS applied, SUM(rolled_back_at IS NOT NULL) AS rolled_back, SUM(finished_at IS NULL AND rolled_back_at IS NULL) AS unresolved FROM _prisma_migrations;
+SELECT 'User' AS table_name,COUNT(*) AS row_count FROM `User` UNION ALL SELECT 'ConfirmedTrip',COUNT(*) FROM ConfirmedTrip UNION ALL SELECT 'ConfirmationDocument',COUNT(*) FROM ConfirmationDocument UNION ALL SELECT 'CatalogPlace',COUNT(*) FROM CatalogPlace UNION ALL SELECT 'CatalogRoute',COUNT(*) FROM CatalogRoute;
+SELECT COUNT(*) AS trips_without_user FROM ConfirmedTrip t LEFT JOIN `User` u ON u.id=t.userId WHERE u.id IS NULL;
+SELECT COUNT(*) AS documents_without_trip FROM ConfirmationDocument d LEFT JOIN ConfirmedTrip t ON t.id=d.confirmedTripId WHERE t.id IS NULL;
+SELECT COUNT(*) AS routes_without_place FROM CatalogRoute r LEFT JOIN CatalogPlace a ON a.id=r.fromPlaceId LEFT JOIN CatalogPlace b ON b.id=r.toPlaceId WHERE a.id IS NULL OR b.id IS NULL;
+SELECT COUNT(*) AS renderAppendixData_column FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='ConfirmationDocument' AND column_name='renderAppendixData';
+ROLLBACK;
