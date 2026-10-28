@@ -18,7 +18,7 @@ import type {
   CatalogRouteUpdateInput,
 } from '@tour/validation';
 
-type PrismaLike = PrismaClient;
+type PrismaLike = PrismaClient | Prisma.TransactionClient;
 type CatalogUsageStatus = 'ACTIVE' | 'INACTIVE';
 type CatalogPlaceType =
   | 'LODGING'
@@ -63,9 +63,6 @@ function canLinkAccommodation(placeType: CatalogPlaceType): boolean {
   return placeType === 'LODGING' || placeType === 'RESTAURANT';
 }
 
-function nextCode(prefix: string, count: number): string {
-  return `${prefix}-${String(count + 1).padStart(3, '0')}`;
-}
 
 const placeInclude = {
   region: true,
@@ -148,6 +145,18 @@ const journeyInclude = {
 export class CatalogRepository {
   constructor(private readonly prisma: PrismaLike) {}
 
+  async lockWrites() {
+    // UPDATE locks this existing row until the surrounding transaction ends.
+    await this.prisma.catalogWriteState.update({ where: { key: 'catalog' }, data: { value: { increment: 0 } } });
+  }
+
+  private async nextCode(prefix: string) {
+    const counter = await this.prisma.catalogWriteState.update({
+      where: { key: prefix }, data: { value: { increment: 1 } },
+    });
+    return `${prefix}-${String(counter.value).padStart(3, '0')}`;
+  }
+
   listRegions(status?: CatalogUsageStatus) {
     return this.prisma.catalogRegion.findMany({
       where: status ? { status } : undefined,
@@ -220,7 +229,7 @@ export class CatalogRepository {
     const count = await this.prisma.catalogRegion.count();
     return this.prisma.catalogRegion.create({
       data: {
-        code: nextCode('RG', count),
+        code: await this.nextCode('RG'),
         name: data.name,
         country: data.country ?? '몽골',
         description: data.description ?? null,
@@ -247,7 +256,7 @@ export class CatalogRepository {
     const regionIds = uniqueIds(data.regionIds ?? (data.regionId ? [data.regionId] : []));
     return this.prisma.catalogPlace.create({
       data: {
-        code: nextCode('PL', count),
+        code: await this.nextCode('PL'),
         name: data.name,
         placeType: data.placeType,
         otherTypeLabel: data.placeType === 'OTHER' ? (data.otherTypeLabel ?? null) : null,
@@ -313,7 +322,7 @@ export class CatalogRepository {
     const count = await this.prisma.catalogRoute.count();
     return this.prisma.catalogRoute.create({
       data: {
-        code: nextCode('RT', count),
+        code: await this.nextCode('RT'),
         name: data.name,
         fromPlaceId: data.fromPlaceId,
         toPlaceId: data.toPlaceId,
@@ -352,7 +361,7 @@ export class CatalogRepository {
     const composition = data.composition ?? 'SINGLE';
     return this.prisma.catalogElement.create({
       data: {
-        code: nextCode(composition === 'SET' ? 'ES' : 'EL', count),
+        code: await this.nextCode(composition === 'SET' ? 'ES' : 'EL'),
         name: data.name,
         kind: data.kind,
         composition,
@@ -432,7 +441,7 @@ export class CatalogRepository {
     const dayCount = data.dayCount ?? 1;
     return this.prisma.catalogBlock.create({
       data: {
-        code: nextCode('BL', count),
+        code: await this.nextCode('BL'),
         name: data.name,
         shape: 'DAY',
         dayCount,
@@ -512,7 +521,7 @@ export class CatalogRepository {
     const count = await this.prisma.catalogJourney.count();
     return this.prisma.catalogJourney.create({
       data: {
-        code: nextCode('JT', count),
+        code: await this.nextCode('JT'),
         name: data.name,
         nightCount: data.nightCount ?? 0,
         dayCount: data.dayCount ?? 1,

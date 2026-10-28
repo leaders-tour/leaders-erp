@@ -2681,3 +2681,9 @@ model CatalogChangeLog {
 
   @@index([targetType, targetId, createdAt])
 }
+
+// Transactional catalog write lock and monotonic code counters.
+model CatalogWriteState {
+  key   String @id @db.VarChar(32)
+  value Int    @default(0)
+}

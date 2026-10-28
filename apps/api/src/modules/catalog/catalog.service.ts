@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   classifyVisitRegion,
   haversineMeters,
@@ -131,8 +131,32 @@ function wouldCycle(
 export class CatalogService {
   private readonly repository: CatalogRepository;
 
-  constructor(prisma: PrismaClient) {
+  constructor(private readonly prisma: PrismaClient | Prisma.TransactionClient) {
     this.repository = new CatalogRepository(prisma);
+  }
+
+  private async atomic<T>(operationName: string, operation: (repository: CatalogRepository) => Promise<T>): Promise<T> {
+    const run = async (tx: Prisma.TransactionClient) => {
+      const repository = new CatalogRepository(tx);
+      await repository.lockWrites();
+      return operation(repository);
+    };
+    // An existing transaction owns rollback and must use ReadCommitted for graph writes.
+    // Production resolvers pass the root client and always take the transaction below.
+    if (!('$transaction' in this.prisma)) return run(this.prisma);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.prisma.$transaction(run, { maxWait: 10000, timeout: 15000, isolationLevel: 'ReadCommitted' });
+      } catch (error) {
+        const code = (error as { code?: string }).code ?? 'UNKNOWN';
+        if (attempt >= 2 || code !== 'P2034') {
+          // Operational failure diagnostics are separate from committed success history.
+          // Do not log user input, SQL, credentials or the raw database error message.
+          console.error('[catalog-write-failed]', { operation: operationName, code, attempts: attempt + 1 });
+          throw error;
+        }
+      }
+    }
   }
 
   listRegions(status?: CatalogUsageStatus) {
@@ -195,45 +219,57 @@ export class CatalogService {
   }
 
   async createRegion(input: CatalogRegionCreateInput) {
-    const data = parseOrThrow(catalogRegionCreateSchema, input, 'catalog region input');
-    const created = await this.repository.createRegion(data);
-    await this.repository.writeLog({ targetType: 'REGION', targetId: created.id, action: 'CREATE', summary: created.name });
-    return created;
+    return this.atomic('createRegion', async (repository) => {
+      const data = parseOrThrow(catalogRegionCreateSchema, input, 'catalog region input');
+      const created = await repository.createRegion(data);
+      await repository.writeLog({ targetType: 'REGION', targetId: created.id, action: 'CREATE', summary: created.name });
+      return created;
+    });
   }
 
   async updateRegion(id: string, input: CatalogRegionUpdateInput) {
-    const data = parseOrThrow(catalogRegionUpdateSchema, input, 'catalog region update');
-    const updated = await this.repository.updateRegion(id, data);
-    await this.repository.writeLog({ targetType: 'REGION', targetId: id, action: 'UPDATE', summary: updated.name });
-    return updated;
+    return this.atomic('updateRegion', async (repository) => {
+      const data = parseOrThrow(catalogRegionUpdateSchema, input, 'catalog region update');
+      const updated = await repository.updateRegion(id, data);
+      await repository.writeLog({ targetType: 'REGION', targetId: id, action: 'UPDATE', summary: updated.name });
+      return updated;
+    });
   }
 
   async createPlace(input: CatalogPlaceCreateInput) {
-    const data = parseOrThrow(catalogPlaceCreateSchema, input, 'catalog place input');
-    const created = await this.repository.createPlace(data);
-    await this.repository.writeLog({ targetType: 'PLACE', targetId: created.id, action: 'CREATE', summary: created.name });
-    return created;
+    return this.atomic('createPlace', async (repository) => {
+      const data = parseOrThrow(catalogPlaceCreateSchema, input, 'catalog place input');
+      const created = await repository.createPlace(data);
+      await repository.writeLog({ targetType: 'PLACE', targetId: created.id, action: 'CREATE', summary: created.name });
+      return created;
+    });
   }
 
   async updatePlace(id: string, input: CatalogPlaceUpdateInput) {
-    const data = parseOrThrow(catalogPlaceUpdateSchema, input, 'catalog place update');
-    const updated = await this.repository.updatePlace(id, data);
-    await this.repository.writeLog({ targetType: 'PLACE', targetId: id, action: 'UPDATE', summary: updated.name });
-    return updated;
+    return this.atomic('updatePlace', async (repository) => {
+      const data = parseOrThrow(catalogPlaceUpdateSchema, input, 'catalog place update');
+      const updated = await repository.updatePlace(id, data);
+      await repository.writeLog({ targetType: 'PLACE', targetId: id, action: 'UPDATE', summary: updated.name });
+      return updated;
+    });
   }
 
   async createRoute(input: CatalogRouteCreateInput) {
-    const data = parseOrThrow(catalogRouteCreateSchema, input, 'catalog route input');
-    const created = await this.repository.createRoute(data);
-    await this.repository.writeLog({ targetType: 'ROUTE', targetId: created.id, action: 'CREATE', summary: created.name });
-    return this.withRouteStats(created);
+    return this.atomic('createRoute', async (repository) => {
+      const data = parseOrThrow(catalogRouteCreateSchema, input, 'catalog route input');
+      const created = await repository.createRoute(data);
+      await repository.writeLog({ targetType: 'ROUTE', targetId: created.id, action: 'CREATE', summary: created.name });
+      return this.withRouteStats(created, repository);
+    });
   }
 
   async updateRoute(id: string, input: CatalogRouteUpdateInput) {
-    const data = parseOrThrow(catalogRouteUpdateSchema, input, 'catalog route update');
-    const updated = await this.repository.updateRoute(id, data);
-    await this.repository.writeLog({ targetType: 'ROUTE', targetId: id, action: 'UPDATE', summary: updated.name });
-    return this.withRouteStats(updated);
+    return this.atomic('updateRoute', async (repository) => {
+      const data = parseOrThrow(catalogRouteUpdateSchema, input, 'catalog route update');
+      const updated = await repository.updateRoute(id, data);
+      await repository.writeLog({ targetType: 'ROUTE', targetId: id, action: 'UPDATE', summary: updated.name });
+      return this.withRouteStats(updated, repository);
+    });
   }
 
   async updateRouteObservation(id: string, input: CatalogRouteObservationUpdateInput) {
@@ -254,110 +290,136 @@ export class CatalogService {
   }
 
   async createElement(input: CatalogElementCreateInput) {
-    const data = parseOrThrow(catalogElementCreateSchema, input, 'catalog element input');
-    const created = await this.repository.createElement(data);
-    await this.repository.writeLog({ targetType: 'ELEMENT', targetId: created.id, action: 'CREATE', summary: created.name });
-    return created;
+    return this.atomic('createElement', async (repository) => {
+      const data = parseOrThrow(catalogElementCreateSchema, input, 'catalog element input');
+      const created = await repository.createElement(data);
+      await repository.writeLog({ targetType: 'ELEMENT', targetId: created.id, action: 'CREATE', summary: created.name });
+      return created;
+    });
   }
 
   async updateElement(id: string, input: CatalogElementUpdateInput) {
-    const data = parseOrThrow(catalogElementUpdateSchema, input, 'catalog element update');
-    const updated = await this.repository.updateElement(id, data);
-    await this.repository.writeLog({ targetType: 'ELEMENT', targetId: id, action: 'UPDATE', summary: updated.name });
-    return updated;
+    return this.atomic('updateElement', async (repository) => {
+      const data = parseOrThrow(catalogElementUpdateSchema, input, 'catalog element update');
+      const updated = await repository.updateElement(id, data);
+      await repository.writeLog({ targetType: 'ELEMENT', targetId: id, action: 'UPDATE', summary: updated.name });
+      return updated;
+    });
   }
 
   async addElementSetItem(input: CatalogElementSetItemInput) {
-    const data = parseOrThrow(catalogElementSetItemSchema, input, 'catalog element set item');
-    const edges = await this.repository.listElementSetItems();
-    if (wouldCycle(edges, data.setElementId, data.memberElementId)) {
-      throw createValidationError('순환 참조는 허용되지 않습니다', {
-        issues: [{ path: ['memberElementId'], message: '자기 자신이나 하위 세트를 다시 넣을 수 없습니다' }],
-      });
-    }
-    const updated = await this.repository.addElementSetItem(data);
-    if (updated) {
-      await this.repository.writeLog({ targetType: 'ELEMENT', targetId: data.setElementId, action: 'ADD_SET_ITEM', summary: data.memberElementId });
-    }
-    return updated;
+    return this.atomic('addElementSetItem', async (repository) => {
+      const data = parseOrThrow(catalogElementSetItemSchema, input, 'catalog element set item');
+      const edges = await repository.listElementSetItems();
+      if (wouldCycle(edges, data.setElementId, data.memberElementId)) {
+        throw createValidationError('순환 참조는 허용되지 않습니다', {
+          issues: [{ path: ['memberElementId'], message: '자기 자신이나 하위 세트를 다시 넣을 수 없습니다' }],
+        });
+      }
+      const updated = await repository.addElementSetItem(data);
+      if (updated) {
+        await repository.writeLog({ targetType: 'ELEMENT', targetId: data.setElementId, action: 'ADD_SET_ITEM', summary: data.memberElementId });
+      }
+      return updated;
+    });
   }
 
   async removeElementSetItem(id: string) {
-    const updated = await this.repository.removeElementSetItem(id);
-    if (updated) {
-      await this.repository.writeLog({ targetType: 'ELEMENT', targetId: updated.id, action: 'REMOVE_SET_ITEM', summary: id });
-    }
-    return updated;
+    return this.atomic('removeElementSetItem', async (repository) => {
+      const updated = await repository.removeElementSetItem(id);
+      if (updated) {
+        await repository.writeLog({ targetType: 'ELEMENT', targetId: updated.id, action: 'REMOVE_SET_ITEM', summary: id });
+      }
+      return updated;
+    });
   }
 
   async createBlock(input: CatalogBlockCreateInput) {
-    const data = parseOrThrow(catalogBlockCreateSchema, input, 'catalog block input');
-    const created = await this.repository.createBlock({ ...data, shape: 'DAY' });
-    await this.repository.writeLog({ targetType: 'BLOCK', targetId: created.id, action: 'CREATE', summary: created.name });
-    return created;
+    return this.atomic('createBlock', async (repository) => {
+      const data = parseOrThrow(catalogBlockCreateSchema, input, 'catalog block input');
+      const created = await repository.createBlock({ ...data, shape: 'DAY' });
+      await repository.writeLog({ targetType: 'BLOCK', targetId: created.id, action: 'CREATE', summary: created.name });
+      return created;
+    });
   }
 
   async updateBlock(id: string, input: CatalogBlockUpdateInput) {
-    const data = parseOrThrow(catalogBlockUpdateSchema, input, 'catalog block update');
-    const updated = await this.repository.updateBlock(id, data);
-    await this.repository.writeLog({ targetType: 'BLOCK', targetId: id, action: 'UPDATE', summary: updated.name });
-    return updated;
+    return this.atomic('updateBlock', async (repository) => {
+      const data = parseOrThrow(catalogBlockUpdateSchema, input, 'catalog block update');
+      const updated = await repository.updateBlock(id, data);
+      await repository.writeLog({ targetType: 'BLOCK', targetId: id, action: 'UPDATE', summary: updated.name });
+      return updated;
+    });
   }
 
   async addBlockDay(id: string) {
-    const updated = await this.repository.addBlockDay(id);
-    if (updated) {
-      await this.repository.writeLog({ targetType: 'BLOCK', targetId: id, action: 'ADD_DAY', summary: String(updated.dayCount) });
-    }
-    return updated;
+    return this.atomic('addBlockDay', async (repository) => {
+      const updated = await repository.addBlockDay(id);
+      if (updated) {
+        await repository.writeLog({ targetType: 'BLOCK', targetId: id, action: 'ADD_DAY', summary: String(updated.dayCount) });
+      }
+      return updated;
+    });
   }
 
   async addBlockPlacement(input: CatalogBlockPlacementInput) {
-    const data = parseOrThrow(catalogBlockPlacementSchema, input, 'catalog block placement');
-    const updated = await this.repository.addBlockPlacement(data);
-    if (updated) {
-      await this.repository.writeLog({ targetType: 'BLOCK', targetId: data.blockId, action: 'ADD_PLACEMENT', summary: data.elementId });
-    }
-    return updated;
+    return this.atomic('addBlockPlacement', async (repository) => {
+      const data = parseOrThrow(catalogBlockPlacementSchema, input, 'catalog block placement');
+      const updated = await repository.addBlockPlacement(data);
+      if (updated) {
+        await repository.writeLog({ targetType: 'BLOCK', targetId: data.blockId, action: 'ADD_PLACEMENT', summary: data.elementId });
+      }
+      return updated;
+    });
   }
 
   async removeBlockPlacement(id: string) {
-    const updated = await this.repository.removeBlockPlacement(id);
-    if (updated) {
-      await this.repository.writeLog({ targetType: 'BLOCK', targetId: updated.id, action: 'REMOVE_PLACEMENT', summary: id });
-    }
-    return updated;
+    return this.atomic('removeBlockPlacement', async (repository) => {
+      const updated = await repository.removeBlockPlacement(id);
+      if (updated) {
+        await repository.writeLog({ targetType: 'BLOCK', targetId: updated.id, action: 'REMOVE_PLACEMENT', summary: id });
+      }
+      return updated;
+    });
   }
 
   async createJourney(input: CatalogJourneyCreateInput) {
-    const data = parseOrThrow(catalogJourneyCreateSchema, input, 'catalog journey input');
-    const created = await this.repository.createJourney(data);
-    await this.repository.writeLog({ targetType: 'JOURNEY', targetId: created.id, action: 'CREATE', summary: created.name });
-    return created;
+    return this.atomic('createJourney', async (repository) => {
+      const data = parseOrThrow(catalogJourneyCreateSchema, input, 'catalog journey input');
+      const created = await repository.createJourney(data);
+      await repository.writeLog({ targetType: 'JOURNEY', targetId: created.id, action: 'CREATE', summary: created.name });
+      return created;
+    });
   }
 
   async updateJourney(id: string, input: CatalogJourneyUpdateInput) {
-    const data = parseOrThrow(catalogJourneyUpdateSchema, input, 'catalog journey update');
-    const updated = await this.repository.updateJourney(id, data);
-    await this.repository.writeLog({ targetType: 'JOURNEY', targetId: id, action: 'UPDATE', summary: updated.name });
-    return updated;
+    return this.atomic('updateJourney', async (repository) => {
+      const data = parseOrThrow(catalogJourneyUpdateSchema, input, 'catalog journey update');
+      const updated = await repository.updateJourney(id, data);
+      await repository.writeLog({ targetType: 'JOURNEY', targetId: id, action: 'UPDATE', summary: updated.name });
+      return updated;
+    });
   }
 
   async addJourneyPlacement(input: CatalogJourneyPlacementInput) {
-    const data = parseOrThrow(catalogJourneyPlacementSchema, input, 'catalog journey placement');
-    const updated = await this.repository.addJourneyPlacement(data);
-    if (updated) {
-      await this.repository.writeLog({ targetType: 'JOURNEY', targetId: data.journeyId, action: 'ADD_PLACEMENT', summary: data.blockId });
-    }
-    return updated;
+    return this.atomic('addJourneyPlacement', async (repository) => {
+      const data = parseOrThrow(catalogJourneyPlacementSchema, input, 'catalog journey placement');
+      const updated = await repository.addJourneyPlacement(data);
+      if (updated) {
+        await repository.writeLog({ targetType: 'JOURNEY', targetId: data.journeyId, action: 'ADD_PLACEMENT', summary: data.blockId });
+      }
+      return updated;
+    });
   }
 
   async removeJourneyPlacement(id: string) {
-    const updated = await this.repository.removeJourneyPlacement(id);
-    if (updated) {
-      await this.repository.writeLog({ targetType: 'JOURNEY', targetId: updated.id, action: 'REMOVE_PLACEMENT', summary: id });
-    }
-    return updated;
+    return this.atomic('removeJourneyPlacement', async (repository) => {
+      const updated = await repository.removeJourneyPlacement(id);
+      if (updated) {
+        await repository.writeLog({ targetType: 'JOURNEY', targetId: updated.id, action: 'REMOVE_PLACEMENT', summary: id });
+      }
+      return updated;
+    });
   }
 
   async batchUpdatePlaces(input: CatalogPlaceBatchUpdateInput) {
@@ -762,8 +824,8 @@ export class CatalogService {
     return allVisits;
   }
 
-  private async withRouteStats<T extends { id: string }>(route: T) {
-    const rows = await this.repository.listObservationStatRowsForRoute(route.id);
+  private async withRouteStats<T extends { id: string }>(route: T, repository = this.repository) {
+    const rows = await repository.listObservationStatRowsForRoute(route.id);
     return {
       ...route,
       ...summarizeRouteObservations(rows),
