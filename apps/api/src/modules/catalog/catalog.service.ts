@@ -374,15 +374,7 @@ export class CatalogService {
 
   async deletePlaces(input: CatalogPlaceDeleteInput) {
     const data = parseOrThrow(catalogPlaceDeleteSchema, input, 'catalog place delete');
-    const results = await this.repository.deletePlaces(data.ids);
-    const deleted = results.filter((row) => row.ok).length;
-    await this.repository.writeLog({
-      targetType: 'PLACE',
-      targetId: data.ids[0] ?? 'batch',
-      action: 'DELETE',
-      summary: `${deleted}/${data.ids.length}건`,
-    });
-    return results;
+    return this.repository.deletePlaces(data.ids);
   }
 
   async listVisitLinks(input: CatalogVisitLinkListInput = {}) {

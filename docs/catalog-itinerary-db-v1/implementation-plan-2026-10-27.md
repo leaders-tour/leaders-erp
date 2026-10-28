@@ -87,7 +87,7 @@ flowchart TD
 주요 변경 위치: [catalog.service.ts](/Users/luke/Documents/leaders-erp/apps/api/src/modules/catalog/catalog.service.ts), [catalog.repository.ts](/Users/luke/Documents/leaders-erp/apps/api/src/modules/catalog/catalog.repository.ts), [catalog.schema.ts](/Users/luke/Documents/leaders-erp/packages/validation/src/catalog.schema.ts), [route-observation.ts](/Users/luke/Documents/leaders-erp/packages/domain/src/lib/route-observation.ts), [DatasetElementDetailPanel.tsx](/Users/luke/Documents/leaders-erp/apps/web/src/pages/dataset/DatasetElementDetailPanel.tsx).
 
 - [x] **P01.1 문구 저장과 승인 상태 분리** — 문구 저장은 문구 필드만 전송·저장하고 다른 탭 초안을 유지한다. 일반 수정 API에서 임시→정규 승인 상태 직접 변경을 제거한다. 보통 원본/사용본 편집에 새로운 관리자 승인을 강제하지 않는다.
-- [ ] **P01.2 참조 보호와 조회 무변경** — 현재 장소 영구 삭제의 연쇄 삭제 경로를 서버에서 차단하고 사용 중지를 제공한다. 방문 화면 진입 effect의 분석 저장을 명시적 실행으로 분리한다. 조치는 UI 숨김에 그치지 않고 기존 mutation 호출에도 적용한다.
+- [x] **P01.2 참조 보호와 조회 무변경** — 현재 장소 영구 삭제의 연쇄 삭제 경로를 서버에서 차단하고 사용 중지를 제공한다. 방문 화면 진입 effect의 분석 저장을 명시적 실행으로 분리한다. 조치는 UI 숨김에 그치지 않고 기존 mutation 호출에도 적용한다.
 - [ ] **P01.3 저장 원자성과 코드 발급** — 세트 구성·부모 버전·성공 이력을 한 트랜잭션으로 묶고 블록/여정에도 적용한다. count+1 발급을 동시성 안전한 방식으로 대체하고 기존 코드는 유지한다. 구성 추가 순서 및 순환 검사를 동시 요청에도 보호한다. 실패 로그는 본문 성공 로그와 구분한다.
 - [ ] **P01.4 입력과 선택 오류** — 부분 수정은 기존 값과 합친 최종 상태를 검증한다. 위경도 쌍/범위, 부모 순환, 장소 연결 유형, dayIndex/dayCount·일수 증가 상한·여정 범위를 검사한다. 전체 선택은 현재 결과의 집합 추가/제거로 수정해 필터 밖 선택을 유지한다. 운영 한도는 설정화 전 기존 경계의 일관성을 먼저 보장한다.
 - [ ] **P01.5 GPS 오판정과 표시 수정** — 명시한 반경을 최소150m로 덮어쓰지 않는다. 동일시각 다른 위치·시간이 겹친 방문을 정상0분 이동으로 집계하지 않는다. 품질/정차/공백은 원시 시각 근거로 계산한 후 지도만 간소화한다. 시작/끝 누락과 선택/비선택 모든 선의 공백을 구분한다. 체류/통과 근거를 아직 읽을 수 없는 경우 임의 AUTO 대신 검토 필요로 남긴다.

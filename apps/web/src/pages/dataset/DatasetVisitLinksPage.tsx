@@ -1,6 +1,6 @@
-import { haversineMeters, visitRegionFromCatalogName, type VisitRegion } from '@tour/domain';
+import { haversineMeters, visitRegionFromCatalogName } from '@tour/domain';
 import { Table, Td, Th } from '@tour/ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   useAnalyzeCatalogVisitLinks,
@@ -90,7 +90,6 @@ export function DatasetVisitLinksPage(): JSX.Element {
   const [analyzeLinks, analyzeState] = useAnalyzeCatalogVisitLinks();
   const [confirmLink, confirmState] = useConfirmCatalogVisitLink();
   const [clearLink, clearState] = useClearCatalogVisitLink();
-  const analyzedRegions = useRef(new Set<VisitRegion>());
 
   const rows = linksQuery.data?.catalogVisitLinks ?? [];
   const regionRows = regionLinksQuery.data?.catalogVisitLinks ?? [];
@@ -184,17 +183,6 @@ export function DatasetVisitLinksPage(): JSX.Element {
     },
     [analyzeLinks, linksQuery, regionLinksQuery, visitRegion],
   );
-
-  useEffect(() => {
-    if (!visitRegion || regionLinksQuery.loading || !regionLinksQuery.data) return;
-    if (analyzedRegions.current.has(visitRegion)) return;
-    if (regionLinksQuery.data.catalogVisitLinks.length > 0) {
-      analyzedRegions.current.add(visitRegion);
-      return;
-    }
-    analyzedRegions.current.add(visitRegion);
-    void handleAnalyze(visitRegion);
-  }, [handleAnalyze, regionLinksQuery.data, regionLinksQuery.loading, visitRegion]);
 
   const handleConfirm = async (row: CatalogVisitLinkRow, placeId: string) => {
     if (!placeId) return;
@@ -368,7 +356,7 @@ export function DatasetVisitLinksPage(): JSX.Element {
                 {linksQuery.loading || analyzeState.loading
                   ? '불러오는 중…'
                   : visitRegion
-                    ? `확인할 ${selectedRegionName} 방문이 없습니다.`
+                    ? `확인할 ${selectedRegionName} 방문이 없습니다. 방문 분석 버튼으로 분석을 실행하세요.`
                     : '이 지역은 GPS 방문 권역이 없습니다.'}
               </p>
             )}
