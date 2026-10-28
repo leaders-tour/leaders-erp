@@ -94,3 +94,5 @@ flowchart TD
 - [P01.4 입력·선택 오류 검증](./p01-4-input-selection-2026-10-28.md)
 
 - [P01.5 GPS 오판정·원시 근거 검증](./p01-5-gps-evidence-2026-10-28.md)
+
+- [P01.6 파생 결과 무효화 검증](./p01-6-observation-invalidation-2026-10-28.md)

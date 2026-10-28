@@ -181,6 +181,8 @@ type CatalogRouteObservation {
   manualIncludeOverride: Boolean!
   status: CatalogRouteObservationStatus!
   holdReason: CatalogRouteObservationHoldReason
+  invalidatedAt: DateTime
+  invalidationReason: String
   pathIsRaw: Boolean!
   path: [CatalogRouteObservationPathPoint!]!
   analyzedAt: DateTime!
@@ -194,6 +196,7 @@ type CatalogRouteObservationAnalyzeResult {
   routeCreated: Int!
   held: Int!
   protectedHold: Int!
+  protectedInvalidated: Int!
 }
 
 type CatalogElementItem {

@@ -434,7 +434,7 @@ export function DatasetRouteDetailPage(): JSX.Element {
           <div className="border-b border-slate-100 px-4 py-3">
             <h2 className="text-sm font-semibold text-slate-900">집계 대상 기록</h2>
             <p className="mt-1 text-xs text-[#8B83B8]">
-              거리·경과 포함을 끄면 해당 항목만 중앙값에서 빠집니다. 원시 기록은 유지되고, 이후 재분석에서도 이 조정을 덮어쓰지 않습니다.
+              무효 기록은 현재 집계에서 제외되며 기존 분석으로 복구되지 않습니다. 거리·경과 포함을 끄면 해당 항목만 중앙값에서 빠집니다. 원시 기록은 유지되고, 이후 재분석에서도 이 조정을 덮어쓰지 않습니다.
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -456,7 +456,7 @@ export function DatasetRouteDetailPage(): JSX.Element {
                     row={row}
                     badge={observationPlaybackBadge(playbackById.get(row.id)?.summary ?? { gapMinutes: 0, stayMinutes: 0 })}
                     selected={row.id === selectedObservation?.id}
-                    disabled={row.status !== 'AUTO' || updateObservationState.loading}
+                    disabled={Boolean(row.invalidatedAt) || row.status !== 'AUTO' || updateObservationState.loading}
                     onSelect={() => handleSelectObservation(row.id)}
                     onToggleElapsed={(value) => void handleToggleInclude(row, 'includeElapsed', value)}
                     onToggleDistance={(value) => void handleToggleInclude(row, 'includeDistance', value)}
@@ -517,7 +517,7 @@ function SelectedObservationCard({
           {formatElapsed(row.elapsedMs)} · 거리 {formatCatalogRouteKm(row.distanceKm)}
         </p>
         <p className="text-xs text-slate-500">
-          {ROUTE_OBSERVATION_STATUS_LABEL[row.status]}
+          {row.invalidatedAt ? '무효 · 현재 집계 제외' : ROUTE_OBSERVATION_STATUS_LABEL[row.status]}
           {row.status === 'HOLD' ? ` · ${routeObservationHoldReasonLabel(row.status, row.holdReason)}` : ''}
           {row.manualIncludeOverride ? ' · 집계 수동 조정' : ''}
         </p>
@@ -564,7 +564,7 @@ function ObservationRow({
         <input
           type="checkbox"
           className="h-4 w-4 accent-[#6D5BD0]"
-          checked={row.includeElapsed}
+          checked={!row.invalidatedAt && row.includeElapsed}
           disabled={disabled}
           onClick={(event) => event.stopPropagation()}
           onChange={(event) => onToggleElapsed(event.target.checked)}
@@ -574,14 +574,14 @@ function ObservationRow({
         <input
           type="checkbox"
           className="h-4 w-4 accent-[#6D5BD0]"
-          checked={row.includeDistance}
+          checked={!row.invalidatedAt && row.includeDistance}
           disabled={disabled || row.distanceKm == null}
           onClick={(event) => event.stopPropagation()}
           onChange={(event) => onToggleDistance(event.target.checked)}
         />
       </Td>
       <Td className="text-xs">
-        {ROUTE_OBSERVATION_STATUS_LABEL[row.status]}
+        {row.invalidatedAt ? '무효 · 현재 집계 제외' : ROUTE_OBSERVATION_STATUS_LABEL[row.status]}
         {badge ? ` · ${badge}` : ''}
         {row.manualIncludeOverride ? ' · 조정' : ''}
       </Td>

@@ -2506,6 +2506,8 @@ model CatalogRouteObservation {
   holdReason             CatalogRouteObservationHoldReason?
   path             Json
   pathIsRaw        Boolean @default(false)
+  invalidatedAt    DateTime?
+  invalidationReason String? @db.VarChar(100)
   analyzedAt       DateTime
 
   fromVisitLink CatalogVisitLink @relation("ObservationFromVisit", fields: [fromVisitLinkId], references: [id], onDelete: Cascade)

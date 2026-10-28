@@ -288,20 +288,23 @@ export class CatalogService {
   }
 
   async updateRouteObservation(id: string, input: CatalogRouteObservationUpdateInput) {
-    const data = parseOrThrow(catalogRouteObservationUpdateSchema, input, 'catalog route observation update');
-    const existing = await this.repository.getObservation(id);
-    if (!existing) throw new DomainError('NOT_FOUND', '경로 관측을 찾을 수 없습니다.');
-    const updated = await this.repository.updateObservation(id, {
-      ...data,
-      manualIncludeOverride: true,
+    return this.atomic('updateRouteObservation', async (repository) => {
+      const data = parseOrThrow(catalogRouteObservationUpdateSchema, input, 'catalog route observation update');
+      const existing = await repository.getObservation(id);
+      if (!existing) throw new DomainError('NOT_FOUND', '경로 관측을 찾을 수 없습니다.');
+      if (existing.invalidatedAt) throw new DomainError('VALIDATION_FAILED', '무효 관측은 현재 통계에 포함할 수 없습니다.');
+      const updated = await repository.updateObservation(id, {
+        ...data,
+        manualIncludeOverride: true,
+      });
+      await repository.writeLog({
+        targetType: 'ROUTE_OBSERVATION',
+        targetId: id,
+        action: 'UPDATE',
+        summary: `${existing.fromPlace.name} → ${existing.toPlace.name} 집계 조정`,
+      });
+      return updated;
     });
-    await this.repository.writeLog({
-      targetType: 'ROUTE_OBSERVATION',
-      targetId: id,
-      action: 'UPDATE',
-      summary: `${existing.fromPlace.name} → ${existing.toPlace.name} 집계 조정`,
-    });
-    return updated;
   }
 
   async createElement(input: CatalogElementCreateInput) {
@@ -489,130 +492,136 @@ export class CatalogService {
       return region === visitRegion;
     });
 
-    const places = (await this.repository.listPlaces('ACTIVE')).map(
-      (place): VisitMatchPlace => ({
-        id: place.id,
-        name: place.name,
-        code: place.code,
-        placeType: place.placeType,
-        latitude: place.latitude,
-        longitude: place.longitude,
-        visitRadiusM: place.visitRadiusM,
-      }),
-    );
+    return this.atomic('analyzeVisitLinks', async (repository) => {
+      const places = (await repository.listPlaces('ACTIVE')).map(
+        (place): VisitMatchPlace => ({
+          id: place.id,
+          name: place.name,
+          code: place.code,
+          placeType: place.placeType,
+          latitude: place.latitude,
+          longitude: place.longitude,
+          visitRadiusM: place.visitRadiusM,
+        }),
+      );
 
-    const existing = await this.repository.listVisitLinksByVisitIds(filtered.map((visit) => visit.id));
-    const existingByVisitId = new Map(existing.map((row) => [row.visitId, row.status]));
-    const analyzedAt = new Date();
-    let upserted = 0;
-    let auto = 0;
-    let review = 0;
-    let unlinked = 0;
-    let protectedManual = 0;
+      const existing = await repository.listVisitLinksByVisitIds(filtered.map((visit) => visit.id));
+      const existingByVisitId = new Map(existing.map((row) => [row.visitId, row.status]));
+      const analyzedAt = new Date();
+      let upserted = 0;
+      let auto = 0;
+      let review = 0;
+      let unlinked = 0;
+      let protectedManual = 0;
 
-    for (const visit of filtered) {
-      if (shouldPreserveManualVisitLink(existingByVisitId.get(visit.id) ?? null)) {
-        protectedManual += 1;
-        continue;
+      for (const visit of filtered) {
+        if (shouldPreserveManualVisitLink(existingByVisitId.get(visit.id) ?? null)) {
+          protectedManual += 1;
+          continue;
+        }
+        const match = matchVisitToPlaces({ latitude: visit.latitude, longitude: visit.longitude }, places);
+        await repository.upsertVisitLink({
+          visitId: visit.id,
+          projectId: visit.projectId,
+          latitude: visit.latitude,
+          longitude: visit.longitude,
+          startedAt: visit.startedAt,
+          endedAt: visit.endedAt,
+          durationMs: visit.durationMs,
+          description: visit.description?.slice(0, 191) ?? null,
+          visitRegion: classifyVisitRegion(visit.latitude, visit.longitude) ?? 'OTHER',
+          placeId: match.placeId,
+          status: match.status,
+          distanceM: match.distanceM,
+          reviewReason: match.reviewReason,
+          candidates: match.candidates.map((candidate) => ({
+            placeId: candidate.id,
+            name: candidate.name,
+            code: candidate.code,
+            distanceM: candidate.distanceM,
+          })),
+          analyzedAt,
+        });
+        upserted += 1;
+        if (match.status === 'AUTO') auto += 1;
+        else if (match.status === 'REVIEW') review += 1;
+        else unlinked += 1;
       }
-      const match = matchVisitToPlaces({ latitude: visit.latitude, longitude: visit.longitude }, places);
-      await this.repository.upsertVisitLink({
-        visitId: visit.id,
-        projectId: visit.projectId,
-        latitude: visit.latitude,
-        longitude: visit.longitude,
-        startedAt: visit.startedAt,
-        endedAt: visit.endedAt,
-        durationMs: visit.durationMs,
-        description: visit.description?.slice(0, 191) ?? null,
-        visitRegion: classifyVisitRegion(visit.latitude, visit.longitude) ?? 'OTHER',
-        placeId: match.placeId,
-        status: match.status,
-        distanceM: match.distanceM,
-        reviewReason: match.reviewReason,
-        candidates: match.candidates.map((candidate) => ({
-          placeId: candidate.id,
-          name: candidate.name,
-          code: candidate.code,
-          distanceM: candidate.distanceM,
-        })),
-        analyzedAt,
+
+      await repository.writeLog({
+        targetType: 'VISIT_LINK',
+        targetId: 'analyze',
+        action: 'ANALYZE',
+        summary: `스캔 ${filtered.length} · 저장 ${upserted} · 수동보호 ${protectedManual}`,
       });
-      upserted += 1;
-      if (match.status === 'AUTO') auto += 1;
-      else if (match.status === 'REVIEW') review += 1;
-      else unlinked += 1;
-    }
 
-    await this.repository.writeLog({
-      targetType: 'VISIT_LINK',
-      targetId: 'analyze',
-      action: 'ANALYZE',
-      summary: `스캔 ${filtered.length} · 저장 ${upserted} · 수동보호 ${protectedManual}`,
+      return {
+        scanned: filtered.length,
+        upserted,
+        auto,
+        review,
+        unlinked,
+        protectedManual,
+      };
     });
-
-    return {
-      scanned: filtered.length,
-      upserted,
-      auto,
-      review,
-      unlinked,
-      protectedManual,
-    };
   }
 
   async confirmVisitLink(input: CatalogVisitLinkConfirmInput) {
-    const data = parseOrThrow(catalogVisitLinkConfirmSchema, input, 'catalog visit link confirm');
-    const existing = await this.repository.getVisitLink(data.id);
-    if (!existing) {
-      throw new DomainError('NOT_FOUND', '방문 연결을 찾을 수 없습니다.');
-    }
-    const places = await this.repository.listPlaces('ACTIVE');
-    const place = places.find((row) => row.id === data.placeId);
-    if (!place || place.placeType === 'AREA' || place.latitude == null || place.longitude == null) {
-      throw new DomainError('VALIDATION_FAILED', '연결할 장소를 찾을 수 없습니다.');
-    }
-    const distanceM = Math.round(
-      haversineMeters(
-        { latitude: existing.latitude, longitude: existing.longitude },
-        { latitude: place.latitude, longitude: place.longitude },
-      ),
-    );
-    const updated = await this.repository.updateVisitLink(data.id, {
-      placeId: place.id,
-      status: 'MANUAL',
-      distanceM,
-      reviewReason: null,
+    return this.atomic('confirmVisitLink', async (repository) => {
+      const data = parseOrThrow(catalogVisitLinkConfirmSchema, input, 'catalog visit link confirm');
+      const existing = await repository.getVisitLink(data.id);
+      if (!existing) {
+        throw new DomainError('NOT_FOUND', '방문 연결을 찾을 수 없습니다.');
+      }
+      const places = await repository.listPlaces('ACTIVE');
+      const place = places.find((row) => row.id === data.placeId);
+      if (!place || place.placeType === 'AREA' || place.latitude == null || place.longitude == null) {
+        throw new DomainError('VALIDATION_FAILED', '연결할 장소를 찾을 수 없습니다.');
+      }
+      const distanceM = Math.round(
+        haversineMeters(
+          { latitude: existing.latitude, longitude: existing.longitude },
+          { latitude: place.latitude, longitude: place.longitude },
+        ),
+      );
+      const updated = await repository.updateVisitLink(data.id, {
+        placeId: place.id,
+        status: 'MANUAL',
+        distanceM,
+        reviewReason: null,
+      });
+      await repository.writeLog({
+        targetType: 'VISIT_LINK',
+        targetId: data.id,
+        action: 'CONFIRM',
+        summary: place.name,
+      });
+      return updated;
     });
-    await this.repository.writeLog({
-      targetType: 'VISIT_LINK',
-      targetId: data.id,
-      action: 'CONFIRM',
-      summary: place.name,
-    });
-    return updated;
   }
 
   async clearVisitLink(id: string) {
-    const existing = await this.repository.getVisitLink(id);
-    if (!existing) {
-      throw new DomainError('NOT_FOUND', '방문 연결을 찾을 수 없습니다.');
-    }
-    const candidateCount = Array.isArray(existing.candidates) ? existing.candidates.length : 0;
-    const hasOverlap = candidateCount >= 2;
-    const updated = await this.repository.updateVisitLink(id, {
-      placeId: null,
-      status: hasOverlap ? 'REVIEW' : 'UNLINKED',
-      distanceM: null,
-      reviewReason: hasOverlap ? 'OVERLAP' : 'NONE',
+    return this.atomic('clearVisitLink', async (repository) => {
+      const existing = await repository.getVisitLink(id);
+      if (!existing) {
+        throw new DomainError('NOT_FOUND', '방문 연결을 찾을 수 없습니다.');
+      }
+      const candidateCount = Array.isArray(existing.candidates) ? existing.candidates.length : 0;
+      const hasOverlap = candidateCount >= 2;
+      const updated = await repository.updateVisitLink(id, {
+        placeId: null,
+        status: hasOverlap ? 'REVIEW' : 'UNLINKED',
+        distanceM: null,
+        reviewReason: hasOverlap ? 'OVERLAP' : 'NONE',
+      });
+      await repository.writeLog({
+        targetType: 'VISIT_LINK',
+        targetId: id,
+        action: 'CLEAR',
+        summary: existing.visitId,
+      });
+      return updated;
     });
-    await this.repository.writeLog({
-      targetType: 'VISIT_LINK',
-      targetId: id,
-      action: 'CLEAR',
-      summary: existing.visitId,
-    });
-    return updated;
   }
 
   async analyzeRouteObservations(input: CatalogRouteObservationAnalyzeInput = {}) {
@@ -637,10 +646,6 @@ export class CatalogService {
         endedAt: link.endedAt,
       })),
     );
-    const existing = await this.repository.listObservationsByVisitLinkIds(pairs.map((pair) => pair.from.id));
-    const existingByPair = new Map(
-      existing.map((row) => [`${row.fromVisitLinkId}:${row.toVisitLinkId}`, row]),
-    );
     const linkById = new Map(scoped.map((link) => [link.id, link]));
     const logsByProject = new Map<string, Array<{ latitude: number; longitude: number; recordedAt: string }>>();
     const pairsByProject = new Map<string, typeof pairs>();
@@ -655,90 +660,114 @@ export class CatalogService {
       logsByProject.set(projectId, await this.fetchLeaderstepsLocationLogs(projectId, fromMs, toMs));
     }
 
-    const analyzedAt = new Date();
-    let upserted = 0;
-    let routeCreated = 0;
-    let held = 0;
-    let protectedHold = 0;
-
-    for (const pair of pairs) {
-      const key = `${pair.from.id}:${pair.to.id}`;
-      const previous = existingByPair.get(key);
-      if (shouldPreserveHeldObservation(previous?.status)) {
-        protectedHold += 1;
-        continue;
-      }
-      const fromLink = linkById.get(pair.from.id);
-      const toLink = linkById.get(pair.to.id);
-      if (!fromLink?.place || !toLink?.place) continue;
-
-      const departedAt = new Date(fromLink.endedAt);
-      const arrivedAt = new Date(toLink.startedAt);
-      const windowLogs = (logsByProject.get(pair.from.projectId) ?? []).filter((point) => {
-        const at = new Date(point.recordedAt).getTime();
-        return at >= departedAt.getTime() && at <= arrivedAt.getTime();
+    return this.atomic('analyzeRouteObservations', async (repository) => {
+      const currentLinks = await repository.listVisitLinks({
+        statuses: ['AUTO', 'MANUAL'],
+        projectId: data.projectIds?.length === 1 ? data.projectIds[0] : null,
+        visitRegion: visitRegion ?? null,
       });
-      const metrics = measureObservationPath(windowLogs, { departedAt, arrivedAt });
-      const elapsedMs = observationElapsedMs(fromLink.endedAt, toLink.startedAt);
-      let routeId: string | null = null;
-      if (metrics.status === 'AUTO') {
-        const existingRoute = await this.repository.findRouteByPlaces(fromLink.place.id, toLink.place.id);
-        if (existingRoute) {
-          routeId = existingRoute.id;
-        } else {
-          const created = await this.repository.createRoute({
-            name: `${fromLink.place.name} → ${toLink.place.name}`.slice(0, 120),
-            fromPlaceId: fromLink.place.id,
-            toPlaceId: toLink.place.id,
-            regionId: fromLink.place.regionId ?? toLink.place.regionId ?? null,
-          });
-          routeId = created.id;
-          routeCreated += 1;
+      const current = currentLinks.filter(link => link.placeId && link.place
+        && (!data.projectIds?.length || data.projectIds.includes(link.projectId)));
+      const snapshot = (rows: typeof scoped) => JSON.stringify(rows.map(row => [
+        row.id, row.projectId, row.placeId, row.status, row.startedAt.getTime(), row.endedAt.getTime(),
+        row.latitude, row.longitude,
+      ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+      if (snapshot(current) !== snapshot(scoped)) {
+        throw new DomainError('CONFLICT', '분석 중 방문 연결이 변경되었습니다. 최신 자료로 다시 실행해주세요.');
+      }
+      const existing = await repository.listObservationsByVisitLinkIds(pairs.map(pair => pair.from.id));
+      const existingByPair = new Map(existing.map(row => [`${row.fromVisitLinkId}:${row.toVisitLinkId}`, row]));
+      const analyzedAt = new Date();
+      let upserted = 0;
+      let routeCreated = 0;
+      let held = 0;
+      let protectedHold = 0;
+      let protectedInvalidated = 0;
+
+      for (const pair of pairs) {
+        const key = `${pair.from.id}:${pair.to.id}`;
+        const previous = existingByPair.get(key);
+        if (previous?.invalidatedAt) {
+          protectedInvalidated += 1;
+          continue;
         }
+        if (shouldPreserveHeldObservation(previous?.status)) {
+          protectedHold += 1;
+          continue;
+        }
+        const fromLink = linkById.get(pair.from.id);
+        const toLink = linkById.get(pair.to.id);
+        if (!fromLink?.place || !toLink?.place) continue;
+
+        const departedAt = new Date(fromLink.endedAt);
+        const arrivedAt = new Date(toLink.startedAt);
+        const windowLogs = (logsByProject.get(pair.from.projectId) ?? []).filter((point) => {
+          const at = new Date(point.recordedAt).getTime();
+          return at >= departedAt.getTime() && at <= arrivedAt.getTime();
+        });
+        const metrics = measureObservationPath(windowLogs, { departedAt, arrivedAt });
+        const elapsedMs = observationElapsedMs(fromLink.endedAt, toLink.startedAt);
+        let routeId: string | null = null;
+        if (metrics.status === 'AUTO') {
+          const existingRoute = await repository.findRouteByPlaces(fromLink.place.id, toLink.place.id);
+          if (existingRoute) {
+            routeId = existingRoute.id;
+          } else {
+            const created = await repository.createRoute({
+              name: `${fromLink.place.name} → ${toLink.place.name}`.slice(0, 120),
+              fromPlaceId: fromLink.place.id,
+              toPlaceId: toLink.place.id,
+              regionId: fromLink.place.regionId ?? toLink.place.regionId ?? null,
+            });
+            routeId = created.id;
+            routeCreated += 1;
+          }
+        }
+
+        await repository.upsertObservation({
+          fromVisitLinkId: fromLink.id,
+          toVisitLinkId: toLink.id,
+          projectId: fromLink.projectId,
+          fromPlaceId: fromLink.place.id,
+          toPlaceId: toLink.place.id,
+          routeId,
+          departedAt,
+          arrivedAt,
+          elapsedMs: Math.min(elapsedMs, 2_147_483_647),
+          distanceKm: metrics.distanceKm,
+          maxGapMinutes: metrics.maxGapMinutes,
+          includeDistance: shouldPreserveObservationIncludes(previous) && previous
+            ? previous.includeDistance
+            : metrics.includeDistance,
+          includeElapsed: shouldPreserveObservationIncludes(previous) && previous
+            ? previous.includeElapsed
+            : metrics.includeElapsed,
+          manualIncludeOverride: previous?.manualIncludeOverride ?? false,
+          status: metrics.status,
+          holdReason: metrics.holdReason,
+          path: metrics.path,
+          analyzedAt,
+        });
+        upserted += 1;
+        if (metrics.status === 'HOLD') held += 1;
       }
 
-      await this.repository.upsertObservation({
-        fromVisitLinkId: fromLink.id,
-        toVisitLinkId: toLink.id,
-        projectId: fromLink.projectId,
-        fromPlaceId: fromLink.place.id,
-        toPlaceId: toLink.place.id,
-        routeId,
-        departedAt,
-        arrivedAt,
-        elapsedMs: Math.min(elapsedMs, 2_147_483_647),
-        distanceKm: metrics.distanceKm,
-        maxGapMinutes: metrics.maxGapMinutes,
-        includeDistance: shouldPreserveObservationIncludes(previous) && previous
-          ? previous.includeDistance
-          : metrics.includeDistance,
-        includeElapsed: shouldPreserveObservationIncludes(previous) && previous
-          ? previous.includeElapsed
-          : metrics.includeElapsed,
-        manualIncludeOverride: previous?.manualIncludeOverride ?? false,
-        status: metrics.status,
-        holdReason: metrics.holdReason,
-        path: metrics.path,
-        analyzedAt,
+      await repository.writeLog({
+        targetType: 'ROUTE_OBSERVATION',
+        targetId: 'analyze',
+        action: 'ANALYZE',
+        summary: `쌍 ${pairs.length} · 저장 ${upserted} · 경로 ${routeCreated} · 보류 ${held}`,
       });
-      upserted += 1;
-      if (metrics.status === 'HOLD') held += 1;
-    }
 
-    await this.repository.writeLog({
-      targetType: 'ROUTE_OBSERVATION',
-      targetId: 'analyze',
-      action: 'ANALYZE',
-      summary: `쌍 ${pairs.length} · 저장 ${upserted} · 경로 ${routeCreated} · 보류 ${held}`,
+      return {
+        scanned: pairs.length,
+        upserted,
+        routeCreated,
+        held,
+        protectedHold,
+        protectedInvalidated,
+      };
     });
-
-    return {
-      scanned: pairs.length,
-      upserted,
-      routeCreated,
-      held,
-      protectedHold,
-    };
   }
 
   private async fetchLeaderstepsLocationLogs(projectId: string, fromMs: number, toMs: number) {

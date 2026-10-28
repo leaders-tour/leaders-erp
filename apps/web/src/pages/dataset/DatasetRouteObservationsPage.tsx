@@ -163,7 +163,7 @@ export function DatasetRouteObservationsPage(): JSX.Element {
         {analyzeResult ? (
           <p className="text-sm text-slate-600">
             스캔 {analyzeResult.scanned} · 저장 {analyzeResult.upserted} · 경로 신규 {analyzeResult.routeCreated} · 보류{' '}
-            {analyzeResult.held} · 보류 유지 {analyzeResult.protectedHold}
+            {analyzeResult.held} · 보류 유지 {analyzeResult.protectedHold} · 무효 유지 {analyzeResult.protectedInvalidated}
           </p>
         ) : null}
 
@@ -320,9 +320,9 @@ function ObservationRow({
       <Td className="text-xs">
         {row.fromPlace.name} → {row.toPlace.name}
       </Td>
-      <Td className="text-xs">{row.includeElapsed ? formatElapsed(row.elapsedMs) : '—'}</Td>
-      <Td className="text-xs">{row.includeDistance ? formatCatalogRouteKm(row.distanceKm) : '—'}</Td>
-      <Td className="text-xs">{ROUTE_OBSERVATION_STATUS_LABEL[row.status]}</Td>
+      <Td className="text-xs">{!row.invalidatedAt && row.includeElapsed ? formatElapsed(row.elapsedMs) : '—'}</Td>
+      <Td className="text-xs">{!row.invalidatedAt && row.includeDistance ? formatCatalogRouteKm(row.distanceKm) : '—'}</Td>
+      <Td className="text-xs">{row.invalidatedAt ? '무효 · 현재 집계 제외' : ROUTE_OBSERVATION_STATUS_LABEL[row.status]}</Td>
       <Td className="text-xs">{routeObservationHoldReasonLabel(row.status, row.holdReason)}</Td>
     </tr>
   );

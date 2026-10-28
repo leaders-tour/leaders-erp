@@ -61,6 +61,7 @@ export interface ObservationPathMetrics {
 }
 
 export interface RouteObservationStatRow {
+  invalidatedAt?: string | Date | null;
   status: RouteObservationStatus;
   includeElapsed: boolean;
   includeDistance: boolean;
@@ -300,13 +301,14 @@ export function medianNumber(values: readonly number[]): number | null {
 }
 
 export function summarizeRouteObservations(rows: readonly RouteObservationStatRow[]): RouteObservationStats {
-  const usable = rows.filter((row) => row.status === 'AUTO');
+  const current = rows.filter(row => !row.invalidatedAt);
+  const usable = current.filter((row) => row.status === 'AUTO');
   const elapsed = usable.filter((row) => row.includeElapsed).map((row) => row.elapsedMs / 60_000);
   const distances = usable
     .filter((row) => row.includeDistance && row.distanceKm != null)
     .map((row) => row.distanceKm as number);
   return {
-    observationCount: rows.length,
+    observationCount: current.length,
     usableCount: usable.length,
     medianElapsedMinutes: medianNumber(elapsed),
     minElapsedMinutes: elapsed.length > 0 ? Math.min(...elapsed) : null,

@@ -107,6 +107,8 @@ export interface CatalogRouteObservationRow {
   manualIncludeOverride: boolean;
   status: CatalogRouteObservationStatus;
   holdReason: CatalogRouteObservationHoldReason | null;
+  invalidatedAt: string | null;
+  invalidationReason: string | null;
   pathIsRaw: boolean;
   path: CatalogRouteObservationPathPoint[];
   analyzedAt: string;
@@ -118,6 +120,7 @@ export interface CatalogRouteObservationAnalyzeResult {
   routeCreated: number;
   held: number;
   protectedHold: number;
+  protectedInvalidated: number;
 }
 
 export interface CatalogElementRow {
@@ -960,6 +963,8 @@ const ROUTE_OBSERVATIONS_QUERY = gql`
       manualIncludeOverride
       status
       holdReason
+      invalidatedAt
+      invalidationReason
       pathIsRaw
       path {
         lat
@@ -979,6 +984,7 @@ const ANALYZE_ROUTE_OBSERVATIONS = gql`
       routeCreated
       held
       protectedHold
+      protectedInvalidated
     }
   }
 `;

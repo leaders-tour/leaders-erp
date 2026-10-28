@@ -309,3 +309,15 @@ describe('P01.5 raw evidence regressions', () => {
     expect(measureObservationPath([{latitude:999,longitude:0,recordedAt:at(0)},{latitude:0,longitude:0,recordedAt:'bad'}]).holdReason).toBe('NO_PATH');
   });
 });
+
+
+it('excludes invalidated observations even when manual inclusion remains enabled', () => {
+  const stats = summarizeRouteObservations([
+    { status: 'AUTO', includeElapsed: true, includeDistance: true, elapsedMs: 60000, distanceKm: 1, invalidatedAt: new Date() },
+    { status: 'AUTO', includeElapsed: true, includeDistance: true, elapsedMs: 180000, distanceKm: 3 },
+  ]);
+  expect(stats.observationCount).toBe(1);
+  expect(stats.usableCount).toBe(1);
+  expect(stats.medianElapsedMinutes).toBe(3);
+  expect(stats.medianDistanceKm).toBe(3);
+});

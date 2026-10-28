@@ -365,7 +365,14 @@ export class CatalogRepository {
     });
   }
 
-  updateRoute(id: string, data: CatalogRouteUpdateInput) {
+  async updateRoute(id: string, data: CatalogRouteUpdateInput) {
+    const existing = await this.getRoute(id);
+    if (existing && ((data.fromPlaceId !== undefined && data.fromPlaceId !== existing.fromPlaceId)
+      || (data.toPlaceId !== undefined && data.toPlaceId !== existing.toPlaceId))) {
+      if (await this.prisma.catalogRouteObservation.count({ where: { routeId: id } })) {
+        throw new DomainError('VALIDATION_FAILED', '관측이 있는 경로의 출발·도착은 변경할 수 없습니다. 새 경로를 생성해주세요.');
+      }
+    }
     return this.prisma.catalogRoute.update({
       where: { id },
       data: {
@@ -750,7 +757,21 @@ export class CatalogRepository {
     return rows;
   }
 
-  upsertVisitLink(data: CatalogVisitLinkWriteData) {
+  async invalidateProjectObservations(projectIds: string[]) {
+    return this.prisma.catalogRouteObservation.updateMany({
+      where: { projectId: { in: projectIds }, invalidatedAt: null },
+      data: { invalidatedAt: new Date(), invalidationReason: 'VISIT_LINK_CHANGED' },
+    });
+  }
+
+  async upsertVisitLink(data: CatalogVisitLinkWriteData) {
+    const existing = await this.prisma.catalogVisitLink.findUnique({ where: { visitId: data.visitId } });
+    if (existing?.status === 'MANUAL') return existing;
+    if (!existing || existing.placeId !== data.placeId || existing.projectId !== data.projectId
+      || existing.status !== data.status || existing.latitude !== data.latitude || existing.longitude !== data.longitude
+      || existing.startedAt.getTime() !== data.startedAt.getTime() || existing.endedAt.getTime() !== data.endedAt.getTime()) {
+      await this.invalidateProjectObservations([...new Set([data.projectId, ...(existing ? [existing.projectId] : [])])]);
+    }
     const payload = {
       projectId: data.projectId,
       latitude: data.latitude,
@@ -775,7 +796,7 @@ export class CatalogRepository {
     });
   }
 
-  updateVisitLink(
+  async updateVisitLink(
     id: string,
     data: {
       placeId: string | null;
@@ -784,6 +805,10 @@ export class CatalogRepository {
       reviewReason: CatalogVisitLinkReviewReason | null;
     },
   ) {
+    const existing = await this.prisma.catalogVisitLink.findUniqueOrThrow({ where: { id } });
+    if (existing.placeId !== data.placeId || existing.status !== data.status) {
+      await this.invalidateProjectObservations([existing.projectId]);
+    }
     return this.prisma.catalogVisitLink.update({
       where: { id },
       data,
@@ -825,6 +850,7 @@ export class CatalogRepository {
 
   listObservationStatRows() {
     return this.prisma.catalogRouteObservation.findMany({
+      where: { invalidatedAt: null },
       select: {
         routeId: true,
         status: true,
@@ -838,7 +864,7 @@ export class CatalogRepository {
 
   listObservationStatRowsForRoute(routeId: string) {
     return this.prisma.catalogRouteObservation.findMany({
-      where: { routeId },
+      where: { routeId, invalidatedAt: null },
       select: {
         routeId: true,
         status: true,
@@ -857,6 +883,7 @@ export class CatalogRepository {
       select: {
         fromVisitLinkId: true,
         toVisitLinkId: true,
+        invalidatedAt: true,
         status: true,
         includeElapsed: true,
         includeDistance: true,
@@ -898,7 +925,11 @@ export class CatalogRepository {
     });
   }
 
-  upsertObservation(data: CatalogRouteObservationWriteData) {
+  async upsertObservation(data: CatalogRouteObservationWriteData) {
+    const existing = await this.prisma.catalogRouteObservation.findUnique({
+      where: { fromVisitLinkId_toVisitLinkId: { fromVisitLinkId: data.fromVisitLinkId, toVisitLinkId: data.toVisitLinkId } },
+    });
+    if (existing?.invalidatedAt) throw new DomainError('VALIDATION_FAILED', '무효 관측은 기존 분석으로 덮어쓸 수 없습니다.');
     const payload = {
       projectId: data.projectId,
       fromPlaceId: data.fromPlaceId,
