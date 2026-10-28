@@ -1,3 +1,4 @@
+import { toggleVisibleSelection, allVisibleSelected } from '../../features/dataset/selection';
 import { Input, Table, Td, Th } from '@tour/ui';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -194,11 +195,7 @@ export function DatasetPlacesPage(): JSX.Element {
   };
 
   const toggleAll = () => {
-    if (selectedIds.size === filteredPlaces.length) {
-      setSelectedIds(new Set());
-      return;
-    }
-    setSelectedIds(new Set(filteredPlaces.map((row) => row.id)));
+    setSelectedIds(current => toggleVisibleSelection(current, filteredPlaces.map(row => row.id)));
   };
 
   const showStub = (message: string) => setStubMessage(message);
@@ -472,7 +469,7 @@ export function DatasetPlacesPage(): JSX.Element {
                     <input
                       type="checkbox"
                       className={datasetTheme.checkbox}
-                      checked={filteredPlaces.length > 0 && selectedIds.size === filteredPlaces.length}
+                      checked={allVisibleSelected(selectedIds, filteredPlaces.map(row => row.id))}
                       onChange={toggleAll}
                       aria-label="전체 선택"
                     />

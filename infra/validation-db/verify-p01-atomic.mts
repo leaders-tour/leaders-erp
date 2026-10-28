@@ -28,7 +28,7 @@ try {
   const elements = await Promise.all(Array.from({length:8},()=>service.createElement({name:tag,kind:'MEAL'}).then(track)));
   const sets = await Promise.all(Array.from({length:3},()=>service.createElement({name:tag,kind:'MEAL',composition:'SET'}).then(track)));
   const blocks = await Promise.all(Array.from({length:3},()=>service.createBlock({name:tag}).then(track)));
-  const journeys = await Promise.all(Array.from({length:3},()=>service.createJourney({name:tag}).then(track)));
+  const journeys = await Promise.all(Array.from({length:3},()=>service.createJourney({name:tag,dayCount:5}).then(track)));
   for(const rows of [regions,places,routes,elements,sets,blocks,journeys]) assert.equal(new Set(rows.map(r=>r.code)).size,rows.length);
   for(const old of originalCodes) assert.equal((await db.catalogElement.findUniqueOrThrow({where:{id:old.id}})).code,old.code);
   // Deleting a synthetic row must never make issuance reuse its old code.

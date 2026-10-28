@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { DomainError } from '../../lib/errors';
 import type {
   CatalogBlockCreateInput,
   CatalogBlockPlacementInput,
@@ -251,6 +252,32 @@ export class CatalogRepository {
     });
   }
 
+  getPlace(id: string) {
+    return this.prisma.catalogPlace.findUnique({ where: { id }, include: placeInclude });
+  }
+
+  async validatePlaceParent(id: string | null, parentId: string | null | undefined) {
+    const visited = new Set<string>(id ? [id] : []);
+    let current = parentId;
+    while (current) {
+      if (visited.has(current)) throw new DomainError('VALIDATION_FAILED', '장소 부모에 순환 참조를 만들 수 없습니다.');
+      visited.add(current);
+      const parent = await this.prisma.catalogPlace.findUnique({ where: { id: current }, select: { parentPlaceId: true } });
+      if (!parent) throw new DomainError('NOT_FOUND', '부모 장소를 찾을 수 없습니다.');
+      current = parent.parentPlaceId;
+    }
+  }
+
+  async validateBlockDays(id: string, dayCount: number) {
+    if (dayCount < 1 || dayCount > 30) throw new DomainError('VALIDATION_FAILED', '블록은 1~30일이어야 합니다.');
+    const outside = await this.prisma.catalogBlockPlacement.findFirst({ where: { blockId: id, dayIndex: { gt: dayCount } } });
+    if (outside) throw new DomainError('VALIDATION_FAILED', '기존 배치가 변경할 블록 일수 밖에 있습니다.');
+    const usages = await this.prisma.catalogJourneyPlacement.findMany({ where: { blockId: id }, include: { journey: true } });
+    if (usages.some(row => row.dayOffset + dayCount > row.journey.dayCount)) {
+      throw new DomainError('VALIDATION_FAILED', '블록 일수 변경으로 기존 여정 범위를 벗어납니다.');
+    }
+  }
+
   async createPlace(data: CatalogPlaceCreateInput) {
     const count = await this.prisma.catalogPlace.count();
     const regionIds = uniqueIds(data.regionIds ?? (data.regionId ? [data.regionId] : []));
@@ -459,7 +486,8 @@ export class CatalogRepository {
     return this.prisma.catalogBlock.findUnique({ where: { id }, include: blockInclude });
   }
 
-  updateBlock(id: string, data: CatalogBlockUpdateInput) {
+  async updateBlock(id: string, data: CatalogBlockUpdateInput) {
+    if (data.dayCount !== undefined) await this.validateBlockDays(id, data.dayCount);
     return this.prisma.catalogBlock.update({
       where: { id },
       data: {
@@ -477,6 +505,7 @@ export class CatalogRepository {
   async addBlockDay(id: string) {
     const block = await this.prisma.catalogBlock.findUnique({ where: { id } });
     if (!block) return null;
+    await this.validateBlockDays(id, block.dayCount + 1);
     return this.prisma.catalogBlock.update({
       where: { id },
       data: { dayCount: block.dayCount + 1, version: { increment: 1 } },
@@ -486,6 +515,9 @@ export class CatalogRepository {
 
   async addBlockPlacement(data: CatalogBlockPlacementInput) {
     const dayIndex = data.dayIndex ?? 1;
+    const block = await this.getBlock(data.blockId);
+    if (!block) throw new DomainError('NOT_FOUND', '블록을 찾을 수 없습니다.');
+    if (dayIndex < 1 || dayIndex > block.dayCount) throw new DomainError('VALIDATION_FAILED', '배치 일차가 블록 범위를 벗어납니다.');
     const last = await this.prisma.catalogBlockPlacement.findFirst({
       where: { blockId: data.blockId, dayIndex },
       orderBy: { orderIndex: 'desc' },
@@ -537,7 +569,13 @@ export class CatalogRepository {
     return this.prisma.catalogJourney.findUnique({ where: { id }, include: journeyInclude });
   }
 
-  updateJourney(id: string, data: CatalogJourneyUpdateInput) {
+  async updateJourney(id: string, data: CatalogJourneyUpdateInput) {
+    if (data.dayCount !== undefined) {
+      const existing = await this.getJourney(id);
+      if (existing?.placements.some(row => row.dayOffset + row.block.dayCount > data.dayCount!)) {
+        throw new DomainError('VALIDATION_FAILED', '기존 블록 배치가 변경할 여정 범위를 벗어납니다.');
+      }
+    }
     return this.prisma.catalogJourney.update({
       where: { id },
       data: {
@@ -552,6 +590,12 @@ export class CatalogRepository {
   }
 
   async addJourneyPlacement(data: CatalogJourneyPlacementInput) {
+    const journey = await this.getJourney(data.journeyId);
+    const block = await this.getBlock(data.blockId);
+    if (!journey || !block) throw new DomainError('NOT_FOUND', '여정 또는 블록을 찾을 수 없습니다.');
+    if ((data.dayOffset ?? 0) + block.dayCount > journey.dayCount) {
+      throw new DomainError('VALIDATION_FAILED', '블록 배치가 여정 일수 범위를 벗어납니다.');
+    }
     const last = await this.prisma.catalogJourneyPlacement.findFirst({
       where: { journeyId: data.journeyId },
       orderBy: { orderIndex: 'desc' },

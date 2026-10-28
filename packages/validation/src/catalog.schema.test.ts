@@ -101,3 +101,16 @@ describe('catalog place visit judgment', () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe('coordinate boundaries', () => {
+  it('rejects an out-of-range or unpaired coordinate at creation', () => {
+    for (const coords of [{latitude:999}, {latitude:1}, {latitude:null,longitude:1}, {latitude:0,longitude:181}]) {
+      expect(catalogPlaceCreateSchema.safeParse({name:'test',placeType:'AREA',...coords}).success).toBe(false);
+    }
+  });
+  it('accepts boundary pairs and leaves partial pair validation to the merged service state', () => {
+    expect(catalogPlaceCreateSchema.safeParse({name:'test',placeType:'AREA',latitude:-90,longitude:180}).success).toBe(true);
+    expect(catalogPlaceUpdateSchema.safeParse({latitude:20}).success).toBe(true);
+    expect(catalogPlaceUpdateSchema.safeParse({latitude:Infinity}).success).toBe(false);
+  });
+});

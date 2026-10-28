@@ -40,8 +40,8 @@ const catalogPlaceFields = z.object({
   regionId: optionalId,
   regionIds: z.array(z.string().min(1)).max(20).optional(),
   parentPlaceId: optionalId,
-  latitude: z.number().nullable().optional(),
-  longitude: z.number().nullable().optional(),
+  latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+  longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   displayName: z.string().max(120).nullable().optional(),
   internalNote: optionalText,
   accommodationId: optionalId,
@@ -117,6 +117,9 @@ function stripStayMinutesForPass<T extends { visitJudgmentType?: 'PASS' | 'STAY'
 }
 
 export const catalogPlaceCreateSchema = catalogPlaceFields
+  .refine(data => (data.latitude == null) === (data.longitude == null), {
+    path: ['latitude'], message: '위도와 경도는 함께 입력하거나 함께 비워야 합니다.',
+  })
   .superRefine(lodgingOnlyAccommodation)
   .superRefine(requireOtherTypeLabel)
   .transform(normalizeRegionIds)
@@ -126,7 +129,6 @@ export const catalogPlaceCreateSchema = catalogPlaceFields
 export const catalogPlaceUpdateSchema = catalogPlaceFields
   .partial()
   .superRefine(lodgingOnlyAccommodation)
-  .superRefine(requireOtherTypeLabel)
   .transform(normalizeRegionIds)
   .transform(normalizeOtherTypeLabel)
   .transform(stripStayMinutesForPass);
@@ -197,7 +199,7 @@ export const catalogBlockUpdateSchema = z.object({
 export const catalogBlockPlacementSchema = z.object({
   blockId: z.string().min(1),
   elementId: z.string().min(1),
-  dayIndex: z.number().int().min(1).optional(),
+  dayIndex: z.number().int().min(1).max(30).optional(),
   startLabel: z.string().max(40).nullable().optional(),
 });
 
@@ -213,7 +215,7 @@ export const catalogJourneyUpdateSchema = catalogJourneyCreateSchema.partial();
 export const catalogJourneyPlacementSchema = z.object({
   journeyId: z.string().min(1),
   blockId: z.string().min(1),
-  dayOffset: z.number().int().min(0).optional(),
+  dayOffset: z.number().int().min(0).max(59).optional(),
 });
 
 export const catalogPlaceBatchUpdateSchema = z.object({

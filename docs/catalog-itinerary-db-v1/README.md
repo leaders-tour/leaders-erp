@@ -90,3 +90,5 @@ flowchart TD
 - [P01.2 참조 보호·조회 무변경 검증](./p01-2-reference-readonly-2026-10-28.md)
 
 - [P01.3 저장 원자성·코드 발급 검증](./p01-3-atomic-codes-2026-10-28.md)
+
+- [P01.4 입력·선택 오류 검증](./p01-4-input-selection-2026-10-28.md)

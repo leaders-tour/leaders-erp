@@ -239,6 +239,7 @@ export class CatalogService {
   async createPlace(input: CatalogPlaceCreateInput) {
     return this.atomic('createPlace', async (repository) => {
       const data = parseOrThrow(catalogPlaceCreateSchema, input, 'catalog place input');
+      await repository.validatePlaceParent(null, data.parentPlaceId);
       const created = await repository.createPlace(data);
       await repository.writeLog({ targetType: 'PLACE', targetId: created.id, action: 'CREATE', summary: created.name });
       return created;
@@ -247,7 +248,18 @@ export class CatalogService {
 
   async updatePlace(id: string, input: CatalogPlaceUpdateInput) {
     return this.atomic('updatePlace', async (repository) => {
-      const data = parseOrThrow(catalogPlaceUpdateSchema, input, 'catalog place update');
+      const patch = parseOrThrow(catalogPlaceUpdateSchema, input, 'catalog place update');
+      const existing = await repository.getPlace(id);
+      if (!existing) throw new DomainError('NOT_FOUND', '장소를 찾을 수 없습니다.');
+      const data = parseOrThrow(catalogPlaceCreateSchema, {
+        ...existing,
+        regionIds: [...new Set([
+          ...(existing.regionId ? [existing.regionId] : []),
+          ...existing.placeRegions.map(row => row.regionId),
+        ])],
+        ...patch,
+      }, 'catalog place final state');
+      await repository.validatePlaceParent(id, data.parentPlaceId);
       const updated = await repository.updatePlace(id, data);
       await repository.writeLog({ targetType: 'PLACE', targetId: id, action: 'UPDATE', summary: updated.name });
       return updated;
@@ -266,6 +278,9 @@ export class CatalogService {
   async updateRoute(id: string, input: CatalogRouteUpdateInput) {
     return this.atomic('updateRoute', async (repository) => {
       const data = parseOrThrow(catalogRouteUpdateSchema, input, 'catalog route update');
+      const existing = await repository.getRoute(id);
+      if (!existing) throw new DomainError('NOT_FOUND', '수정할 자료를 찾을 수 없습니다.');
+      parseOrThrow(catalogRouteCreateSchema, { ...existing, ...data }, 'catalog route final state');
       const updated = await repository.updateRoute(id, data);
       await repository.writeLog({ targetType: 'ROUTE', targetId: id, action: 'UPDATE', summary: updated.name });
       return this.withRouteStats(updated, repository);
@@ -301,6 +316,9 @@ export class CatalogService {
   async updateElement(id: string, input: CatalogElementUpdateInput) {
     return this.atomic('updateElement', async (repository) => {
       const data = parseOrThrow(catalogElementUpdateSchema, input, 'catalog element update');
+      const existing = await repository.getElement(id);
+      if (!existing) throw new DomainError('NOT_FOUND', '수정할 자료를 찾을 수 없습니다.');
+      parseOrThrow(catalogElementCreateSchema, { ...existing, ...data }, 'catalog element final state');
       const updated = await repository.updateElement(id, data);
       await repository.writeLog({ targetType: 'ELEMENT', targetId: id, action: 'UPDATE', summary: updated.name });
       return updated;
@@ -346,6 +364,9 @@ export class CatalogService {
   async updateBlock(id: string, input: CatalogBlockUpdateInput) {
     return this.atomic('updateBlock', async (repository) => {
       const data = parseOrThrow(catalogBlockUpdateSchema, input, 'catalog block update');
+      const existing = await repository.getBlock(id);
+      if (!existing) throw new DomainError('NOT_FOUND', '수정할 자료를 찾을 수 없습니다.');
+      parseOrThrow(catalogBlockCreateSchema, { ...existing, ...data }, 'catalog block final state');
       const updated = await repository.updateBlock(id, data);
       await repository.writeLog({ targetType: 'BLOCK', targetId: id, action: 'UPDATE', summary: updated.name });
       return updated;
@@ -395,6 +416,9 @@ export class CatalogService {
   async updateJourney(id: string, input: CatalogJourneyUpdateInput) {
     return this.atomic('updateJourney', async (repository) => {
       const data = parseOrThrow(catalogJourneyUpdateSchema, input, 'catalog journey update');
+      const existing = await repository.getJourney(id);
+      if (!existing) throw new DomainError('NOT_FOUND', '수정할 자료를 찾을 수 없습니다.');
+      parseOrThrow(catalogJourneyCreateSchema, { ...existing, ...data }, 'catalog journey final state');
       const updated = await repository.updateJourney(id, data);
       await repository.writeLog({ targetType: 'JOURNEY', targetId: id, action: 'UPDATE', summary: updated.name });
       return updated;
