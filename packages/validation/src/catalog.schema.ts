@@ -166,7 +166,11 @@ export const catalogElementCreateSchema = z.object({
   status: catalogUsageStatusSchema.optional(),
 });
 
-export const catalogElementUpdateSchema = catalogElementCreateSchema.partial();
+// Approval transitions belong to the dedicated review workflow, not ordinary edits.
+export const catalogElementUpdateSchema = catalogElementCreateSchema
+  .omit({ lifecycleStatus: true })
+  .partial()
+  .extend({ lifecycleStatus: z.never().optional() });
 
 export const catalogElementSetItemSchema = z.object({
   setElementId: z.string().min(1),

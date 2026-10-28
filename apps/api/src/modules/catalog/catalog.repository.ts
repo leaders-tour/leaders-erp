@@ -390,7 +390,6 @@ export class CatalogRepository {
         ...(data.durationText !== undefined ? { durationText: data.durationText } : {}),
         ...(data.costRuleText !== undefined ? { costRuleText: data.costRuleText } : {}),
         ...(data.defaultPlaceId !== undefined ? { defaultPlaceId: data.defaultPlaceId } : {}),
-        ...(data.lifecycleStatus != null ? { lifecycleStatus: data.lifecycleStatus } : {}),
         ...(data.status != null ? { status: data.status } : {}),
         version: { increment: 1 },
       },

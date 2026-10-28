@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   useAddCatalogElementSetItem,
   useCatalogElementUsages,
@@ -23,7 +23,7 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
   const [customerText, setCustomerText] = useState(element.customerText ?? '');
   const [durationText, setDurationText] = useState(element.durationText ?? '');
   const [costRuleText, setCostRuleText] = useState(element.costRuleText ?? '');
-  const [lifecycleStatus, setLifecycleStatus] = useState(element.lifecycleStatus);
+  const saving = useRef(false);
   const [memberId, setMemberId] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -32,14 +32,25 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
   const [removeItem] = useRemoveCatalogElementSetItem();
   const usages = useCatalogElementUsages(element.id);
 
-  const save = async () => {
-    await updateElement({
-      variables: {
-        id: element.id,
-        input: { name, kind, customerText, durationText, costRuleText, lifecycleStatus },
-      },
-    });
-    setNotice('원본을 새 버전으로 저장했습니다.');
+  const save = async (scope: 'info' | 'display') => {
+    if (saving.current) return;
+    saving.current = true;
+    setNotice(null);
+    try {
+      await updateElement({
+        variables: {
+          id: element.id,
+          input: scope === 'display'
+            ? { customerText }
+            : { name, kind, durationText, costRuleText },
+        },
+      });
+      setNotice(scope === 'display' ? '고객 문구만 저장했습니다.' : '기본 정보를 저장했습니다.');
+    } catch {
+      setNotice('저장하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해주세요.');
+    } finally {
+      saving.current = false;
+    }
   };
 
   return (
@@ -99,13 +110,10 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
                 <input className={datasetControlClass} value={costRuleText} onChange={(event) => setCostRuleText(event.target.value)} />
               </DatasetField>
               <DatasetField label="수명 상태">
-                <select className={datasetControlClass} value={lifecycleStatus} onChange={(event) => setLifecycleStatus(event.target.value)}>
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="PENDING_REVIEW">PENDING_REVIEW</option>
-                  <option value="DRAFT">DRAFT</option>
-                </select>
+                <p className="text-sm">{element.lifecycleStatus}</p>
+                <p className="text-xs text-[#9A93C2]">승인 상태는 일반 수정으로 변경하지 않습니다.</p>
               </DatasetField>
-              <DatasetButton type="button" variant="primary" disabled={updateState.loading} onClick={() => void save()}>
+              <DatasetButton type="button" variant="primary" disabled={updateState.loading} onClick={() => void save('info')}>
                 {updateState.loading ? '저장 중…' : '원본 저장'}
               </DatasetButton>
             </div>
@@ -155,8 +163,8 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
                 <input className={datasetControlClass} value={customerText} onChange={(event) => setCustomerText(event.target.value)} />
               </DatasetField>
               <p className="text-xs text-[#9A93C2]">문구와 내부값은 독립입니다. 생성 엔진은 미정(D01).</p>
-              <DatasetButton type="button" variant="primary" onClick={() => void save()}>
-                문구만 저장
+              <DatasetButton type="button" variant="primary" disabled={updateState.loading} onClick={() => void save('display')}>
+                {updateState.loading ? '저장 중…' : '문구만 저장'}
               </DatasetButton>
             </div>
           ) : null}

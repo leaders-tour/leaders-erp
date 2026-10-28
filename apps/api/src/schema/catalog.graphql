@@ -475,7 +475,6 @@ input CatalogElementUpdateInput {
   durationText: String
   costRuleText: String
   defaultPlaceId: ID
-  lifecycleStatus: String
   status: CatalogUsageStatus
 }
 
