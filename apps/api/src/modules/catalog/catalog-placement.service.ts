@@ -1,3 +1,4 @@
+import { retainedCatalogReferences, type CatalogReferenceInput } from './catalog-reference';
 import { catalogPolicy } from './catalog-policy';
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient, type CatalogSourceKind } from '@prisma/client';
@@ -173,7 +174,7 @@ export class CatalogPlacementService {
 
   // Internal command boundary: callers validate own-content values and retain pinned rows.
   async write(data: Omit<SaveCatalogPlacementsInput, 'kind'> & { kind: CatalogSourceKind },
-    ownValues: Record<string, unknown> = {}, action = 'PLACEMENTS_SAVED') {
+    ownValues: Record<string, unknown> = {}, action = 'PLACEMENTS_SAVED', references?: CatalogReferenceInput[]) {
     return this.atomic(async service => {
       if (data.placements.length > (await catalogPolicy(service.prisma)).maxPlacements) fail('배치 정책 한도를 초과했습니다.');
       const where = { kind_entityId: { kind: data.kind, entityId: data.entityId } };
@@ -216,7 +217,13 @@ export class CatalogPlacementService {
         normalized[index]!.fromPlacementId = fromRow.placementId;
         normalized[index]!.toPlacementId = toRow.placementId;
       }
-      const nextContent = canonical({ ...content, placementManifest: { schemaVersion: 1, placements: normalized } });
+      const refs = [...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number))].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
+      if(new Set(refs.map(ref=>ref.fieldPath)).size!==refs.length)fail('참조 경로가 중복되었습니다.');
+      for(const ref of refs){
+        if(ref.referenceKind===data.kind&&ref.referenceEntityId===data.entityId)fail('자기 자신을 참조할 수 없습니다.');
+        if(!await service.prisma.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:ref.referenceKind,sourceEntityId:ref.referenceEntityId,number:ref.referenceVersionNumber}}}))fail('고정 참조 버전이 없습니다.');
+      }
+      const nextContent = canonical({ ...content, ...(references!==undefined || 'referenceManifest' in content ? {referenceManifest:refs}:{}), placementManifest: { schemaVersion: 1, placements: normalized } });
       const contentHash = hash(nextContent);
       if (source.currentVersion.contentHash === contentHash) return new CatalogVersionService(service.prisma).getSource(data.kind, data.entityId);
       const number = source.currentVersion.number + 1;
@@ -236,6 +243,7 @@ export class CatalogPlacementService {
           overrideValue: field.hasOverride ? inputJson(field.overrideValue) : Prisma.DbNull,
         } });
       }
+      for(const ref of refs)await service.prisma.catalogVersionReference.create({data:{ownerKind:data.kind,ownerEntityId:data.entityId,ownerVersionNumber:number,...ref}});
       const updated = await service.prisma.catalogContentSource.update({ where, data: {
         currentVersionNumber: number, draftCompleteness: 'INCOMPLETE', temporaryApproval: 'UNREVIEWED', revision: { increment: 1 },
       } });

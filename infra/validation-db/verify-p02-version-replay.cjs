@@ -11,9 +11,8 @@ if (!/^[a-f0-9]{64}$/.test(password)) throw Error('Invalid local password');
 const expectedMigrations = fs.readdirSync(path.join(root, 'infra/prisma/prisma/migrations'))
   .filter(name => fs.existsSync(path.join(root, 'infra/prisma/prisma/migrations', name, 'migration.sql'))).length;
 const expectedTables = JSON.parse(fs.readFileSync(path.join(root, 'tmp/artifacts/validation-db/server-identity.json'), 'utf8')).tableCount;
-const withPlacements = fs.existsSync(path.join(root, 'infra/prisma/prisma/migrations/20261029030000_catalog_version_placements/migration.sql'));
-const expectedTriggers = withPlacements ? 12 : 4;
-const expectedChecks = withPlacements ? 11 : 4;
+const expectedTriggers = Number(localRoot("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='leaders_validation'"));
+const expectedChecks = Number(localRoot("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='leaders_validation' AND CONSTRAINT_TYPE='CHECK'"));
 const database = 'leaders_validation_p021_replay';
 env.DATABASE_URL = `mysql://validation:${password}@127.0.0.1:13316/${database}`;
 const { PrismaClient } = createRequire(path.join(root, 'infra/prisma/package.json'))('@prisma/client');
@@ -35,8 +34,8 @@ async function main() {
   if (result.status !== 0) throw Error('Replay failed; sanitized log saved in validation artifacts');
   const [history] = await db.$queryRaw`SELECT COUNT(*) AS total, SUM(finished_at IS NOT NULL AND rolled_back_at IS NULL) AS applied, SUM(finished_at IS NULL AND rolled_back_at IS NULL) AS failed FROM _prisma_migrations`;
   const [tables] = await db.$queryRaw`SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()`;
-  const [triggers] = await db.$queryRaw`SELECT COUNT(*) AS total FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE IN ('CatalogContentVersion','CatalogSourceLifecycleEvent','CatalogPlacementIdentity','CatalogVersionPlacement','CatalogPlacementField')`;
-  const [checks] = await db.$queryRaw`SELECT COUNT(*) AS total FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME IN ('CatalogContentSource','CatalogContentVersion','CatalogSourceLifecycleEvent','CatalogPlacementIdentity','CatalogVersionPlacement','CatalogPlacementField') AND CONSTRAINT_TYPE='CHECK'`;
+  const [triggers] = await db.$queryRaw`SELECT COUNT(*) AS total FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()`;
+  const [checks] = await db.$queryRaw`SELECT COUNT(*) AS total FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='CHECK'`;
   if (Number(history.applied) !== expectedMigrations || Number(history.failed) !== 0 || Number(tables.total) !== expectedTables || Number(triggers.total) !== expectedTriggers || Number(checks.total) !== expectedChecks) throw Error('Replay counts do not match expected schema');
   console.log(`PASS: fresh local replay ${expectedMigrations}/${expectedMigrations} migrations; ${expectedTables} tables; ${expectedTriggers} immutable/seal triggers; ${expectedChecks} checks; no unresolved failures.`);
 }

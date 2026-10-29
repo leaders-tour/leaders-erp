@@ -9,7 +9,7 @@ export interface CatalogPinnedNode {
   nodeKey: string; parentNodeKey: string | null; placementPath: string[]; placementId: string | null;
   kind: CatalogSourceKind; entityId: string; versionNumber: number; content: Record<string, unknown>; contentHash: string;
   role: string | null; orderIndex: number; dayOffset: number; absoluteDayOffset: number; dayCount: number;
-  fromNodeKey: string | null; toNodeKey: string | null; fields: CatalogPinnedField[];
+  fromNodeKey: string | null; toNodeKey: string | null; references: unknown[]; fields: CatalogPinnedField[];
 }
 export interface CatalogPinnedVersion {
   kind: CatalogSourceKind; entityId: string; versionNumber: number; complete: boolean; nodes: CatalogPinnedNode[];
@@ -21,7 +21,7 @@ export const CATALOG_PINNED_VERSION = gql`
       kind entityId versionNumber complete
       nodes {
         nodeKey parentNodeKey placementPath placementId kind entityId versionNumber content contentHash role
-        orderIndex dayOffset absoluteDayOffset dayCount fromNodeKey toNodeKey
+        orderIndex dayOffset absoluteDayOffset dayCount fromNodeKey toNodeKey references
         fields { fieldKey state origin value adoptionState adoptedVersionNumber sourceFieldPath adoptedValue hasOverride overrideValue }
       }
       issues { code message placementPath fieldPath }

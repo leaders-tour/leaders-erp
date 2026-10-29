@@ -1,3 +1,4 @@
+import { catalogReferenceDescriptors, retainedCatalogReferences, type CatalogReferenceInput } from './catalog-reference';
 import { catalogPolicy } from './catalog-policy';
 import type { CatalogContentVersion, CatalogSourceKind, Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -66,7 +67,7 @@ export interface PinnedNode{
   nodeKey:string;parentNodeKey:string|null;placementPath:string[];placementId:string|null;
   kind:CatalogSourceKind;entityId:string;versionNumber:number;content:Record<string,unknown>;contentHash:string;
   role:string|null;orderIndex:number;dayOffset:number;absoluteDayOffset:number;dayCount:number;
-  fromNodeKey:string|null;toNodeKey:string|null;fields:ReturnType<typeof effectivePinnedField>[];
+  fromNodeKey:string|null;toNodeKey:string|null;references:unknown[];fields:ReturnType<typeof effectivePinnedField>[];
 }
 
 export class CatalogPinnedService{
@@ -85,7 +86,10 @@ export class CatalogPinnedService{
     if(version.schemaVersion===1&&['setItems','placements'].some(field=>Array.isArray(content[field])&&(content[field] as unknown[]).length)){
       throw new DomainError('VALIDATION_FAILED','미고정 구성을 먼저 배치 버전으로 전환해주세요.');
     }
-    const rows=await this.rows(kindValue,entityId,number);verifyRows(version,rows);return {version,rows};
+    const rows=await this.rows(kindValue,entityId,number);verifyRows(version,rows);
+    const refs=await retainedCatalogReferences(this.prisma,kindValue,entityId,number);
+    if(('referenceManifest'in content||refs.length)&&hash(canonical(content.referenceManifest??[]))!==hash(canonical(refs)))integrity('고정 참조의 내용과 행이 일치하지 않습니다.');
+    return {version,rows};
   }
   async saveOwnContent(input:SaveCatalogSourceContentInput){
     const data=parse(ownSchema,input);
@@ -119,7 +123,7 @@ export class CatalogPinnedService{
   async resolve(kindValue:CatalogSourceKind,entityId:string,number:number){
     const root=parse(identity,{kind:kindValue,entityId,number});
     const policy=await catalogPolicy(this.prisma);
-    const cache=new Map<string,Promise<{version:CatalogContentVersion;rows:Row[]}>>();
+    const cache=new Map<string,Promise<{version:CatalogContentVersion;rows:Row[];refs:CatalogReferenceInput[]}>>();
     const nodes:PinnedNode[]=[];const issues:PinnedIssue[]=[];
     const load=(k:CatalogSourceKind,idValue:string,n:number)=>{
       const cacheKey=key(k,idValue,n);
@@ -127,25 +131,44 @@ export class CatalogPinnedService{
         const version=await this.prisma.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:k,sourceEntityId:idValue,number:n}}});
         if(!version)throw new DomainError('NOT_FOUND','고정된 내용 버전을 찾을 수 없습니다.');
         const rows=await this.rows(k,idValue,n);verifyRows(version,rows);
-        return {version,rows};
+        const refs=await retainedCatalogReferences(this.prisma,k,idValue,n);
+        const manifest=(version.content as Record<string,unknown>).referenceManifest;
+        if((manifest!==undefined||refs.length)&&hash(canonical(manifest??[]))!==hash(canonical(refs)))integrity('고정 참조와 내용 버전의 참조 근거가 일치하지 않습니다.');
+        return {version,rows,refs};
       })());
       return cache.get(cacheKey)!;
+    };
+    let referenceCount=0;
+    const readReferences=async(refs:CatalogReferenceInput[],ancestors:Set<string>,depth:number,ownerPath:string[],prefix=''):Promise<unknown[]>=>{
+      if(depth>policy.maxDepth)throw new DomainError('LIMIT_EXCEEDED','고정 참조 깊이를 초과했습니다.');
+      const result:unknown[]=[];
+      for(const ref of refs){
+        if(++referenceCount>policy.maxReadNodes)throw new DomainError('LIMIT_EXCEEDED','고정 참조 조회 범위를 초과했습니다.');
+        const refKey=key(ref.referenceKind,ref.referenceEntityId,ref.referenceVersionNumber);if(ancestors.has(refKey))integrity('고정 참조에 순환이 있습니다.');
+        const loaded=await load(ref.referenceKind,ref.referenceEntityId,ref.referenceVersionNumber);
+        const next=new Set(ancestors);next.add(refKey);
+        const raw=loaded.version.content as Record<string,unknown>;
+        for(const nested of catalogReferenceDescriptors(raw))if(!loaded.refs.some(value=>value.fieldPath===nested.fieldPath&&value.referenceKind===nested.kind&&value.referenceEntityId===nested.id))issues.push({code:'UNPINNED_REFERENCE',message:'하위 참조의 버전이 아직 고정되지 않았습니다.',placementPath:ownerPath,fieldPath:prefix+ref.fieldPath+'.'+nested.fieldPath});
+        if(raw.accommodationId)issues.push({code:'UNPINNED_EXTERNAL_REFERENCE',message:'숙소 외부 근거를 확인해주세요.',placementPath:ownerPath,fieldPath:prefix+ref.fieldPath+'.accommodationId'});
+        result.push({...ref,content:loaded.version.content,references:await readReferences(loaded.refs,next,depth+1,ownerPath,prefix+ref.fieldPath+'.')});
+      }
+      return result;
     };
     const visit=async(k:CatalogSourceKind,idValue:string,n:number,path:string[],parentPath:string[]|null,absoluteDayOffset:number,incoming:Row|null,ancestors:Set<string>)=>{
       if(path.length>policy.maxDepth||nodes.length>=policy.maxReadNodes)throw new DomainError('LIMIT_EXCEEDED','고정 버전 조회 범위를 초과했습니다.');
       const currentKey=key(k,idValue,n);if(ancestors.has(currentKey))integrity('고정 버전 참조에 순환이 있습니다.');
-      const {version,rows}=await load(k,idValue,n);const raw=version.content as Record<string,unknown>;
+      const {version,rows,refs}=await load(k,idValue,n);const raw=version.content as Record<string,unknown>;
       const fields=(incoming?.fields??[]).map(effectivePinnedField);
-      const content=Object.fromEntries(Object.entries(raw).filter(([field])=>!['placementManifest','setItems','placements'].includes(field)));
+      const content=Object.fromEntries(Object.entries(raw).filter(([field])=>!['placementManifest','referenceManifest','setItems','placements'].includes(field)));
       const node:PinnedNode={nodeKey:nodeKey(root,path),parentNodeKey:parentPath?nodeKey(root,parentPath):null,placementPath:path,placementId:incoming?.placementId??null,
         kind:k,entityId:idValue,versionNumber:n,content,contentHash:version.contentHash,role:incoming?.role??null,orderIndex:incoming?.orderIndex??0,
         dayOffset:incoming?.dayOffset??0,absoluteDayOffset,dayCount:typeof content.dayCount==='number'?content.dayCount:1,
         fromNodeKey:incoming?.fromPlacementId&&parentPath?nodeKey(root,[...parentPath,incoming.fromPlacementId]):null,
-        toNodeKey:incoming?.toPlacementId&&parentPath?nodeKey(root,[...parentPath,incoming.toPlacementId]):null,fields};
+        toNodeKey:incoming?.toPlacementId&&parentPath?nodeKey(root,[...parentPath,incoming.toPlacementId]):null,references:await readReferences(refs,new Set([...ancestors,currentKey]),0,path),fields};
       nodes.push(node);
       if(version.schemaVersion===1&&['setItems','placements'].some(field=>Array.isArray(raw[field])&&(raw[field] as unknown[]).length))issues.push({code:'UNPINNED_COMPOSITION',message:'이 구성은 아직 하위 버전을 고정하지 않았습니다.',placementPath:path,fieldPath:null});
-      for(const ref of ['defaultPlaceId','regionId','parentPlaceId','accommodationId','fromPlaceId','toPlaceId'])if(typeof raw[ref]==='string'&&raw[ref])issues.push({code:'UNPINNED_REFERENCE',message:'이 참조는 버전이 고정되지 않아 최신 자료를 조회하지 않았습니다.',placementPath:path,fieldPath:ref});
-      if(Array.isArray(raw.placeRegions)&&raw.placeRegions.length)issues.push({code:'UNPINNED_REFERENCE',message:'복수 지역 참조의 버전은 아직 고정되지 않았습니다.',placementPath:path,fieldPath:'placeRegions'});
+      for(const ref of catalogReferenceDescriptors(raw))if(!refs.some(value=>value.fieldPath===ref.fieldPath&&value.referenceKind===ref.kind&&value.referenceEntityId===ref.id))issues.push({code:'UNPINNED_REFERENCE',message:'이 참조는 버전이 고정되지 않아 최신 자료를 조회하지 않았습니다.',placementPath:path,fieldPath:ref.fieldPath});
+      if(typeof raw.accommodationId==='string'&&raw.accommodationId)issues.push({code:'UNPINNED_EXTERNAL_REFERENCE',message:'숙소 외부 참조는 사용본의 채택 근거를 확인해주세요.',placementPath:path,fieldPath:'accommodationId'});
       for(const field of fields)if(field.state==='UNRESOLVED')issues.push({code:'UNRESOLVED_FIELD',message:'이 필드의 적용값은 미정입니다.',placementPath:path,fieldPath:field.fieldKey});
       const next=new Set(ancestors);next.add(currentKey);
       for(const row of rows)await visit(row.childKind,row.childEntityId,row.childVersionNumber,[...path,row.placementId],path,absoluteDayOffset+row.dayOffset,row,next);

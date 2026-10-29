@@ -28,7 +28,14 @@ export class CatalogJobService {
         const rows=job.rows;pending=false;
         for(const row of rows.filter(row=>['PENDING','RUNNING','RESULT_UNKNOWN'].includes(row.status))){
           pending=true;const dependencies=(row.dependsOn as string[]).map(key=>rows.find(other=>other.rowKey===key)!);
-          if(dependencies.some(dep=>['FAILED','DEPENDENCY_BLOCKED','CONDITION_SKIPPED'].includes(dep.status))){await this.db.catalogJobRow.update({where:{id:row.id},data:{status:'DEPENDENCY_BLOCKED',errorCode:'DEPENDENCY_FAILED'}});continue;}
+          if(dependencies.some(dep=>['FAILED','DEPENDENCY_BLOCKED','CONDITION_SKIPPED'].includes(dep.status))){
+            // A blocked migration still preserves its native baseline and a durable review record.
+            if(row.operation==='MIGRATE_SOURCE'){
+              const receipt=await this.commands.execute({requestId:row.requestId,operation:row.operation,payload:{...(row.payload as Record<string,unknown>),reviewOnlyReason:'DEPENDENCY_FAILED'},...(row.commandId?{retryOfId:row.commandId}:{})});
+              await this.db.catalogJobRow.update({where:{id:row.id},data:{status:receipt.status==='FAILED'?'FAILED':'DEPENDENCY_BLOCKED',commandId:receipt.id,errorCode:receipt.errorCode??'DEPENDENCY_FAILED'}});
+            }else await this.db.catalogJobRow.update({where:{id:row.id},data:{status:'DEPENDENCY_BLOCKED',errorCode:'DEPENDENCY_FAILED'}});
+            continue;
+          }
           if(!dependencies.every(dep=>['SUCCEEDED','UNCHANGED'].includes(dep.status)))continue;
           await this.db.catalogJobRow.update({where:{id:row.id},data:{status:row.status==='RUNNING'?'RESULT_UNKNOWN':'RUNNING'}});
           try{

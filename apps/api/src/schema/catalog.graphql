@@ -788,6 +788,7 @@ type CatalogPinnedNode {
   dayCount: Int!
   fromNodeKey: String
   toNodeKey: String
+  references: [JSON!]!
   fields: [CatalogResolvedField!]!
 }
 type CatalogPinnedVersion {
@@ -870,4 +871,22 @@ extend type Mutation {
   executeCatalogCommand(input: CatalogExecuteInput!): CatalogCommandResult!
   runCatalogJob(id: ID!, requestId: ID!): JSON!
   retryCatalogJob(id: ID!, requestId: ID!): JSON!
+}
+
+extend type Query { catalogRootUse(id: ID!, number: Int): JSON! }
+
+
+type CatalogSourceSummary {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  currentVersionNumber: Int!
+  revision: Int!
+  usageStatus: CatalogUsageStatus!
+  draftCompleteness: CatalogDraftCompleteness!
+  temporaryApproval: CatalogTemporaryApproval!
+  content: JSON!
+}
+extend type Query {
+  catalogSourceIndex(kind: CatalogSourceKind!): [CatalogSourceSummary!]!
+  catalogMigrationReview: [JSON!]!
 }

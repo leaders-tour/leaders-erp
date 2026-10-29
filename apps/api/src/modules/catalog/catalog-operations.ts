@@ -1,3 +1,7 @@
+import { CatalogMigrationService } from './catalog-migration.service';
+import { createCatalogSource } from './catalog-create-source';
+import { catalogFieldCommand } from './catalog-field-command';
+import { CatalogUseService } from './catalog-use.service';
 import { createCatalogJob, retryCatalogJob } from './catalog-job.service';
 import type { Prisma } from '@prisma/client';
 import { DomainError } from '../../lib/errors';
@@ -8,9 +12,14 @@ import { CatalogPinnedService } from './catalog-pinned.service';
 import { catalogPolicySchema } from './catalog-policy';
 import type { CatalogResolvedActor } from './catalog-command.types';
 
-export const catalogOperations = ['CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN'] as const;
+export const catalogOperations = ['CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
 export async function catalogOperation(tx: Prisma.TransactionClient, operation: string, payload: Record<string, unknown>, _actor: CatalogResolvedActor): Promise<unknown> {
   switch (operation) {
+    case 'CREATE_SOURCE': return createCatalogSource(tx,payload);
+    case 'MIGRATE_SOURCE': return new CatalogMigrationService(tx).migrate(payload);
+    case 'MIGRATION_JOB': return new CatalogMigrationService(tx).plan(_actor,String(payload.reason??'전체 기준 이관'));
+    case 'ADOPT_FIELDS': case 'RESET_FIELDS': return catalogFieldCommand(tx,operation,payload);
+    case 'ROOT_CREATE': case 'ROOT_SAVE': case 'ROOT_CLONE': return new CatalogUseService(tx).command(operation,payload,_actor);
     case 'JOB_RETRY': return retryCatalogJob(tx,_actor,String(payload.jobId));
     case 'JOB_RUN': {
       const job=await tx.catalogJob.findUnique({where:{id:String(payload.jobId)}});

@@ -1,3 +1,4 @@
+import { DatasetWorkspacePage } from '../pages/dataset/DatasetWorkspacePage';
 import { EmployeeRole } from '@tour/domain';
 import { lazy, Suspense } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
@@ -177,7 +178,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'dataset',
-        element: <Navigate to="/dataset/places" replace />,
+        element: <Navigate to="/dataset/workspace" replace />,
       },
       {
         path: 'dataset/places',
@@ -218,6 +219,10 @@ export const router = createBrowserRouter([
       {
         path: 'dataset/blocks',
         element: <RequireStaffOrAbove><DatasetBlocksPage /></RequireStaffOrAbove>,
+      },
+      {
+        path: 'dataset/workspace',
+        element: <RequireStaffOrAbove><DatasetWorkspacePage /></RequireStaffOrAbove>,
       },
       {
         path: 'dataset/versions',

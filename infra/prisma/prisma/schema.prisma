@@ -2784,6 +2784,8 @@ model CatalogContentVersion {
   referencedByPlacements CatalogVersionPlacement[] @relation("PlacementChildVersion")
   adoptedByFields CatalogPlacementField[]
   rootUseRevisions CatalogUseRevision[]
+  ownedReferences CatalogVersionReference[] @relation("CatalogReferenceOwner")
+  referencedBy CatalogVersionReference[] @relation("CatalogReferenceTarget")
 
   @@unique([sourceKind, sourceEntityId, number])
 }
@@ -3049,4 +3051,19 @@ model CatalogUseExecution {
   revision CatalogUseRevision @relation(fields:[useId,revisionNumber],references:[useId,number],onDelete:Restrict,onUpdate:Restrict)
   @@id([useId,revisionNumber,pathHash])
   @@unique([useId,revisionNumber,executionId])
+}
+
+
+model CatalogVersionReference {
+  ownerKind CatalogSourceKind
+  ownerEntityId String
+  ownerVersionNumber Int
+  fieldPath String @db.VarChar(100)
+  referenceKind CatalogSourceKind
+  referenceEntityId String
+  referenceVersionNumber Int
+  owner CatalogContentVersion @relation("CatalogReferenceOwner",fields:[ownerKind,ownerEntityId,ownerVersionNumber],references:[sourceKind,sourceEntityId,number],onDelete:Restrict,onUpdate:Restrict)
+  reference CatalogContentVersion @relation("CatalogReferenceTarget",fields:[referenceKind,referenceEntityId,referenceVersionNumber],references:[sourceKind,sourceEntityId,number],onDelete:Restrict,onUpdate:Restrict)
+  @@id([ownerKind,ownerEntityId,ownerVersionNumber,fieldPath])
+  @@index([referenceKind,referenceEntityId,referenceVersionNumber])
 }

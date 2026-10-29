@@ -1,3 +1,5 @@
+import { DomainError } from '../../lib/errors';
+import { CatalogUseService } from './catalog-use.service';
 import { CatalogCommandService } from './catalog-command.service';
 import { CatalogJobService } from './catalog-job.service';
 import { catalogPolicy } from './catalog-policy';
@@ -64,6 +66,18 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogSourceIndex: async (_p:unknown,args:{kind:CatalogSourceKind},ctx:AppContext) => {
+      requireStaffOrAbove(ctx);
+      const rows=await ctx.prisma.catalogContentSource.findMany({where:{kind:args.kind,currentVersionNumber:{not:null}},include:{currentVersion:true},orderBy:{entityId:'asc'},take:(await catalogPolicy(ctx.prisma)).maxReadNodes});
+      return rows.map(row=>({...row,content:row.currentVersion!.content}));
+    },
+    catalogMigrationReview: (_p:unknown,_a:unknown,ctx:AppContext) => {
+      requireStaffOrAbove(ctx);return ctx.prisma.catalogMigrationRecord.findMany({orderBy:{updatedAt:'desc'},take:1000});
+    },
+    catalogRootUse: async (_p:unknown,args:{id:string;number?:number},ctx:AppContext) => {
+      const commands=new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id});
+      return new CatalogUseService(ctx.prisma).get(args.id,args.number,await commands.resolvedActor());
+    },
     catalogExecutionPolicy: (_p: unknown, _a: unknown, ctx: AppContext) => { requireStaffOrAbove(ctx); return catalogPolicy(ctx.prisma); },
     catalogCommandResult: (_p: unknown, args: { requestId: string }, ctx: AppContext) => new CatalogCommandService(ctx.prisma, {employeeId:requireStaffOrAbove(ctx).id}).request(args.requestId),
     catalogCommandAudit: (_p: unknown, args: {kind:string;entityId:string}, ctx: AppContext) => new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).audit(args.kind,args.entityId),
@@ -264,4 +278,13 @@ function parseVisitLinkCandidates(value: unknown): Array<{ placeId: string; name
       },
     ];
   });
+}
+
+
+// Existing endpoints cannot bypass request IDs, current-version guards, permissions or audit.
+const unifiedCatalogMutations = new Set(['prepareCatalogCommand','executeCatalogCommand','runCatalogJob','retryCatalogJob']);
+for (const name of Object.keys(catalogResolver.Mutation)) {
+  if (!unifiedCatalogMutations.has(name)) (catalogResolver.Mutation as Record<string, unknown>)[name] = () => {
+    throw new DomainError('LEGACY_WRITE_DISABLED', '이전 저장 경로는 보호를 위해 중지했습니다. 버전 작업공간에서 변경해주세요.');
+  };
 }

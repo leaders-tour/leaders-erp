@@ -17,6 +17,8 @@ export class CatalogCommandService {
   constructor(private readonly db:PrismaClient,private readonly actor:CatalogActor){}
   async resolvedActor(tx:Prisma.TransactionClient|PrismaClient=this.db):Promise<CatalogResolvedActor>{
     if('system'in this.actor)return {key:`system:${this.actor.system}`,employeeId:null,systemActor:this.actor.system,role:'SYSTEM'};
+    // Hold the employee row while a command commits, so role revocation cannot race authorization.
+    if (!('$transaction' in tx)) await tx.$queryRaw`SELECT id FROM Employee WHERE id=${this.actor.employeeId} FOR UPDATE`;
     const employee=await tx.employee.findUnique({where:{id:this.actor.employeeId}});
     if(!employee?.isActive)throw new DomainError('UNAUTHENTICATED','활성 직원 인증이 필요합니다.');
     return {key:`employee:${employee.id}`,employeeId:employee.id,systemActor:null,role:employee.role};
@@ -41,7 +43,7 @@ export class CatalogCommandService {
     if(payload.value&&payload.expectedRevision!==undefined)return tx.catalogPolicy.findUnique({where:{key:'runtime'}});
     return null;
   }
-  private async basis(tx:Prisma.TransactionClient,payload:Record<string,unknown>){
+  private async basis(tx:Prisma.TransactionClient,payload:Record<string,unknown>,actor?:CatalogResolvedActor){
     const identities=new Map<string,{kind:string;entityId:string}>();
     const collect=(value:unknown,depth=0)=>{
       if(depth>12)return;if(Array.isArray(value)){for(const row of value)collect(row,depth+1);return;}
@@ -61,19 +63,25 @@ export class CatalogCommandService {
       heads.push({...value,version:source?.currentVersionNumber??null,revision:source?.revision??null});
     }
     const use=typeof payload.useId==='string'?await tx.catalogRootUse.findUnique({where:{id:payload.useId}}):null;
+    if(use&&actor&&use.ownerEmployeeId!==actor.employeeId&&actor.role!=='ADMIN')throw new DomainError('NOT_FOUND','접근 가능한 사용본이 없습니다.');
     const policy=await catalogPolicy(tx);
-    return {heads,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision};
+    let migrationBasis:unknown=null;
+    if(payload.scope==='ALL_LEGACY'){
+      const select={id:true,updatedAt:true};
+      migrationBasis={region:await tx.catalogRegion.findMany({select,orderBy:{id:'asc'}}),place:await tx.catalogPlace.findMany({select,orderBy:{id:'asc'}}),route:await tx.catalogRoute.findMany({select,orderBy:{id:'asc'}}),element:await tx.catalogElement.findMany({select,orderBy:{id:'asc'}}),block:await tx.catalogBlock.findMany({select,orderBy:{id:'asc'}}),journey:await tx.catalogJourney.findMany({select,orderBy:{id:'asc'}}),heads:await tx.catalogContentSource.findMany({select:{kind:true,entityId:true,currentVersionNumber:true,revision:true},orderBy:[{kind:'asc'},{entityId:'asc'}]})};
+    }
+    return {heads,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision,migrationBasis};
   }
   async preview(operation:string,payload:Record<string,unknown>){
     return this.locked(async tx=>{
       const actor=await this.resolvedActor(tx);this.authorize(actor,operation);
       const normalized=json(payload);const policy=await catalogPolicy(tx);
-      return tx.catalogCommandPreview.create({data:{actorKey:actor.key,operation,payload:normalized,payloadHash:hash(normalized),basis:json(await this.basis(tx,payload)),expiresAt:new Date(Date.now()+policy.previewTtlSeconds*1000)}});
+      return tx.catalogCommandPreview.create({data:{actorKey:actor.key,operation,payload:normalized,payloadHash:hash(normalized),basis:json(await this.basis(tx,payload,actor)),expiresAt:new Date(Date.now()+policy.previewTtlSeconds*1000)}});
     });
   }
   async execute(raw:CatalogExecuteInput){
     const parsed=inputSchema.safeParse(raw);if(!parsed.success)throw new DomainError('VALIDATION_FAILED','명령 요청ID와 입력을 확인해주세요.');
-    const input=parsed.data;const actor=await this.resolvedActor();this.authorize(actor,input.operation);
+    const input=parsed.data;if(typeof input.payload.reason!=='string'||!input.payload.reason.trim()||input.payload.reason.length>500)throw new DomainError('VALIDATION_FAILED','변경 사유가 필요합니다.');const actor=await this.resolvedActor();this.authorize(actor,input.operation);
     const payload=json(input.payload);const payloadHash=hash(json({operation:input.operation,payload,condition:input.condition??null,previewId:input.previewId??null,retryOfId:input.retryOfId??null}));
     const unique={actorKey_requestId:{actorKey:actor.key,requestId:input.requestId}};
     const existing=async(tx:Prisma.TransactionClient)=>{
@@ -88,15 +96,17 @@ export class CatalogCommandService {
       if(input.retryOfId){const retry=await tx.catalogCommandRequest.findUnique({where:{id:input.retryOfId}});if(!retry||retry.actorKey!==actor.key||retry.operation!==input.operation||!['FAILED','DEPENDENCY_BLOCKED','RESULT_UNKNOWN'].includes(retry.status))throw new DomainError('VALIDATION_FAILED','재시도할 실패 요청이 올바르지 않습니다.');}
       if(input.previewId){const preview=await tx.catalogCommandPreview.findUnique({where:{id:input.previewId}});
         if(!preview||preview.actorKey!==actor.key||preview.operation!==input.operation||preview.payloadHash!==hash(payload)||preview.expiresAt<new Date()
-          ||hash(json(preview.basis))!==hash(json(await this.basis(tx,input.payload))))throw new DomainError('STALE_PREVIEW','미리보기 기준이 바뀌었습니다. 다시 비교해주세요.');}
+          ||hash(json(preview.basis))!==hash(json(await this.basis(tx,input.payload,currentActor))))throw new DomainError('STALE_PREVIEW','미리보기 기준이 바뀌었습니다. 다시 비교해주세요.');}
       const before=await this.state(tx,input.payload);
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
-      const after=await this.state(tx,input.payload);
-      const changed=hash(json(before))!==hash(json(after))||before===null&&result!==null||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
-      const row=await tx.catalogCommandRequest.create({data:{...receipt,status:changed?'SUCCEEDED':'UNCHANGED',result:result===null?Prisma.JsonNull:json(result)}});
+      const creates=['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const after=creates?result:await this.state(tx,input.payload);
+      const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
+      const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
+      const row=await tx.catalogCommandRequest.create({data:{...receipt,status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
-        await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.payload.kind??input.operation),targetId:String(input.payload.entityId??input.payload.useId??(result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull(before),afterState:jsonNull(after??result)}});
+        await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull(before),afterState:jsonNull(after??result)}});
         if(['CONTENT','CREATE_SOURCE'].includes(input.operation)&&['PLACE','ROUTE'].includes(String(input.payload.kind)))await tx.catalogFollowup.create({data:{commandId:row.id,kind:'REBUILD_DERIVATIONS',payload,status:'PENDING'}});
       }
       return row;
