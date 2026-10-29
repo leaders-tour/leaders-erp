@@ -823,3 +823,51 @@ extend type Mutation {
   saveCatalogSourceContent(input: SaveCatalogSourceContentInput!): CatalogContentSource!
   adoptCatalogPlacementLatest(input: AdoptCatalogPlacementLatestInput!): CatalogContentSource!
 }
+
+enum CatalogCommandStatus {
+  SUCCEEDED
+  UNCHANGED
+  FAILED
+  CONDITION_SKIPPED
+  DEPENDENCY_BLOCKED
+  RESULT_UNKNOWN
+}
+type CatalogCommandResult {
+  id: ID!
+  requestId: ID!
+  operation: String!
+  status: CatalogCommandStatus!
+  result: JSON
+  errorCode: String
+  errorMessage: String
+  retryOfId: ID
+  createdAt: DateTime!
+}
+type CatalogCommandPreview {
+  id: ID!
+  operation: String!
+  payload: JSON!
+  basis: JSON!
+  expiresAt: DateTime!
+}
+input CatalogCommandCondition { usageStatus: CatalogUsageStatus! }
+input CatalogExecuteInput {
+  requestId: ID!
+  operation: String!
+  payload: JSON!
+  previewId: ID
+  retryOfId: ID
+  condition: CatalogCommandCondition
+}
+extend type Query {
+  catalogExecutionPolicy: JSON!
+  catalogCommandResult(requestId: ID!): CatalogCommandResult
+  catalogCommandAudit(kind: String!, entityId: ID!): [JSON!]!
+  catalogJob(id: ID!): JSON!
+}
+extend type Mutation {
+  prepareCatalogCommand(operation: String!, payload: JSON!): CatalogCommandPreview!
+  executeCatalogCommand(input: CatalogExecuteInput!): CatalogCommandResult!
+  runCatalogJob(id: ID!, requestId: ID!): JSON!
+  retryCatalogJob(id: ID!, requestId: ID!): JSON!
+}

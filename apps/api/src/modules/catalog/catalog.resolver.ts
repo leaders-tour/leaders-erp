@@ -1,3 +1,7 @@
+import { CatalogCommandService } from './catalog-command.service';
+import { CatalogJobService } from './catalog-job.service';
+import { catalogPolicy } from './catalog-policy';
+import { requireStaffOrAbove } from '../../lib/auth-guards';
 import type { CatalogSourceKind } from '@prisma/client';
 import type { AppContext } from '../../context';
 import { CatalogService } from './catalog.service';
@@ -60,6 +64,10 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogExecutionPolicy: (_p: unknown, _a: unknown, ctx: AppContext) => { requireStaffOrAbove(ctx); return catalogPolicy(ctx.prisma); },
+    catalogCommandResult: (_p: unknown, args: { requestId: string }, ctx: AppContext) => new CatalogCommandService(ctx.prisma, {employeeId:requireStaffOrAbove(ctx).id}).request(args.requestId),
+    catalogCommandAudit: (_p: unknown, args: {kind:string;entityId:string}, ctx: AppContext) => new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).audit(args.kind,args.entityId),
+    catalogJob: (_p: unknown, args: {id:string}, ctx: AppContext) => new CatalogJobService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).get(args.id),
     catalogPinnedVersion: (_parent: unknown, args: { kind: CatalogSourceKind; entityId: string; number: number }, ctx: AppContext) =>
       new CatalogPinnedService(ctx.prisma).resolve(args.kind, args.entityId, args.number),
     catalogVersionPlacements: (_parent: unknown, args: { kind: CatalogSourceKind; entityId: string; number: number }, ctx: AppContext) =>
@@ -95,6 +103,15 @@ export const catalogResolver = {
     ) => new CatalogService(ctx.prisma).listRouteObservations(args),
   },
   Mutation: {
+    prepareCatalogCommand: (_p: unknown, args: {operation:string;payload:Record<string,unknown>},ctx:AppContext) => new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).preview(args.operation,args.payload),
+    executeCatalogCommand: (_p: unknown, args: {input:import('./catalog-command.types').CatalogExecuteInput},ctx:AppContext) => new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).execute(args.input),
+    runCatalogJob: async (_p: unknown,args:{id:string;requestId:string},ctx:AppContext) => {
+      const actor={employeeId:requireStaffOrAbove(ctx).id};
+      const receipt=await new CatalogCommandService(ctx.prisma,actor).execute({requestId:args.requestId,operation:'JOB_RUN',payload:{jobId:args.id,reason:'작업 실행'}});
+      if(receipt.status==='FAILED')throw new Error(receipt.errorMessage??'작업 실행 실패');
+      return new CatalogJobService(ctx.prisma,actor).run(args.id);
+    },
+    retryCatalogJob: (_p: unknown,args:{id:string;requestId:string},ctx:AppContext) => new CatalogJobService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).retry(args.id,args.requestId),
     saveCatalogSourceContent: (_parent: unknown, args: { input: SaveCatalogSourceContentInput }, ctx: AppContext) =>
       new CatalogPinnedService(ctx.prisma).saveOwnContent(args.input),
     adoptCatalogPlacementLatest: (_parent: unknown, args: { input: AdoptCatalogPlacementLatestInput }, ctx: AppContext) =>

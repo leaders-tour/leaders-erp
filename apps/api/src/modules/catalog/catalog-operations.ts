@@ -1,0 +1,41 @@
+import { createCatalogJob, retryCatalogJob } from './catalog-job.service';
+import type { Prisma } from '@prisma/client';
+import { DomainError } from '../../lib/errors';
+import { canonical, hash } from './catalog-version.service';
+import { CatalogVersionService } from './catalog-version.service';
+import { CatalogPlacementService } from './catalog-placement.service';
+import { CatalogPinnedService } from './catalog-pinned.service';
+import { catalogPolicySchema } from './catalog-policy';
+import type { CatalogResolvedActor } from './catalog-command.types';
+
+export const catalogOperations = ['CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN'] as const;
+export async function catalogOperation(tx: Prisma.TransactionClient, operation: string, payload: Record<string, unknown>, _actor: CatalogResolvedActor): Promise<unknown> {
+  switch (operation) {
+    case 'JOB_RETRY': return retryCatalogJob(tx,_actor,String(payload.jobId));
+    case 'JOB_RUN': {
+      const job=await tx.catalogJob.findUnique({where:{id:String(payload.jobId)}});
+      if(!job||job.actorKey!==_actor.key)throw new DomainError('NOT_FOUND','작업을 찾을 수 없습니다.');return job;
+    }
+    case 'JOB_CREATE': {
+      const { rows }=payload;
+      if(!Array.isArray(rows))throw new DomainError('VALIDATION_FAILED','작업 행이 필요합니다.');
+      // Apply the same permission checks before durable queue registration.
+      for(const row of rows){const operation=String((row as {operation?:string}).operation);if(!(catalogOperations as readonly string[]).includes(operation)||operation.startsWith('JOB_'))throw new DomainError('VALIDATION_FAILED','지원하지 않는 작업 행입니다.');}
+      return createCatalogJob(tx,_actor,{rows});
+    }
+    case 'CAPTURE': return new CatalogVersionService(tx).capture(payload as never);
+    case 'CONTENT': return new CatalogPinnedService(tx).saveOwnContent(payload as never);
+    case 'PLACEMENTS': return new CatalogPlacementService(tx).save(payload as never);
+    case 'LIFECYCLE': return new CatalogVersionService(tx).updateLifecycle(payload as never);
+    case 'LATEST': return new CatalogPinnedService(tx).adoptLatest(payload as never);
+    case 'POLICY': {
+      const current = await tx.catalogPolicy.findUniqueOrThrow({where:{key:'runtime'}});
+      if(payload.expectedRevision!==current.revision)throw new DomainError('CONFLICT','정책이 변경되었습니다. 다시 조회해주세요.');
+      const value=catalogPolicySchema.safeParse(payload.value);
+      if(!value.success)throw new DomainError('VALIDATION_FAILED','정책 값이 올바르지 않습니다.');
+      if(hash(canonical(current.value))===hash(canonical(value.data)))return current;
+      return tx.catalogPolicy.update({where:{key:'runtime'},data:{value:value.data,revision:{increment:1}}});
+    }
+    default: throw new DomainError('VALIDATION_FAILED','지원하지 않는 카탈로그 명령입니다.');
+  }
+}

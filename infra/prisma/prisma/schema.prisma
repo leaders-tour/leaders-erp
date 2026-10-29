@@ -321,6 +321,9 @@ model Employee {
   role         EmployeeRole @default(STAFF)
   isActive     Boolean      @default(true)
 
+  catalogCommands CatalogCommandRequest[]
+  catalogAudits CatalogCommandAudit[]
+  catalogRootUses CatalogRootUse[]
   ownedUsers             User[]                 @relation("UserOwnerEmployee")
   refreshTokens          EmployeeRefreshToken[]
   reviewedOutreachDrafts OutreachDraft[]
@@ -2750,6 +2753,9 @@ model CatalogContentSource {
   currentVersion CatalogContentVersion? @relation("CurrentSourceVersion", fields: [kind, entityId, currentVersionNumber], references: [sourceKind, sourceEntityId, number], onDelete: Restrict, onUpdate: Restrict)
   lifecycleEvents CatalogSourceLifecycleEvent[]
   placementIdentities CatalogPlacementIdentity[]
+  migrationRecord CatalogMigrationRecord?
+  legacySnapshots CatalogLegacySnapshot[]
+  rootUses CatalogRootUse[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2777,6 +2783,7 @@ model CatalogContentVersion {
   ownedPlacements CatalogVersionPlacement[] @relation("PlacementParentVersion")
   referencedByPlacements CatalogVersionPlacement[] @relation("PlacementChildVersion")
   adoptedByFields CatalogPlacementField[]
+  rootUseRevisions CatalogUseRevision[]
 
   @@unique([sourceKind, sourceEntityId, number])
 }
@@ -2874,4 +2881,172 @@ model CatalogPlacementField {
 
   @@id([ownerKind, ownerEntityId, parentVersionNumber, placementId, fieldKey])
   @@index([childKind, childEntityId, adoptedVersionNumber])
+}
+
+
+enum CatalogCommandStatus {
+  SUCCEEDED
+  UNCHANGED
+  FAILED
+  CONDITION_SKIPPED
+  DEPENDENCY_BLOCKED
+  RESULT_UNKNOWN
+}
+model CatalogPolicy {
+  key String @id @db.VarChar(40)
+  revision Int @default(1)
+  value Json
+  updatedAt DateTime @updatedAt
+}
+model CatalogCommandPreview {
+  id String @id @default(uuid(7))
+  actorKey String @db.VarChar(191)
+  operation String @db.VarChar(40)
+  payloadHash String @db.Char(64)
+  payload Json
+  basis Json
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  commands CatalogCommandRequest[]
+}
+model CatalogCommandRequest {
+  id String @id @default(uuid(7))
+  actorKey String @db.VarChar(191)
+  employeeId String?
+  systemActor String? @db.VarChar(80)
+  requestId String @db.VarChar(191)
+  operation String @db.VarChar(40)
+  payloadHash String @db.Char(64)
+  payload Json
+  status CatalogCommandStatus
+  result Json?
+  errorCode String? @db.VarChar(60)
+  errorMessage String? @db.VarChar(500)
+  retryOfId String?
+  previewId String?
+  createdAt DateTime @default(now())
+  employee Employee? @relation(fields:[employeeId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  preview CatalogCommandPreview? @relation(fields:[previewId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  retryOf CatalogCommandRequest? @relation("CatalogRequestRetry",fields:[retryOfId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  retries CatalogCommandRequest[] @relation("CatalogRequestRetry")
+  audit CatalogCommandAudit?
+  jobRows CatalogJobRow[]
+  followups CatalogFollowup[]
+  @@unique([actorKey,requestId])
+}
+model CatalogCommandAudit {
+  id String @id @default(uuid(7))
+  commandId String @unique
+  employeeId String?
+  systemActor String? @db.VarChar(80)
+  targetKind String @db.VarChar(40)
+  targetId String @db.VarChar(191)
+  reason String @db.VarChar(500)
+  beforeState Json
+  afterState Json
+  createdAt DateTime @default(now())
+  command CatalogCommandRequest @relation(fields:[commandId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  employee Employee? @relation(fields:[employeeId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([targetKind,targetId,createdAt])
+}
+model CatalogJob {
+  id String @id @default(uuid(7))
+  actorKey String @db.VarChar(191)
+  status String @db.VarChar(30)
+  retryOfId String?
+  leaseToken String? @db.VarChar(40)
+  leaseExpiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  rows CatalogJobRow[]
+  retryOf CatalogJob? @relation("CatalogJobRetry",fields:[retryOfId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  retries CatalogJob[] @relation("CatalogJobRetry")
+}
+model CatalogJobRow {
+  id String @id @default(uuid(7))
+  jobId String
+  rowKey String @db.VarChar(80)
+  requestId String @db.VarChar(191)
+  operation String @db.VarChar(40)
+  payload Json
+  dependsOn Json
+  condition Json?
+  status String @db.VarChar(30)
+  commandId String?
+  errorCode String? @db.VarChar(60)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  job CatalogJob @relation(fields:[jobId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  command CatalogCommandRequest? @relation(fields:[commandId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([jobId,rowKey])
+}
+model CatalogFollowup {
+  id String @id @default(uuid(7))
+  commandId String
+  kind String @db.VarChar(40)
+  payload Json
+  status String @db.VarChar(30)
+  attempts Int @default(0)
+  errorCode String? @db.VarChar(60)
+  createdAt DateTime @default(now())
+  command CatalogCommandRequest @relation(fields:[commandId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+}
+model CatalogMigrationRecord {
+  sourceKind CatalogSourceKind
+  sourceEntityId String
+  nativeHash String @db.Char(64)
+  versionNumber Int
+  status String @db.VarChar(30)
+  reviewReasons Json
+  updatedAt DateTime @updatedAt
+  source CatalogContentSource @relation(fields:[sourceKind,sourceEntityId],references:[kind,entityId],onDelete:Restrict,onUpdate:Restrict)
+  @@id([sourceKind,sourceEntityId])
+}
+model CatalogLegacySnapshot {
+  id String @id @default(uuid(7))
+  sourceKind CatalogSourceKind
+  sourceEntityId String
+  nativeHash String @db.Char(64)
+  content Json
+  createdAt DateTime @default(now())
+  source CatalogContentSource @relation(fields:[sourceKind,sourceEntityId],references:[kind,entityId],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([sourceKind,sourceEntityId,nativeHash])
+}
+model CatalogRootUse {
+  id String @id @default(uuid(7))
+  ownerEmployeeId String
+  sourceKind CatalogSourceKind @default(JOURNEY)
+  sourceEntityId String
+  currentRevisionNumber Int?
+  createdAt DateTime @default(now())
+  owner Employee @relation(fields:[ownerEmployeeId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  source CatalogContentSource @relation(fields:[sourceKind,sourceEntityId],references:[kind,entityId],onDelete:Restrict,onUpdate:Restrict)
+  revisions CatalogUseRevision[] @relation("CatalogUseRevisions")
+  currentRevision CatalogUseRevision? @relation("CatalogCurrentUseRevision",fields:[id,currentRevisionNumber],references:[useId,number],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([id,sourceKind,sourceEntityId])
+}
+model CatalogUseRevision {
+  useId String
+  number Int
+  sourceKind CatalogSourceKind
+  sourceEntityId String
+  baseVersionNumber Int
+  contentHash String @db.Char(64)
+  snapshot Json
+  createdAt DateTime @default(now())
+  use CatalogRootUse @relation("CatalogUseRevisions",fields:[useId,sourceKind,sourceEntityId],references:[id,sourceKind,sourceEntityId],onDelete:Restrict,onUpdate:Restrict)
+  currentFor CatalogRootUse[] @relation("CatalogCurrentUseRevision")
+  baseVersion CatalogContentVersion @relation(fields:[sourceKind,sourceEntityId,baseVersionNumber],references:[sourceKind,sourceEntityId,number],onDelete:Restrict,onUpdate:Restrict)
+  executions CatalogUseExecution[]
+  @@id([useId,number])
+}
+model CatalogUseExecution {
+  useId String
+  revisionNumber Int
+  pathHash String @db.Char(64)
+  placementPath Json
+  executionId String @db.Char(64)
+  revision CatalogUseRevision @relation(fields:[useId,revisionNumber],references:[useId,number],onDelete:Restrict,onUpdate:Restrict)
+  @@id([useId,revisionNumber,pathHash])
+  @@unique([useId,revisionNumber,executionId])
 }

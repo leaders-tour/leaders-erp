@@ -1,3 +1,4 @@
+import { catalogPolicy } from './catalog-policy';
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient, type CatalogSourceKind } from '@prisma/client';
 import { z } from 'zod';
@@ -174,6 +175,7 @@ export class CatalogPlacementService {
   async write(data: Omit<SaveCatalogPlacementsInput, 'kind'> & { kind: CatalogSourceKind },
     ownValues: Record<string, unknown> = {}, action = 'PLACEMENTS_SAVED') {
     return this.atomic(async service => {
+      if (data.placements.length > (await catalogPolicy(service.prisma)).maxPlacements) fail('배치 정책 한도를 초과했습니다.');
       const where = { kind_entityId: { kind: data.kind, entityId: data.entityId } };
       const source = await service.prisma.catalogContentSource.findUnique({ where, include: { currentVersion: true } });
       if (!source?.currentVersion) fail('부모 원본의 기준 버전을 먼저 기록해주세요.');

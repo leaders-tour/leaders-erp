@@ -1,3 +1,4 @@
+import { catalogPolicy } from './catalog-policy';
 import type { CatalogContentVersion, CatalogSourceKind, Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { catalogRegionCreateSchema, catalogPlaceCreateSchema, catalogRouteCreateSchema,
@@ -117,6 +118,7 @@ export class CatalogPinnedService{
   }
   async resolve(kindValue:CatalogSourceKind,entityId:string,number:number){
     const root=parse(identity,{kind:kindValue,entityId,number});
+    const policy=await catalogPolicy(this.prisma);
     const cache=new Map<string,Promise<{version:CatalogContentVersion;rows:Row[]}>>();
     const nodes:PinnedNode[]=[];const issues:PinnedIssue[]=[];
     const load=(k:CatalogSourceKind,idValue:string,n:number)=>{
@@ -130,7 +132,7 @@ export class CatalogPinnedService{
       return cache.get(cacheKey)!;
     };
     const visit=async(k:CatalogSourceKind,idValue:string,n:number,path:string[],parentPath:string[]|null,absoluteDayOffset:number,incoming:Row|null,ancestors:Set<string>)=>{
-      if(path.length>32||nodes.length>=1000)throw new DomainError('LIMIT_EXCEEDED','고정 버전 조회 범위를 초과했습니다.');
+      if(path.length>policy.maxDepth||nodes.length>=policy.maxReadNodes)throw new DomainError('LIMIT_EXCEEDED','고정 버전 조회 범위를 초과했습니다.');
       const currentKey=key(k,idValue,n);if(ancestors.has(currentKey))integrity('고정 버전 참조에 순환이 있습니다.');
       const {version,rows}=await load(k,idValue,n);const raw=version.content as Record<string,unknown>;
       const fields=(incoming?.fields??[]).map(effectivePinnedField);
