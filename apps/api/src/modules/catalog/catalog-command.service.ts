@@ -54,7 +54,7 @@ export class CatalogCommandService {
     };collect(payload);
     const values=payload.values as Record<string,unknown>|undefined;
     if(values){for(const [field,kind]of [['parentPlaceId','PLACE'],['parentRegionId','REGION']]as const)if(typeof values[field]==='string')identities.set(field,{kind,entityId:values[field] as string});if(Array.isArray(values.regionIds))for(const id of values.regionIds)identities.set('REGION:'+id,{kind:'REGION',entityId:String(id)});}
-    const accommodation=values&&typeof values.accommodationId==='string'?await tx.accommodation.findUnique({where:{id:values.accommodationId},select:{id:true,updatedAt:true,options:{select:{id:true,updatedAt:true},orderBy:{id:'asc'}}}}):null;
+    const accommodation=values&&typeof values.accommodationId==='string'?await tx.accommodation.findUnique({where:{id:values.accommodationId},select:{id:true,name:true,updatedAt:true,options:{select:{id:true,roomType:true,level:true,priceOffSeason:true,pricePeakSeason:true,priceCurrencyCode:true,paymentMethod:true,capacity:true,updatedAt:true},orderBy:{id:'asc'}}}}):null;
     if(typeof payload.kind==='string'&&typeof payload.entityId==='string'){
       const rows=await tx.catalogVersionPlacement.findMany({where:{ownerKind:payload.kind as never,ownerEntityId:payload.entityId,parentVersionNumber:typeof payload.expectedVersionNumber==='number'?payload.expectedVersionNumber:undefined}});
       for(const row of rows)identities.set(JSON.stringify([row.childKind,row.childEntityId]),{kind:row.childKind,entityId:row.childEntityId});

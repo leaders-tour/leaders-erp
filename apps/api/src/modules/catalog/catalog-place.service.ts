@@ -9,9 +9,9 @@ const identifier = z.string().min(1).max(191);
 const optionalId = identifier.nullable();
 const origins = z.enum(['UNKNOWN', 'MAP', 'MANUAL', 'PASTE', 'IMPORT', 'SAMPLE', 'VISIT', 'CATALOG']);
 const provenance = z.object({ origin: origins, sourceId: z.string().max(191).nullable(), note: z.string().max(500).nullable() }).strict();
-const classification = z.object({ mode: z.enum(['DIRECT', 'PARENT', 'EXCEPTION', 'CLEARED']), parentId: optionalId, parentVersion: z.number().int().positive().nullable() }).strict();
-const placeValues = z.object({ name: z.string().trim().min(1).max(120), placeType: z.enum(['LODGING', 'RESTAURANT', 'EXPERIENCE', 'MEETING', 'GATE', 'MART', 'HOSPITAL', 'AIRPORT', 'OTHER', 'AREA']), otherTypeLabel: z.string().max(40).nullable(), country: z.string().min(1).max(60), parentPlaceId: optionalId, regionIds: z.array(identifier).max(20), accommodationId: optionalId, lodgingRole: z.enum(['REPRESENTATIVE', 'ENTRANCE', 'PICKUP', 'MEETING', 'RESTAURANT', 'OTHER']).nullable(), latitude: z.number().min(-90).max(90).nullable(), longitude: z.number().min(-180).max(180).nullable(), displayName: z.string().max(120).nullable(), internalNote: z.string().max(2000).nullable(), coordinateProvenance: provenance, classification: classification, countryOrigin: z.enum(['DIRECT', 'PARENT', 'CLEARED']), countryParent: z.object({ id: identifier, version: z.number().int().positive() }).strict().nullable().default(null), accommodationParent: z.object({ id: identifier, version: z.number().int().positive() }).strict().nullable().default(null) }).strict();
-const regionValues = z.object({ name: z.string().trim().min(1).max(120), country: z.string().min(1).max(60), description: z.string().max(2000).nullable(), aliases: z.array(z.string().trim().min(1).max(120)).max(30), parentRegionId: optionalId, fieldRegionKeys: z.array(z.enum(['GOBI', 'CENTRAL', 'KHUVSGUL', 'TERELJ', 'ULAANBAATAR', 'OTHER'])).max(6) }).strict();
+const classification = z.object({ mode: z.enum(['UNKNOWN','DIRECT', 'PARENT', 'EXCEPTION', 'CLEARED']), parentId: optionalId, parentVersion: z.number().int().positive().nullable() }).strict();
+const placeValues = z.object({ name: z.string().trim().min(1).max(120), placeType: z.enum(['LODGING', 'RESTAURANT', 'EXPERIENCE', 'MEETING', 'GATE', 'MART', 'HOSPITAL', 'AIRPORT', 'OTHER', 'AREA']), otherTypeLabel: z.string().max(40).nullable(), country: z.string().trim().min(1).max(60), parentPlaceId: optionalId, regionIds: z.array(identifier).max(20), accommodationId: optionalId, lodgingRole: z.enum(['REPRESENTATIVE', 'ENTRANCE', 'PICKUP', 'MEETING', 'RESTAURANT', 'OTHER']).nullable(), latitude: z.number().min(-90).max(90).nullable(), longitude: z.number().min(-180).max(180).nullable(), displayName: z.string().max(120).nullable(), internalNote: z.string().max(2000).nullable(), coordinateProvenance: provenance, classification: classification, countryOrigin: z.enum(['UNKNOWN','DIRECT', 'PARENT', 'CLEARED']), countryParent: z.object({ id: identifier, version: z.number().int().positive() }).strict().nullable().default(null), accommodationParent: z.object({ id: identifier, version: z.number().int().positive() }).strict().nullable().default(null) }).strict();
+const regionValues = z.object({ name: z.string().trim().min(1).max(120), country: z.string().trim().min(1).max(60), description: z.string().max(2000).nullable(), aliases: z.array(z.string().trim().min(1).max(120)).max(30), parentRegionId: optionalId, fieldRegionKeys: z.array(z.enum(['GOBI', 'CENTRAL', 'KHUVSGUL', 'TERELJ', 'ULAANBAATAR', 'OTHER'])).max(6) }).strict();
 const parentChoice = z.object({ expectedParentVersion: z.number().int().positive(), apply: z.array(z.enum(['country', 'regionIds', 'accommodationId'])).max(3) }).strict();
 const envelope = z.object({ kind: z.enum(['PLACE', 'REGION']), entityId: optionalId, expectedVersionNumber: z.number().int().positive().nullable(), values: z.record(z.unknown()), reason: z.string().trim().min(1).max(500), parentChoice: parentChoice.optional() }).strict();
 const emptyProvenance = { origin: 'UNKNOWN', sourceId: null, note: null };
@@ -70,10 +70,13 @@ export class CatalogPlaceService {
                         values.countryOrigin = 'PARENT';
                         values.countryParent = { id: values.parentPlaceId, version: parent.currentVersionNumber };
                     }
+                    if(data.parentChoice.apply.includes('accommodationId')&&!values.accommodationId)values.lodgingRole=null;
                     if (data.parentChoice.apply.includes('accommodationId'))
                         values.accommodationParent = values.accommodationId ? { id: values.parentPlaceId, version: parent.currentVersionNumber } : null;
                 }
-                if (values.classification.mode === 'PARENT' && (values.classification.parentId !== values.parentPlaceId || values.classification.parentVersion == null))
+                const priorClassification=(current?.currentVersion?.content as Record<string,any>|undefined)?.classification;
+                const retainsAdoption=priorClassification?.mode==='PARENT'&&priorClassification.parentId===values.classification.parentId&&priorClassification.parentVersion===values.classification.parentVersion;
+                if (values.classification.mode === 'PARENT' && (values.classification.parentId !== values.parentPlaceId || values.classification.parentVersion == null)&&!retainsAdoption)
                     throw new DomainError('VALIDATION_FAILED', '부모 분류의 채택 근거가 필요합니다.');
             }
             else if (data.parentChoice || values.classification.mode === 'PARENT' || values.countryOrigin === 'PARENT')
@@ -81,7 +84,7 @@ export class CatalogPlaceService {
             for (const [field, proof] of [['country', values.countryParent], ['accommodationId', values.accommodationParent]] as const) {
                 if (proof) {
                     const adopted = await this.tx.catalogContentVersion.findUnique({ where: { sourceKind_sourceEntityId_number: { sourceKind: 'PLACE', sourceEntityId: proof.id, number: proof.version } } });
-                    if (!adopted || (adopted.content as Record<string, any>)[field] !== values[field])
+                    if (!adopted || (field==='country'?String((adopted.content as Record<string,any>)[field]).trim():(adopted.content as Record<string,any>)[field]) !== (field==='country'?values[field].trim():values[field]))
                         throw new DomainError('VALIDATION_FAILED', '부모에서 채택한 값과 근거 버전이 일치하지 않습니다.');
                 }
             }
@@ -103,6 +106,7 @@ export class CatalogPlaceService {
             }
             else if (values.lodgingRole)
                 throw new DomainError('VALIDATION_FAILED', '숙소 없이 연결 용도를 지정할 수 없습니다.');
+            const final=placeValues.safeParse(values);if(!final.success)throw new DomainError('REVIEW_REQUIRED','선택한 부모 후보에 유효하지 않은 값이 있습니다. 부모 원본을 먼저 검토해주세요.');values=final.data;
             values.regionIds.sort();
             values = { ...values, regionId: values.regionIds[0] ?? null, placeRegions: values.regionIds.map((regionId: string) => ({ regionId })), p03SchemaVersion: 1 };
             delete values.regionIds;
@@ -175,7 +179,7 @@ export class CatalogPlaceService {
         const usageRows=await this.tx.confirmedTripLodging.findMany({where:usageWhere,select:{id:true,confirmedTripId:true,checkInDate:true,checkOutDate:true,nights:true,lodgingNameSnapshot:true,pricePerNightKrw:true,totalPriceKrw:true,roomCount:true,updatedAt:true,optionAssignments:{select:{accommodationOptionId:true,roomCount:true}}},orderBy:[{checkInDate:'desc'},{id:'asc'}],take:100});
         const usageTotal=await this.tx.confirmedTripLodging.count({where:{accommodationId:id}}),usageMatches=await this.tx.confirmedTripLodging.count({where:usageWhere});
         const usage={state:usageRows.length?'READY':usageTotal?'FILTER_EMPTY':'EMPTY',rows:usageRows,currency:'KRW',total:usageMatches,hasMore:usageMatches>usageRows.length,message:'확정 여행 숙소의 당시 이름·KRW 저장 금액입니다. 현재 객실 요금으로 다시 계산하지 않습니다. 날짜는 저장된 UTC 체크인/아웃 기준이며 객실/날짜 외 요금 조건은 적용하지 않습니다.'};
-        return { source, filters, unsupported, rows: rows.map(row => ({ id: row.id, roomType: row.roomType, level: row.level, currency: row.priceCurrencyCode, unit: row.paymentMethod, capacity: row.capacity, price: unsupported.length || !['OFF', 'PEAK'].includes(filters.season ?? '') ? null : filters.season === 'PEAK' ? row.pricePeakSeason : row.priceOffSeason, offSeason: row.priceOffSeason, peakSeason: row.pricePeakSeason, sourceVersion: row.updatedAt.toISOString(), effectivePeriod: null })), usage, reviews: { state: 'UNINTEGRATED', message: '리뷰 원천이 연결되지 않았습니다.' } };
+        return { source, filters, unsupported, rows: rows.map(row => ({ id: row.id, roomType: row.roomType, level: row.level, currency: row.priceCurrencyCode, unit: row.paymentMethod, capacity: row.capacity, price: unsupported.length || !['OFF', 'PEAK'].includes(filters.season ?? '') ? null : filters.season === 'PEAK' ? row.pricePeakSeason : row.priceOffSeason, offSeason: row.priceOffSeason, peakSeason: row.pricePeakSeason, priceState:unsupported.length?'UNSUPPORTED_FILTER':!['OFF','PEAK'].includes(filters.season??'')?'SEASON_NOT_SELECTED':(filters.season==='PEAK'?row.pricePeakSeason:row.priceOffSeason)==null?'VALUE_MISSING':'VALUE_PRESENT',sourceVersion: row.updatedAt.toISOString(), effectivePeriod: null })), usage, reviews: { state: 'UNINTEGRATED', message: '리뷰 원천이 연결되지 않았습니다.' } };
     }
 }
 export const defaultPlaceProvenance = emptyProvenance;
