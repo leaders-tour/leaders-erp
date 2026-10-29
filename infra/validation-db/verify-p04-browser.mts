@@ -13,6 +13,7 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
     const dir = path.join(root, 'apps/api/src/schema'), schema = buildSchema(fs.readdirSync(dir).filter(n => n.endsWith('.graphql')).map(n => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n'));
     const rootValue = Object.fromEntries(Object.entries({ ...catalogResolver.Query, ...catalogResolver.Mutation }).map(([name, fn]) => [name, (args: any, ctx: any) => (fn as any)(null, args, ctx)]));
     const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ApolloClient,ApolloProvider,InMemoryCache,HttpLink}from'@apollo/client';import{DatasetTelemetryWorkspacePage}from'./src/pages/dataset/DatasetTelemetryWorkspacePage';const client=new ApolloClient({link:new HttpLink({uri:window.location.origin+'/graphql'}),cache:new InMemoryCache()});createRoot(document.getElementById('root')).render(<ApolloProvider client={client}><MemoryRouter initialEntries={['/dataset/places/new']}><Routes><Route path='/dataset/places/new' element={<DatasetTelemetryWorkspacePage/>}/><Route path='/dataset/places' element={<DatasetTelemetryWorkspacePage/>}/></Routes></MemoryRouter></ApolloProvider>);`, resolveDir: path.join(root, 'apps/web'), loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"test"', 'import.meta.env': '{}' }, plugins: [{ name: 'offline-map-auth', setup(b: any) { b.onResolve({ filter: /features\/auth\/context$|\.\.\/auth\/context$/ }, () => ({ path: 'auth', namespace: 'stub' })); b.onResolve({ filter: /\.\/DatasetPlaceMap$|\.\/DatasetPlaceFormMap$/ }, () => ({ path: 'map', namespace: 'map' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `export const useAuth=()=>({employee:${JSON.stringify({ id: employee.id, role: 'ADMIN' })}});`, loader: 'js' })); b.onLoad({ filter: /.*/, namespace: 'map' }, () => ({ contents: "export const DatasetPlaceMap=()=>null;export const DatasetPlaceFormMap=()=>null;", loader: 'js' })); } }] });
+    const styles=await web('postcss')([web('tailwindcss')({content:[path.join(root,'apps/web/src/**/*.{ts,tsx}')],theme:{extend:{}},plugins:[]})]).process(fs.readFileSync(path.join(root,'apps/web/src/styles/globals.css'),'utf8'),{from:undefined});
     const operations: string[] = [];
     const server = createServer(async (req, res) => { try {
         if (req.method === 'POST' && req.url === '/graphql') {
@@ -40,7 +41,7 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
         }
         else {
             res.setHeader('Content-Type', 'text/html');
-            res.end('<div id="root"></div><script src="/bundle.js"></script>');
+            res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles.css+'</style><div id="root" style="padding:24px"></div><script src="/bundle.js"></script>');
         }
     }
     catch {
@@ -55,7 +56,7 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
     let browser;
     try {
         browser = await puppeteer.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
-        const page = await browser.newPage(), errors: string[] = [], external: string[] = [];
+        const page = await browser.newPage();await page.setViewport({width:1440,height:1050});const errors: string[] = [], external: string[] = [];
         page.on('pageerror', (e: any) => errors.push(e.message));
         await page.setRequestInterception(true);
         page.on('request', (r: any) => { if (r.url().startsWith(origin + '/') || r.url().startsWith('data:'))
@@ -89,6 +90,7 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
         assert.equal((head.content as any).manual.hold.value,true);assert.equal(head.employeeId,employee.id);assert.equal(await db.catalogTelemetryDecision.count(),before+1);
         await page.reload();await page.waitForSelector(`[aria-label="분석 선택 ${occurrenceId}"]`);
         assert.ok(await db.catalogFollowup.count({where:{kind:'REBUILD_TELEMETRY',status:'PENDING'}}));
+        await page.screenshot({path:path.join(root,'tmp/artifacts/validation-db/p04-browser.png'),fullPage:true});
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
         assert.ok(operations.includes('PrepareCatalogCommand') && operations.includes('ExecuteCatalogCommand'));
