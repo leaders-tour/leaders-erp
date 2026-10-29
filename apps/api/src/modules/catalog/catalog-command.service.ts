@@ -52,6 +52,9 @@ export class CatalogCommandService {
       for(const [k,i] of [['kind','entityId'],['childKind','childEntityId']] as const)if(typeof row[k]==='string'&&typeof row[i]==='string')identities.set(JSON.stringify([row[k],row[i]]),{kind:row[k] as string,entityId:row[i] as string});
       for(const item of Object.values(row))collect(item,depth+1);
     };collect(payload);
+    const values=payload.values as Record<string,unknown>|undefined;
+    if(values){for(const [field,kind]of [['parentPlaceId','PLACE'],['parentRegionId','REGION']]as const)if(typeof values[field]==='string')identities.set(field,{kind,entityId:values[field] as string});if(Array.isArray(values.regionIds))for(const id of values.regionIds)identities.set('REGION:'+id,{kind:'REGION',entityId:String(id)});}
+    const accommodation=values&&typeof values.accommodationId==='string'?await tx.accommodation.findUnique({where:{id:values.accommodationId},select:{id:true,updatedAt:true,options:{select:{id:true,updatedAt:true},orderBy:{id:'asc'}}}}):null;
     if(typeof payload.kind==='string'&&typeof payload.entityId==='string'){
       const rows=await tx.catalogVersionPlacement.findMany({where:{ownerKind:payload.kind as never,ownerEntityId:payload.entityId,parentVersionNumber:typeof payload.expectedVersionNumber==='number'?payload.expectedVersionNumber:undefined}});
       for(const row of rows)identities.set(JSON.stringify([row.childKind,row.childEntityId]),{kind:row.childKind,entityId:row.childEntityId});
@@ -70,7 +73,7 @@ export class CatalogCommandService {
       const select={id:true,updatedAt:true};
       migrationBasis={region:await tx.catalogRegion.findMany({select,orderBy:{id:'asc'}}),place:await tx.catalogPlace.findMany({select,orderBy:{id:'asc'}}),route:await tx.catalogRoute.findMany({select,orderBy:{id:'asc'}}),element:await tx.catalogElement.findMany({select,orderBy:{id:'asc'}}),block:await tx.catalogBlock.findMany({select,orderBy:{id:'asc'}}),journey:await tx.catalogJourney.findMany({select,orderBy:{id:'asc'}}),heads:await tx.catalogContentSource.findMany({select:{kind:true,entityId:true,currentVersionNumber:true,revision:true},orderBy:[{kind:'asc'},{entityId:'asc'}]})};
     }
-    return {heads,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision,migrationBasis};
+    return {heads,accommodation,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision,migrationBasis};
   }
   async preview(operation:string,payload:Record<string,unknown>){
     return this.locked(async tx=>{
@@ -100,14 +103,14 @@ export class CatalogCommandService {
       const before=await this.state(tx,input.payload);
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
-      const creates=['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const creates=(['PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
       const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
       const row=await tx.catalogCommandRequest.create({data:{...receipt,status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
         await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull(before),afterState:jsonNull(after??result)}});
-        if(['CONTENT','CREATE_SOURCE'].includes(input.operation)&&['PLACE','ROUTE'].includes(String(input.payload.kind)))await tx.catalogFollowup.create({data:{commandId:row.id,kind:'REBUILD_DERIVATIONS',payload,status:'PENDING'}});
+        if(['CONTENT','CREATE_SOURCE','PLACE_SAVE'].includes(input.operation)&&['PLACE','ROUTE'].includes(String(input.payload.kind)))await tx.catalogFollowup.create({data:{commandId:row.id,kind:'REBUILD_DERIVATIONS',payload,status:'PENDING'}});
       }
       return row;
     });}catch(error){

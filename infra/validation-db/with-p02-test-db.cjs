@@ -1,7 +1,7 @@
 // Entire persistent/concurrent suites use a disposable database, never the retained validation data.
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
-const suites={runtime:'verify-p02-runtime.mts',all:'verify-p02-complete.mts'};
+const suites={p03:'verify-p03.mts',runtime:'verify-p02-runtime.mts',all:'verify-p02-complete.mts'};
 const suite=process.argv[2]??'runtime';if(!suites[suite])throw Error('Unsupported P02 suite');
 const env=Object.fromEntries(['PATH','HOME','TMPDIR'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
 if(spawnSync(process.execPath,[path.join(__dirname,'run.cjs'),'inspect'],{env,stdio:'pipe'}).status!==0)throw Error('Local preflight failed');

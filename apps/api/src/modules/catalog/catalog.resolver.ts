@@ -1,3 +1,4 @@
+import {CatalogPlaceService} from './catalog-place.service';
 import { DomainError } from '../../lib/errors';
 import { CatalogUseService } from './catalog-use.service';
 import { CatalogCommandService } from './catalog-command.service';
@@ -66,6 +67,9 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogPlaceWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);const service=new CatalogPlaceService(ctx.prisma);return {places:await service.index('PLACE'),regions:await service.index('REGION'),accommodations:await ctx.prisma.accommodation.findMany({select:{id:true,name:true,region:true,destination:true}})};},
+    catalogParentPlacePreview:(_p:unknown,args:{parentId:string;current:Record<string,unknown>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).parentPreview(args.parentId,args.current);},
+    catalogAccommodationEvidence:(_p:unknown,args:{id:string;filters:Record<string,string>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).accommodation(args.id,args.filters);},
     catalogSourceIndex: async (_p:unknown,args:{kind:CatalogSourceKind},ctx:AppContext) => {
       requireStaffOrAbove(ctx);
       const rows=await ctx.prisma.catalogContentSource.findMany({where:{kind:args.kind,currentVersionNumber:{not:null}},include:{currentVersion:true},orderBy:{entityId:'asc'},take:(await catalogPolicy(ctx.prisma)).maxReadNodes});

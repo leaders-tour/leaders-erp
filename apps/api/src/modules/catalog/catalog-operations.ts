@@ -1,3 +1,4 @@
+import {CatalogPlaceService} from './catalog-place.service';
 import { CatalogMigrationService } from './catalog-migration.service';
 import { createCatalogSource } from './catalog-create-source';
 import { catalogFieldCommand } from './catalog-field-command';
@@ -12,9 +13,10 @@ import { CatalogPinnedService } from './catalog-pinned.service';
 import { catalogPolicySchema } from './catalog-policy';
 import type { CatalogResolvedActor } from './catalog-command.types';
 
-export const catalogOperations = ['CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
+export const catalogOperations = ['PLACE_SAVE','REGION_SAVE','CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
 export async function catalogOperation(tx: Prisma.TransactionClient, operation: string, payload: Record<string, unknown>, _actor: CatalogResolvedActor): Promise<unknown> {
   switch (operation) {
+    case 'PLACE_SAVE':case 'REGION_SAVE':return new CatalogPlaceService(tx).save(operation,payload);
     case 'CREATE_SOURCE': return createCatalogSource(tx,payload);
     case 'MIGRATE_SOURCE': return new CatalogMigrationService(tx).migrate(payload);
     case 'MIGRATION_JOB': return new CatalogMigrationService(tx).plan(_actor,String(payload.reason??'전체 기준 이관'));

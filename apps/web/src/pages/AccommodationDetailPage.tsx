@@ -1,6 +1,6 @@
 import { Button, Card } from '@tour/ui';
 import { useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   useAccommodation,
   useCreateAccommodationOption,
@@ -667,6 +667,9 @@ function AddOptionModal({
 }
 
 export function AccommodationDetailPage(): JSX.Element {
+  const [catalogParams] = useSearchParams();
+  const catalogReturn=catalogParams.get('returnTo');
+  const safeCatalogReturn=catalogReturn&&(catalogReturn==='/dataset/places'||catalogReturn.startsWith('/dataset/places?'))?catalogReturn:null;
   const { accommodationId } = useParams<{ accommodationId: string }>();
   const navigate = useNavigate();
   const { accommodation, loading, refetch } = useAccommodation(accommodationId);
@@ -750,6 +753,7 @@ export function AccommodationDetailPage(): JSX.Element {
 
   return (
     <section className="mx-auto grid max-w-5xl gap-8">
+      {safeCatalogReturn?<aside className="rounded-xl border p-4"><button onClick={()=>navigate(safeCatalogReturn)}>장소의 조회 조건으로 복귀</button><p>전달된 조회 조건: {['date','season','roomId','currency','level','rateKind'].map(key=>`${key}: ${catalogParams.get(key)||'미지정'}`).join(' · ')}</p><p>이 화면은 관리 원본 전체입니다. 날짜별 요금 적용기간은 원본에 없어 확정하지 않습니다.</p></aside>:null}
       <input
         ref={coverImageInputRef}
         type="file"

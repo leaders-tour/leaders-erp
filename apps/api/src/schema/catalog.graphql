@@ -890,3 +890,9 @@ extend type Query {
   catalogSourceIndex(kind: CatalogSourceKind!): [CatalogSourceSummary!]!
   catalogMigrationReview: [JSON!]!
 }
+
+extend type Query {
+ catalogPlaceWorkspace: JSON!
+ catalogParentPlacePreview(parentId: ID!, current: JSON!): JSON!
+ catalogAccommodationEvidence(id: ID!, filters: JSON!): JSON!
+}

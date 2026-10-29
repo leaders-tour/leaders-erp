@@ -93,6 +93,7 @@ export class CatalogPinnedService{
   }
   async saveOwnContent(input:SaveCatalogSourceContentInput){
     const data=parse(ownSchema,input);
+    if(data.kind==='PLACE'&&['latitude','longitude','country'].some(field=>Object.hasOwn(data.values,field)))throw new DomainError('VALIDATION_FAILED','좌표·국가는 출처/부모 채택 근거를 포함한 PLACE_SAVE로 변경해주세요.');
     return this.atomic(async service=>{
       if(Object.keys(data.values).some(field=>!ownFields[data.kind].includes(field)))throw new DomainError('VALIDATION_FAILED','내용 명령으로 ID·참조·구성·상태를 변경할 수 없습니다.');
       const {version,rows}=await service.retained(data.kind,data.entityId,data.expectedVersionNumber);

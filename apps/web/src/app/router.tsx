@@ -1,3 +1,4 @@
+import { DatasetPlaceWorkspacePage } from '../pages/dataset/DatasetPlaceWorkspacePage';
 import { DatasetWorkspacePage } from '../pages/dataset/DatasetWorkspacePage';
 import { EmployeeRole } from '@tour/domain';
 import { lazy, Suspense } from 'react';
@@ -67,8 +68,6 @@ import {
 } from '../pages/SettingsPage';
 import { SpecialMealDestinationRulesPage } from '../pages/SpecialMealDestinationRulesPage';
 import { TodoListPage } from '../pages/TodoListPage';
-import { DatasetPlacesPage } from '../pages/dataset/DatasetPlacesPage';
-import { DatasetPlaceFormPage } from '../pages/dataset/DatasetPlaceFormPage';
 import { DatasetProjectVisitImportPage } from '../pages/dataset/DatasetProjectVisitImportPage';
 import { DatasetPlaceSamplesPage } from '../pages/dataset/DatasetPlaceSamplesPage';
 import { DatasetVisitLinksPage } from '../pages/dataset/DatasetVisitLinksPage';
@@ -182,11 +181,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'dataset/places',
-        element: <RequireStaffOrAbove><DatasetPlacesPage /></RequireStaffOrAbove>,
+        element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
       },
       {
         path: 'dataset/places/new',
-        element: <RequireStaffOrAbove><DatasetPlaceFormPage /></RequireStaffOrAbove>,
+        element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
       },
       {
         path: 'dataset/places/from-project',
@@ -210,7 +209,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'dataset/places/:placeId/edit',
-        element: <RequireStaffOrAbove><DatasetPlaceFormPage /></RequireStaffOrAbove>,
+        element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
       },
       {
         path: 'dataset/elements',

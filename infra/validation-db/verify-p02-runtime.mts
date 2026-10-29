@@ -58,7 +58,7 @@ try{
  const policyResult=await a.execute({requestId:id(),operation:'POLICY',payload:{expectedRevision:policy.revision,value:{...policy.value,maxPlacements:1},reason:'local limit'}});assert.equal(policyResult.status,'SUCCEEDED');
  const place=await new CatalogService(db).createPlace({name:'followup place',placeType:'MEETING'});
  await s.execute({requestId:id(),operation:'CAPTURE',payload:{kind:'PLACE',entityId:place.id,expectedVersionNumber:null,reason:'baseline'}});
- const followupId=id(),followupPayload={kind:'PLACE',entityId:place.id,expectedVersionNumber:1,reason:'rule',values:{latitude:1,longitude:1}};
+ const followupId=id(),followupPayload={kind:'PLACE',entityId:place.id,expectedVersionNumber:1,reason:'rule',values:{name:'runtime followup source'}};
  const changed=await s.execute({requestId:followupId,operation:'CONTENT',payload:followupPayload});assert.equal(changed.status,'SUCCEEDED');
  await s.execute({requestId:followupId,operation:'CONTENT',payload:followupPayload});
  assert.equal(await db.catalogFollowup.count({where:{commandId:changed.id,status:'PENDING'}}),1);

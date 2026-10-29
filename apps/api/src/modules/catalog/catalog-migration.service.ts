@@ -56,7 +56,7 @@ export class CatalogMigrationService{
   if(!managed&&edges.some((edge:any)=>edge.startLabel&&!/^\d{2}:\d{2}$/.test(edge.startLabel)))return record('REVIEW_REQUIRED',[...review,'UNKNOWN_LEGACY_START_LABEL']);
   const existingRefs=await this.tx.catalogVersionReference.findMany({where:{ownerKind:data.kind,ownerEntityId:data.entityId,ownerVersionNumber:source!.currentVersionNumber!}});
   const refs:CatalogReferenceInput[]=[];
-  for(const descriptor of catalogReferenceDescriptors(raw)){
+  for(const descriptor of catalogReferenceDescriptors(managed?source!.currentVersion!.content as Record<string,unknown>:raw)){
    const previousRef=existingRefs.find(ref=>ref.fieldPath===descriptor.fieldPath&&ref.referenceKind===descriptor.kind&&ref.referenceEntityId===descriptor.id);
    if(previousRef){refs.push({fieldPath:previousRef.fieldPath,referenceKind:previousRef.referenceKind,referenceEntityId:previousRef.referenceEntityId,referenceVersionNumber:previousRef.referenceVersionNumber});continue;}
    const target=await this.tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:descriptor.kind,entityId:descriptor.id}},include:{currentVersion:true}});
