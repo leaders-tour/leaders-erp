@@ -1,3 +1,4 @@
+import {verifyP04LocalBrowserFlows}from'./verify-p04-local-browser-flows.mjs';
 // Real browser -> local HTTP GraphQL -> real disposable MySQL. Authentication is a synthetic local employee context.
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { catalogResolver } from '../../apps/api/src/modules/catalog/catalog.resolver';
-export async function verifyP04Browser(db: any, employee: any, occurrenceId: string) {
+export async function verifyP04Browser(db: any, employee: any, occurrenceId: string, fixture?:any) {
     if (process.env.P02_TEST_DATABASE !== 'leaders_validation_p02_test')
         throw Error('Disposable local wrapper required');
     const root = path.resolve(import.meta.dirname, '../..'), web = createRequire(path.join(root, 'apps/web/package.json')), api = createRequire(path.join(root, 'apps/api/package.json'));
@@ -14,6 +15,7 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
     const rootValue = Object.fromEntries(Object.entries({ ...catalogResolver.Query, ...catalogResolver.Mutation }).map(([name, fn]) => [name, (args: any, ctx: any) => (fn as any)(null, args, ctx)]));
     const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ApolloClient,ApolloProvider,InMemoryCache,HttpLink}from'@apollo/client';import{DatasetTelemetryWorkspacePage}from'./src/pages/dataset/DatasetTelemetryWorkspacePage';const client=new ApolloClient({link:new HttpLink({uri:window.location.origin+'/graphql'}),cache:new InMemoryCache()});createRoot(document.getElementById('root')).render(<ApolloProvider client={client}><MemoryRouter initialEntries={['/dataset/places/new']}><Routes><Route path='/dataset/places/new' element={<DatasetTelemetryWorkspacePage/>}/><Route path='/dataset/places' element={<DatasetTelemetryWorkspacePage/>}/></Routes></MemoryRouter></ApolloProvider>);`, resolveDir: path.join(root, 'apps/web'), loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"test"', 'import.meta.env': '{}' }, plugins: [{ name: 'offline-map-auth', setup(b: any) { b.onResolve({ filter: /features\/auth\/context$|\.\.\/auth\/context$/ }, () => ({ path: 'auth', namespace: 'stub' })); b.onResolve({ filter: /\.\/DatasetPlaceMap$|\.\/DatasetPlaceFormMap$/ }, () => ({ path: 'map', namespace: 'map' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `export const useAuth=()=>({employee:${JSON.stringify({ id: employee.id, role: 'ADMIN' })}});`, loader: 'js' })); b.onLoad({ filter: /.*/, namespace: 'map' }, () => ({ contents: "export const DatasetPlaceMap=()=>null;export const DatasetPlaceFormMap=()=>null;", loader: 'js' })); } }] });
     const styles=await web('postcss')([web('tailwindcss')({content:[path.join(root,'apps/web/src/**/*.{ts,tsx}')],theme:{extend:{}},plugins:[]})]).process(fs.readFileSync(path.join(root,'apps/web/src/styles/globals.css'),'utf8'),{from:undefined});
+    let failNextDerivation=false;const browserDb=db.$extends({query:{catalogTelemetrySegmentVersion:{async create({args,query}:any){if(failNextDerivation){failNextDerivation=false;throw Error('INJECTED_UI_DERIVATION_FAILURE');}return query(args);}}}});
     const operations: string[] = [];
     const server = createServer(async (req, res) => { try {
         if (req.method === 'POST' && req.url === '/graphql') {
@@ -27,7 +29,7 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
             }
             const body = JSON.parse(Buffer.concat(chunks).toString());
             operations.push(body.operationName);
-            const result = await graphql({ schema, rootValue, contextValue: { prisma: db, employee }, source: body.query, variableValues: body.variables, operationName: body.operationName });
+            const result = await graphql({ schema, rootValue, contextValue: { prisma: browserDb, employee }, source: body.query, variableValues: body.variables, operationName: body.operationName });
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify(result));
         }
@@ -90,6 +92,7 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
         assert.equal((head.content as any).manual.hold.value,true);assert.equal(head.employeeId,employee.id);assert.equal(await db.catalogTelemetryDecision.count(),before+1);
         await page.reload();await page.waitForSelector(`[aria-label="분석 선택 ${occurrenceId}"]`);
         assert.ok(await db.catalogFollowup.count({where:{kind:'REBUILD_TELEMETRY',status:'PENDING'}}));
+        if(fixture)await verifyP04LocalBrowserFlows(page,db,fixture,()=>{failNextDerivation=true;});
         await page.screenshot({path:path.join(root,'tmp/artifacts/validation-db/p04-browser.png'),fullPage:true});
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);

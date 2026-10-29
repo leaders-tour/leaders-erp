@@ -1,6 +1,6 @@
 import { verifyP04Browser } from './verify-p04-browser.mjs';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID,createHash } from 'node:crypto';
 import { db } from './p02-test-client.mjs';
 import { CatalogCommandService } from '../../apps/api/src/modules/catalog/catalog-command.service';
 import { CatalogTelemetryService } from '../../apps/api/src/modules/catalog/catalog-telemetry.service';
@@ -80,6 +80,7 @@ try {
     assert.equal((estimate as any).representativeMinutes, null);
     assert.equal((estimate as any).timeCount, 1);
     assert.equal((estimate as any).distanceCount, 1);
+    assert.equal((await service.estimate(route.entityId,actor,{projectId:'not-this-project'}) as any).timeCount,0);await assert.rejects(service.estimate(route.entityId,actor,{direction:'UNKNOWN'}),(e:any)=>e.code==='VALIDATION_FAILED');assert.equal((await service.estimate(route.entityId,actor,{from:new Date(minute(5)).toISOString(),to:new Date(minute(20)).toISOString()}) as any).timeCount,1,'estimate uses the same overlapping segment window');
     s = await service.effective(await db.catalogTelemetrySegment.findUniqueOrThrow({ where: { id: s.id } }));
     await run('GPS_SEGMENT_EDIT', { segmentId: s.id, expectedRevision: s.latestRevision, fields: { timeExcluded: true }, reset: [] });
     estimate = await service.estimate(route.entityId, actor);
@@ -166,8 +167,17 @@ try {
     assert.deepEqual((manualOnly as any).plannedRange, { min: 5, max: 5 });
     assert.equal((manualOnly as any).distanceKm, 0);
     assert.equal((manualOnly as any).timeCount, 0);
-    await verifyP04Browser(db, employee, oa);
+    const uiRegion=(await run('REGION_SAVE',{kind:'REGION',entityId:null,expectedVersionNumber:null,values:{name:'UI region',country:'Mongolia',description:null,aliases:[],parentRegionId:null,fieldRegionKeys:[]}})).result as any;
+    const ua=(await run('PLACE_SAVE',{kind:'PLACE',entityId:null,expectedVersionNumber:null,values:{...values('UI start',10),regionIds:[uiRegion.entityId]}})).result as any,ub=(await run('PLACE_SAVE',{kind:'PLACE',entityId:null,expectedVersionNumber:null,values:{...values('UI end',10.02),regionIds:[uiRegion.entityId]}})).result as any;
+    await run('GPS_RULE_SAVE',{placeId:ua.entityId,expectedVersion:ua.currentVersionNumber,mode:'STAY',radiusM:100,minStayMinutes:3});await run('GPS_RULE_SAVE',{placeId:ub.entityId,expectedVersion:ub.currentVersionNumber,mode:'STAY',radiusM:100,minStayMinutes:3});
+    const uiEvent=(key:string,start:number,end:number,lng:number)=>({...event(key,start,end,lng),points:points.map(p=>({...p,lng:p.lng+10,eventId:'ui-'+p.eventId}))});
+    const uiImport=await run('GPS_IMPORT',{rows:[{projectId:'ui-project',context:{...ctx,memberScope:'ui-members'},groupKey:null,expectedGeneration:0,event:uiEvent('ui-A',-10,0,10)},{projectId:'ui-project',context:{...ctx,memberScope:'ui-members'},groupKey:null,expectedGeneration:0,event:uiEvent('ui-B',39,49,10.02)}]});const [uia,uib]=(uiImport.result as any).rows.map((r:any)=>r.id);
+    const up=await service.preview({targets:[{id:uia,expectedEvidence:1,expectedDecision:0},{id:uib,expectedEvidence:1,expectedDecision:0}],policyVersion:2},actor);await run('GPS_APPLY',up.request);
+    await run('GPS_DECIDE',{id:uia,expectedEvidence:1,expectedDecision:1,policyVersion:2,fields:{arrival:{min:minute(-10),max:minute(-10)},departure:{min:minute(0),max:minute(0)}},reset:[]});const uibSave=await run('GPS_DECIDE',{id:uib,expectedEvidence:1,expectedDecision:1,policyVersion:2,fields:{arrival:{min:minute(39),max:minute(39)},departure:{min:minute(49),max:minute(49)}},reset:[]});const uiTask=await db.catalogFollowup.findFirstOrThrow({where:{commandId:uibSave.id,kind:'REBUILD_TELEMETRY'}});await run('GPS_FOLLOWUP',{taskId:uiTask.id});const uiSegment=await db.catalogTelemetrySegment.findFirstOrThrow({where:{fromOccurrenceId:uia,toOccurrenceId:uib}});
+    const overlap=await service.workspace({projectId:'ui-project',from:new Date(minute(-5)).toISOString(),to:new Date(minute(45)).toISOString()},actor);assert.equal(overlap.occurrences.length,2,'visits overlap period rather than requiring starts inside');assert.equal(overlap.segments.length,1);assert.equal((await service.workspace({projectId:'ui-project',status:'UNJUDGED'},actor)).occurrences.length,0);assert.equal((await service.workspace({regionId:uiRegion.entityId},actor)).occurrences.length,2);
+    await verifyP04Browser(db, employee, oa,{a:uia,b:uib,segmentId:uiSegment.id,placeA:ua.entityId,regionId:uiRegion.entityId,base});
     assert.equal((await service.effective(await db.catalogTelemetrySegment.findUniqueOrThrow({where:{id:s.id}}))).effectiveValid,false,'held occurrence cannot contribute current samples');assert.equal((await service.workspace({},actor)).occurrences.find((r:any)=>r.id===oa)?.needsReview,true);
+    await db.catalogTelemetryOccurrence.createMany({data:Array.from({length:501},()=>({id:'pagination-'+id(),physicalKey:createHash('sha256').update(id()).digest('hex'),projectId:'pagination-only',context:ctx}))});const olderFiltered=await service.workspace({placeId:ua.entityId},actor);assert.equal(olderFiltered.occurrences.length,1,'apply place/time/status filters before the 500 matching result cap');assert.equal(olderFiltered.occurrences[0]!.id,uia);assert.equal(olderFiltered.hasMore,false);
     console.log('PASS P04 local ledger: resend dedup/new visit; DRAFT gate; role approval; preview/no-write/stale protection; raw late update keeps manual attribution; separate durable derivation failure/retry; arrival/departure confirmation; 39min vs confirmed union32min; manual time exclusion with automatic distance recovery; route conditions/direction/buffer; manual unlink protection/reset; explicit multi-source grouping; immutable evidence; actual source contract with absent device/receive clocks; caller scope privacy. No production/external API.');
 }
 finally {

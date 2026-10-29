@@ -406,6 +406,7 @@ export class CatalogTelemetryService {
         fail('VALIDATION_FAILED', '경로와 관측의 출발·도착 장소가 다릅니다.'); if (p.vehicle !== (s.content.scope.vehicle ?? null) || p.variant !== (s.content.scope.variant ?? null))
         fail('VALIDATION_FAILED', '차종/변형이 다른 관측을 섞을 수 없습니다.'); const content = { ...s.content, routeBinding: { routeId: route.entityId, version: route.currentVersionNumber, signature: h({ from: c.fromPlaceId, to: c.toPlaceId, vehicle: p.vehicle, variant: p.variant, timeBasis: p.timeBasis }), direction: reverse ? 'REVERSE' : 'FORWARD' } }; const changed = await this.segmentWrite(segment, content); return result({ segmentId: segment.id, content }, changed, undefined, s.content); }
     async estimate(routeId: string, actor?: CatalogResolvedActor, filters: Record<string, string> = {}) {
+        filters=parse(z.object({projectId:z.string().max(191).optional(),placeId:z.string().max(191).optional(),regionId:z.string().max(191).optional(),status:z.enum(['UNJUDGED','REVIEW','CONFIRMED','MANUAL','UNLINKED','HOLD']).optional(),direction:z.enum(['BOTH','FORWARD','REVERSE']).optional(),from:z.string().datetime({offset:true}).optional(),to:z.string().datetime({offset:true}).optional()}).strict(),Object.fromEntries(Object.entries(filters).filter(([,v])=>v!==''))) as Record<string,string>;
         for (const key of ['from', 'to'])
             if (filters[key] && !z.string().datetime({ offset: true }).safeParse(filters[key]).success)
                 fail('VALIDATION_FAILED', '조회 시각에 시간대가 필요합니다.');
@@ -421,6 +422,7 @@ export class CatalogTelemetryService {
         const values = policy ? (await this.policy(policy.version)).values : telemetryReviewDraft;
         const signature = h({ from: c.fromPlaceId, to: c.toPlaceId, vehicle: p.vehicle, variant: p.variant, timeBasis: p.timeBasis });
         const rows = policy ? await this.db.catalogTelemetrySegment.findMany() : [];
+        const regionPlaces=filters.regionId?(await this.db.catalogContentSource.findMany({where:{kind:'PLACE'},include:{currentVersion:true}})).filter(r=>((r.currentVersion?.content as any)?.placeRegions??[]).some((p:any)=>p.regionId===filters.regionId)).map(r=>r.entityId):null;
         const observations: TelemetryMeasure[] = [];
         for (const row of rows) {
             const s = await this.effective(row), v = s.content;
@@ -432,12 +434,14 @@ export class CatalogTelemetryService {
                     continue;
                 }
             }
-            if (filters.from && v.arrival?.max < Date.parse(filters.from) || filters.to && v.arrival?.max > Date.parse(filters.to))
+            if (filters.from && v.arrival?.max < Date.parse(filters.from) || filters.to && v.departure?.min > Date.parse(filters.to))
                 continue;
             if (filters.direction && filters.direction !== 'BOTH' && v.routeBinding?.direction !== filters.direction)
                 continue;
             if (v.routeBinding?.routeId !== routeId || v.routeBinding.signature !== signature)
                 continue;
+            if(filters.placeId&&![v.from.placeId,v.to.placeId].includes(filters.placeId))continue;if(regionPlaces&&![v.from.placeId,v.to.placeId].some(id=>regionPlaces.includes(id)))continue;
+            if(filters.projectId||filters.status){const ends=await Promise.all([this.occurrence(row.fromOccurrenceId),this.occurrence(row.toOccurrenceId)]);if(filters.projectId&&ends[0]!.projectId!==filters.projectId)continue;if(filters.status&&!ends.some(o=>(o.decision?.status??'UNJUDGED')===filters.status))continue;}
             const elapsed = v.manual.elapsed ? v.manual.elapsed.value : v.elapsed;
             const distance = v.manual.distanceKm ? v.manual.distanceKm.value : v.distanceKm;
             observations.push({includeLine:!v.manual.lineExcluded?.value&&!v.quality?.reasons?.length&&(v.rawPath?.length??0)>1,timeOrigin: (p.timeBasis === 'MOVING' ? v.manual.moving : v.manual.elapsed)?.value != null ? 'HUMAN' : 'GPS', distanceOrigin: v.manual.distanceKm?.value != null ? 'HUMAN' : 'GPS', id: s.id, valid: s.effectiveValid, includeTime: (v.autoIncludeTime || (p.timeBasis === 'MOVING' ? v.manual.moving : v.manual.elapsed)?.value != null) && !(v.manual.timeExcluded?.value), includeDistance: (v.autoIncludeDistance || v.manual.distanceKm?.value != null) && !(v.manual.distanceExcluded?.value), elapsed, moving: v.manual.moving ? v.manual.moving.value : v.stopReviewRequired ? null : v.moving, distanceKm: distance, at: v.arrival?.max ?? 0, direction: v.routeBinding.direction, vehicle: v.scope.vehicle ?? null, variant: v.scope.variant ?? null });
@@ -468,12 +472,12 @@ export class CatalogTelemetryService {
         fail('CONFLICT', '이미 존재하는 물리적 발생 그룹입니다.'); const hasManual = old.some(row => Object.keys(row.decision?.manual ?? {}).length); const chosen = data.inheritManualFrom ? old.find(row => row.id === data.inheritManualFrom) : null; if (hasManual && (!chosen || !Object.keys(chosen.decision?.manual ?? {}).length))
         fail('REVIEW_REQUIRED', '기존 수동값을 비교하고 유지할 실제 발생을 선택해주세요.'); const retainedManual = chosen?.decision?.manual ?? {}; const ctx = { ...scope, retainedManual, manualOriginOccurrenceId: chosen?.id ?? null, sourceDecisions: old.map(row => ({ id: row.id, number: row.latestDecision })), grouping: 'MANUAL_GROUP', primary: data.primary, transport: 'EXPLICIT_GROUP', members: data.ids }; const o = await this.db.catalogTelemetryOccurrence.create({ data: { physicalKey: key, projectId: first.projectId, context: j(ctx) } }); const content = { events, context: ctx }; await this.db.catalogTelemetryEvidence.create({ data: { occurrenceId: o.id, generation: 1, content: j(content), contentHash: h(content) } }); await this.db.catalogTelemetryOccurrence.update({ where: { id: o.id }, data: { latestEvidence: 1 } }); for (const original of old)
         await this.db.catalogTelemetryOccurrence.update({ where: { id: original.id }, data: { context: j({ ...original.context as any, supersededBy: o.id }) } }); await this.invalidate(data.ids, 'EXPLICIT_GROUPING'); return result({ id: o.id, members: data.ids }, true); }
-    async workspace(filters: Record<string, unknown>, actor: CatalogResolvedActor) { for (const key of ['from', 'to'])
+    async workspace(filters: Record<string, unknown>, actor: CatalogResolvedActor) { filters=parse(z.object({projectId:z.string().max(191).optional(),placeId:z.string().max(191).optional(),regionId:z.string().max(191).optional(),status:z.enum(['UNJUDGED','REVIEW','CONFIRMED','MANUAL','UNLINKED','HOLD']).optional(),from:z.string().datetime({offset:true}).optional(),to:z.string().datetime({offset:true}).optional()}).strict(),filters); for (const key of ['from', 'to'])
         if (filters[key] && !z.string().datetime({ offset: true }).safeParse(filters[key]).success)
             fail('VALIDATION_FAILED', '기간 필터는 시간대가 있는 ISO 시각이어야 합니다.'); if (filters.from && filters.to && Date.parse(String(filters.from)) > Date.parse(String(filters.to)))
         fail('VALIDATION_FAILED', '기간이 역전되었습니다.'); let regionPlaces: string[] | null = null; if (filters.regionId) {
         regionPlaces = (await this.db.catalogContentSource.findMany({ where: { kind: 'PLACE' }, include: { currentVersion: true } })).filter(row => ((row.currentVersion?.content as any)?.placeRegions ?? []).some((r: any) => r.regionId === filters.regionId)).map(row => row.entityId);
-    } const policies = await this.db.catalogTelemetryPolicy.findMany({ orderBy: { version: 'desc' }, take: 100 }); const currentPlaces=await this.places();const approvedPolicy=policies.find(p=>p.status==='APPROVED');const occurrences = []; const sources = await this.db.catalogTelemetryOccurrence.findMany({ where: { ...(typeof filters.projectId === 'string' && filters.projectId ? { projectId: filters.projectId } : {}) }, orderBy: { createdAt: 'desc' }, take: 501 }); for (const row of sources.slice(0, 500)) {
+    } const policies = await this.db.catalogTelemetryPolicy.findMany({ orderBy: { version: 'desc' }, take: 100 }); const currentPlaces=await this.places();const approvedPolicy=policies.find(p=>p.status==='APPROVED');const occurrences = []; let cursor:string|undefined,done=false;while(occurrences.length<=500&&!done){const sources=await this.db.catalogTelemetryOccurrence.findMany({where:{...(typeof filters.projectId==='string'&&filters.projectId?{projectId:filters.projectId}:{})},orderBy:[{createdAt:'desc'},{id:'desc'}],take:200,...(cursor?{cursor:{id:cursor},skip:1}:{})});if(!sources.length)break;cursor=sources.at(-1)!.id;done=sources.length<200;for(const row of sources){if(occurrences.length>500)break;
         const o = await this.occurrence(row.id);
         try {
             await this.accessContext(o.context, actor);
@@ -487,15 +491,11 @@ export class CatalogTelemetryService {
             continue;
         if (regionPlaces && !regionPlaces.includes(o.decision?.placeId))
             continue;
-        if (filters.status && o.decision?.status !== filters.status)
+        if (filters.status && (o.decision?.status??'UNJUDGED') !== filters.status)
             continue;
-        const times = (o.evidence?.events ?? []).map((e: any) => e.startedAt).filter((t: any) => typeof t === 'number');
-        if (filters.from && times.length && Math.max(...times) < Date.parse(String(filters.from)))
-            continue;
-        if (filters.to && times.length && Math.min(...times) > Date.parse(String(filters.to)))
-            continue;
+        if((filters.from||filters.to)&&!o.evidence?.events?.some((e:any)=>{const start=typeof e.startedAt==='number'?e.startedAt:e.endedAt,end=typeof e.endedAt==='number'?e.endedAt:start;return typeof start==='number'&&typeof end==='number'&&(!filters.from||end>=Date.parse(String(filters.from)))&&(!filters.to||start<=Date.parse(String(filters.to)));}))continue;
         occurrences.push({ ...o, needsReview: o.latestDecision === 0 || !!o.decision?.manual?.hold?.value || o.decision?.evidenceGeneration !== o.latestEvidence || o.decision?.policyVersion!==approvedPolicy?.version || !!o.decision?.placeId && currentPlaces.find(p=>p.id===o.decision.placeId&&p.usageStatus==='ACTIVE')?.factHash!==o.decision?.place?.factHash });
-    } const segments = []; for (const row of await this.db.catalogTelemetrySegment.findMany()) {
+    }} const hasMore=occurrences.length>500;if(hasMore)occurrences.pop();const segments = []; for (const row of await this.db.catalogTelemetrySegment.findMany()) {
         try {
             const s = await this.effective(row);
             await this.accessContext(s.content.scope, actor);
@@ -505,8 +505,9 @@ export class CatalogTelemetryService {
                 continue;
             if (regionPlaces && ![s.content.from.placeId, s.content.to.placeId].some(id => regionPlaces!.includes(id)))
                 continue;
-            if (filters.from && s.content.arrival?.max < Date.parse(String(filters.from)) || filters.to && s.content.arrival?.max > Date.parse(String(filters.to)))
+            if (filters.from && s.content.arrival?.max < Date.parse(String(filters.from)) || filters.to && s.content.departure?.min > Date.parse(String(filters.to)))
                 continue;
+            if(filters.status){const endpoints=await Promise.all([this.occurrence(row.fromOccurrenceId),this.occurrence(row.toOccurrenceId)]);if(!endpoints.some(o=>(o.decision?.status??'UNJUDGED')===filters.status))continue;}
             segments.push(s);
         }
         catch (error) {
@@ -514,7 +515,7 @@ export class CatalogTelemetryService {
                 continue;
             throw error;
         }
-    } const followups = actor.role === 'ADMIN' ? await this.db.catalogFollowup.findMany({ where: { kind: { in: ['REBUILD_TELEMETRY', 'REBUILD_DERIVATIONS'] }, status: { in: ['PENDING', 'REVIEW_REQUIRED'] } }, select: { id: true, kind: true, status: true, createdAt: true }, take: 100 }) : []; return { followups, policies, defaultReviewDraft: telemetryReviewDraft, occurrences, segments, hasMore: sources.length > 500, adapters: { leadersteps: { state: 'SOURCE_CONTRACT_VERIFIED_NETWORK_UNTESTED', deviceId: 'UNSUPPORTED', sourceReceivedAt: 'UNSUPPORTED', eventId: 'client_id / place_visits.id', accuracy: 'location_logs.accuracy', sourceUserId: 'user_id' }, mapEstimate: { state: 'UNINTEGRATED', reason: '지도 길찾기 API의 지원/키/운영 조건이 확인되지 않았습니다.' }, legacy: { state: 'PRESERVED_NOT_MIGRATED', reason: '기존 native 판정/관측은 원본 보존, 원시 근거 연결 전 통계에 합치지 않습니다.' } } }; }
+    } const followups = actor.role === 'ADMIN' ? await this.db.catalogFollowup.findMany({ where: { kind: { in: ['REBUILD_TELEMETRY', 'REBUILD_DERIVATIONS'] }, status: { in: ['PENDING', 'REVIEW_REQUIRED'] } }, select: { id: true, kind: true, status: true, createdAt: true }, take: 100 }) : []; return { followups, policies, defaultReviewDraft: telemetryReviewDraft, occurrences, segments, hasMore, adapters: { leadersteps: { state: 'SOURCE_CONTRACT_VERIFIED_NETWORK_UNTESTED', deviceId: 'UNSUPPORTED', sourceReceivedAt: 'UNSUPPORTED', eventId: 'client_id / place_visits.id', accuracy: 'location_logs.accuracy', sourceUserId: 'user_id' }, mapEstimate: { state: 'UNINTEGRATED', reason: '지도 길찾기 API의 지원/키/운영 조건이 확인되지 않았습니다.' }, legacy: { state: 'PRESERVED_NOT_MIGRATED', reason: '기존 native 판정/관측은 원본 보존, 원시 근거 연결 전 통계에 합치지 않습니다.' } } }; }
     async rebuildCommand(payload: Record<string, unknown>, actor?: CatalogResolvedActor) { const targets = parse(z.array(target).min(1).max(100), payload.targets); if (payload.basisHash !== h(await this.basis(targets)))
         fail('STALE_PREVIEW', '파생 처리보다 새로운 근거/판정/수동값이 있습니다. 재비교해주세요.'); for (const t of targets) {
         const o = await this.occurrence(t.id);
