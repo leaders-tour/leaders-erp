@@ -2749,6 +2749,7 @@ model CatalogContentSource {
   versions CatalogContentVersion[] @relation("SourceVersions")
   currentVersion CatalogContentVersion? @relation("CurrentSourceVersion", fields: [kind, entityId, currentVersionNumber], references: [sourceKind, sourceEntityId, number], onDelete: Restrict, onUpdate: Restrict)
   lifecycleEvents CatalogSourceLifecycleEvent[]
+  placementIdentities CatalogPlacementIdentity[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2764,6 +2765,7 @@ model CatalogContentVersion {
   schemaVersion Int @default(1)
   content Json
   contentHash String @db.Char(64)
+  nativeContentHash String? @db.Char(64)
   origin CatalogVersionOrigin
   reason String @db.VarChar(500)
   sourceUpdatedAt DateTime
@@ -2772,6 +2774,9 @@ model CatalogContentVersion {
   source CatalogContentSource @relation("SourceVersions", fields: [sourceKind, sourceEntityId], references: [kind, entityId], onDelete: Restrict, onUpdate: Restrict)
   currentFor CatalogContentSource[] @relation("CurrentSourceVersion")
   lifecycleEvents CatalogSourceLifecycleEvent[]
+  ownedPlacements CatalogVersionPlacement[] @relation("PlacementParentVersion")
+  referencedByPlacements CatalogVersionPlacement[] @relation("PlacementChildVersion")
+  adoptedByFields CatalogPlacementField[]
 
   @@unique([sourceKind, sourceEntityId, number])
 }
@@ -2793,4 +2798,80 @@ model CatalogSourceLifecycleEvent {
 
   @@unique([sourceKind, sourceEntityId, revision])
   @@index([sourceKind, sourceEntityId, versionNumber])
+}
+
+
+enum CatalogPlacementRole {
+  SET_MEMBER
+  BLOCK_ELEMENT
+  JOURNEY_BLOCK
+  CONNECTION_ROUTE
+}
+enum CatalogFieldAdoptionState {
+  UNRESOLVED
+  ADOPTED
+}
+
+model CatalogPlacementIdentity {
+  id String @id @default(uuid(7))
+  ownerKind CatalogSourceKind
+  ownerEntityId String
+  role CatalogPlacementRole
+  createdAt DateTime @default(now())
+  owner CatalogContentSource @relation(fields: [ownerKind, ownerEntityId], references: [kind, entityId], onDelete: Restrict, onUpdate: Restrict)
+  revisions CatalogVersionPlacement[]
+
+  @@unique([id, ownerKind, ownerEntityId, role])
+}
+
+model CatalogVersionPlacement {
+  ownerKind CatalogSourceKind
+  ownerEntityId String
+  parentVersionNumber Int
+  placementId String
+  role CatalogPlacementRole
+  childKind CatalogSourceKind
+  childEntityId String
+  childVersionNumber Int
+  orderIndex Int
+  dayOffset Int @default(0)
+  fromPlacementId String?
+  toPlacementId String?
+
+  identity CatalogPlacementIdentity @relation(fields: [placementId, ownerKind, ownerEntityId, role], references: [id, ownerKind, ownerEntityId, role], onDelete: Restrict, onUpdate: Restrict)
+  parentVersion CatalogContentVersion @relation("PlacementParentVersion", map: "CatalogPlacement_parent_version_fkey", fields: [ownerKind, ownerEntityId, parentVersionNumber], references: [sourceKind, sourceEntityId, number], onDelete: Restrict, onUpdate: Restrict)
+  childVersion CatalogContentVersion @relation("PlacementChildVersion", fields: [childKind, childEntityId, childVersionNumber], references: [sourceKind, sourceEntityId, number], onDelete: Restrict, onUpdate: Restrict)
+  fromPlacement CatalogVersionPlacement? @relation("ConnectionFrom", map: "CatalogPlacement_connection_from_fkey", fields: [ownerKind, ownerEntityId, parentVersionNumber, fromPlacementId], references: [ownerKind, ownerEntityId, parentVersionNumber, placementId], onDelete: Restrict, onUpdate: Restrict)
+  toPlacement CatalogVersionPlacement? @relation("ConnectionTo", map: "CatalogPlacement_connection_to_fkey", fields: [ownerKind, ownerEntityId, parentVersionNumber, toPlacementId], references: [ownerKind, ownerEntityId, parentVersionNumber, placementId], onDelete: Restrict, onUpdate: Restrict)
+  outgoingConnections CatalogVersionPlacement[] @relation("ConnectionFrom")
+  incomingConnections CatalogVersionPlacement[] @relation("ConnectionTo")
+  fields CatalogPlacementField[]
+
+  @@id([ownerKind, ownerEntityId, parentVersionNumber, placementId])
+  @@unique([ownerKind, ownerEntityId, parentVersionNumber, orderIndex], map: "CatalogPlacement_parent_order_key")
+  @@unique([ownerKind, ownerEntityId, parentVersionNumber, placementId, childKind, childEntityId], map: "CatalogPlacement_child_scope_key")
+  @@index([placementId, ownerKind, ownerEntityId, role])
+  @@index([childKind, childEntityId, childVersionNumber])
+}
+
+model CatalogPlacementField {
+  ownerKind CatalogSourceKind
+  ownerEntityId String
+  parentVersionNumber Int
+  placementId String
+  fieldKey String @db.VarChar(40)
+  childKind CatalogSourceKind
+  childEntityId String
+  adoptionState CatalogFieldAdoptionState
+  adoptedVersionNumber Int?
+  sourceFieldPath String? @db.VarChar(100)
+  adoptedValue Json?
+  hasOverride Boolean @default(false)
+  overrideValue Json?
+
+  placement CatalogVersionPlacement @relation(fields: [ownerKind, ownerEntityId, parentVersionNumber, placementId, childKind, childEntityId], references: [ownerKind, ownerEntityId, parentVersionNumber, placementId, childKind, childEntityId], onDelete: Restrict, onUpdate: Restrict)
+  adoptedVersion CatalogContentVersion? @relation(fields: [childKind, childEntityId, adoptedVersionNumber], references: [sourceKind, sourceEntityId, number], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerKind, ownerEntityId, parentVersionNumber, placementId, fieldKey])
+  @@index([childKind, childEntityId, adoptedVersionNumber])
 }

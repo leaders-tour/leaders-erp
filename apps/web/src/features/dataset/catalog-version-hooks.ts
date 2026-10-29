@@ -24,6 +24,7 @@ export interface CatalogContentSource {
   temporaryApproval: 'UNREVIEWED' | 'TEMPORARILY_APPROVED';
   revision: number;
   legacyContentMatchesCurrent: boolean;
+  legacyBaseMatchesCurrent: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,11 +34,11 @@ const VERSION_FIELDS = gql`
     id sourceKind sourceEntityId number schemaVersion content contentHash origin reason sourceUpdatedAt recordedAt
   }
 `;
-const SOURCE_FIELDS = gql`
+export const SOURCE_FIELDS = gql`
   ${VERSION_FIELDS}
   fragment CatalogContentSourceFields on CatalogContentSource {
     kind entityId currentVersionNumber usageStatus draftCompleteness temporaryApproval revision
-    legacyContentMatchesCurrent createdAt updatedAt
+    legacyContentMatchesCurrent legacyBaseMatchesCurrent createdAt updatedAt
     currentVersion { ...CatalogImmutableVersionFields }
   }
 `;

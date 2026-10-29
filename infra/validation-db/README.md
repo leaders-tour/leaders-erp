@@ -82,3 +82,10 @@ docker-compose --context colima-leaders-p00 --project-name leaders-p00-isolation
 - 불변 트리거 설치를 위해 로컬 Compose에 `--log-bin-trust-function-creators=ON`을 추가했다. 이 설정은 로컬 전용이다.
 - `recover-p02-1.cjs`는 최초 P3018/1419 실패를 복구한 기록용 도구다. 정확한 해당 실패와 로컬 환경을 확인한 뒤 누락 트리거 SQL만 적용하고 resolve --applied한다. 정상 DB의 평상시 실행 명령이 아니다.
 - 계약과 최초 실패/복구 사유는 [P02.1 실행 보고서](../../docs/catalog-itinerary-db-v1/p02-1-content-version-contract-2026-10-29.md)에 기록했다.
+
+
+## P02.2 배치 저장 검증
+
+- `pnpm --filter @tour/api exec tsx ../../infra/validation-db/verify-p02-placements.mts`: 고정 로컬 DB에서 배치·참조/개별값·동일성·연결 이동·DB 보호·실패 롤백을 검증한다. 합성 자료는 전체 롤백한다.
+- 공통 `verify-p02-version-replay.cjs`를 확장해 현재163개 활성 체인 전체 및 불변/봉인 트리거12개·CHECK11개를 별도 임시 DB에서 검증한다. 시험 DB와 추가 권한은 제거한다.
+- [P02.2 계약과 검증](../../docs/catalog-itinerary-db-v1/p02-2-placement-contract-2026-10-29.md). 구 capture로 고정 구성을 덮어쓰지 않으며 기존 화면·전체 이관·실사용본은 후속 단계다.

@@ -28,7 +28,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 }
 
 // Canonical object keys prevent ordering alone from creating a content revision.
-function canonical(value: unknown): Prisma.InputJsonValue {
+export function canonical(value: unknown): Prisma.InputJsonValue {
   if (value instanceof Date) return value.toISOString();
   if (Array.isArray(value)) return value.map(item => canonical(item));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value)
@@ -36,7 +36,7 @@ function canonical(value: unknown): Prisma.InputJsonValue {
     .map(([key, item]) => [key, item === null ? null : canonical(item)]));
   return value as string | number | boolean;
 }
-function hash(content: Prisma.InputJsonValue) {
+export function hash(content: Prisma.InputJsonValue) {
   return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
 function state(source: CatalogContentSource) {
@@ -99,7 +99,9 @@ export class CatalogVersionService {
     });
     if (!source) return null;
     const current = await this.snapshot(kind, entityId);
-    return { ...source, legacyContentMatchesCurrent: source.currentVersion?.contentHash === current.contentHash };
+    const legacyBaseMatchesCurrent = (source.currentVersion?.nativeContentHash ?? source.currentVersion?.contentHash) === current.contentHash;
+    return { ...source, legacyBaseMatchesCurrent,
+      legacyContentMatchesCurrent: source.currentVersion?.schemaVersion === 1 && legacyBaseMatchesCurrent };
   }
 
   getVersion(kind: CatalogSourceKind, entityId: string, number: number) {
@@ -118,6 +120,9 @@ export class CatalogVersionService {
       let source = await service.prisma.catalogContentSource.findUnique({ where, include: { currentVersion: true } });
       if ((source?.currentVersionNumber ?? null) !== data.expectedVersionNumber) {
         throw new DomainError('CONFLICT', '현재 원본 버전이 바뀌었습니다. 다시 조회해주세요.');
+      }
+      if (source?.currentVersion && source.currentVersion.schemaVersion >= 2) {
+        throw new DomainError('CONFLICT', '고정 배치를 가진 원본은 기존 상태 캡처로 덮어쓸 수 없습니다. 버전 편집 명령을 사용해주세요.');
       }
       const snapshot = await service.snapshot(kind, entityId);
       if (source?.currentVersion?.contentHash === snapshot.contentHash) return service.getSource(kind, entityId);
@@ -164,7 +169,7 @@ export class CatalogVersionService {
       };
       if (next.temporaryApproval === 'TEMPORARILY_APPROVED') {
         if (next.draftCompleteness !== 'READY') throw new DomainError('VALIDATION_FAILED', '초안 완료 상태에서만 임시 승인할 수 있습니다.');
-        if ((await service.snapshot(kind, entityId)).contentHash !== source.currentVersion.contentHash) {
+        if ((await service.snapshot(kind, entityId)).contentHash !== (source.currentVersion.nativeContentHash ?? source.currentVersion.contentHash)) {
           throw new DomainError('CONFLICT', '현재 내용이 기록된 버전과 다릅니다. 내용 버전을 먼저 기록해주세요.');
         }
       }

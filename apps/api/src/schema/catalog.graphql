@@ -636,6 +636,7 @@ type CatalogContentSource {
   temporaryApproval: CatalogTemporaryApproval!
   revision: Int!
   legacyContentMatchesCurrent: Boolean!
+  legacyBaseMatchesCurrent: Boolean!
   createdAt: DateTime!
   updatedAt: DateTime!
 }
@@ -664,4 +665,81 @@ extend type Query {
 extend type Mutation {
   captureCatalogSourceVersion(input: CaptureCatalogSourceInput!): CatalogContentSource!
   updateCatalogSourceLifecycle(input: CatalogSourceLifecycleInput!): CatalogContentSource!
+}
+
+enum CatalogPlacementRole {
+  SET_MEMBER
+  BLOCK_ELEMENT
+  JOURNEY_BLOCK
+  CONNECTION_ROUTE
+}
+enum CatalogFieldAdoptionState {
+  UNRESOLVED
+  ADOPTED
+}
+enum CatalogPlacementFieldKey {
+  NAME
+  CUSTOMER_TEXT
+  DURATION
+  COST
+  START_TIME
+  PARTICIPANTS
+  RESOURCES
+}
+type CatalogPlacementField {
+  fieldKey: CatalogPlacementFieldKey!
+  adoptionState: CatalogFieldAdoptionState!
+  adoptedVersionNumber: Int
+  sourceFieldPath: String
+  adoptedValue: JSON
+  hasOverride: Boolean!
+  overrideValue: JSON
+}
+type CatalogVersionPlacement {
+  ownerKind: CatalogSourceKind!
+  ownerEntityId: ID!
+  parentVersionNumber: Int!
+  placementId: ID!
+  role: CatalogPlacementRole!
+  childKind: CatalogSourceKind!
+  childEntityId: ID!
+  childVersionNumber: Int!
+  childVersion: CatalogContentVersion!
+  orderIndex: Int!
+  dayOffset: Int!
+  fromPlacementId: ID
+  toPlacementId: ID
+  fields: [CatalogPlacementField!]!
+}
+input CatalogPlacementFieldInput {
+  fieldKey: CatalogPlacementFieldKey!
+  adoptedVersionNumber: Int
+  sourceFieldPath: String
+  hasOverride: Boolean!
+  overrideValue: JSON
+}
+input CatalogVersionPlacementInput {
+  clientKey: String!
+  placementId: ID
+  role: CatalogPlacementRole!
+  childKind: CatalogSourceKind!
+  childEntityId: ID!
+  childVersionNumber: Int!
+  dayOffset: Int!
+  fromKey: String
+  toKey: String
+  fields: [CatalogPlacementFieldInput!]!
+}
+input SaveCatalogPlacementsInput {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  expectedVersionNumber: Int!
+  reason: String!
+  placements: [CatalogVersionPlacementInput!]!
+}
+extend type Query {
+  catalogVersionPlacements(kind: CatalogSourceKind!, entityId: ID!, number: Int!): [CatalogVersionPlacement!]!
+}
+extend type Mutation {
+  saveCatalogVersionPlacements(input: SaveCatalogPlacementsInput!): CatalogContentSource!
 }

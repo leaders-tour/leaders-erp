@@ -100,3 +100,5 @@ flowchart TD
 - [P01.7 미검증 숫자 표시 검증](./p01-7-unverified-values-2026-10-28.md)
 
 - [P02.1 불변 버전·생명주기 저장 계약 및 검증](./p02-1-content-version-contract-2026-10-29.md)
+
+- [P02.2 배치·적용값·중첩 실행 범위 계약 및 검증](./p02-2-placement-contract-2026-10-29.md)

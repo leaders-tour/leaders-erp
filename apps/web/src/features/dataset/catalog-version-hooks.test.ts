@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSchema, validate } from 'graphql';
 import { describe, expect, it } from 'vitest';
+import { CATALOG_VERSION_PLACEMENTS, SAVE_VERSION_PLACEMENTS } from './catalog-placement-hooks';
 import { CATALOG_CONTENT_SOURCE, CATALOG_CONTENT_VERSION, CAPTURE_VERSION, UPDATE_LIFECYCLE } from './catalog-version-hooks';
 
 const schemaDir = fileURLToPath(new URL('../../../../api/src/schema/', import.meta.url));
@@ -10,7 +11,7 @@ const schema = buildSchema(fs.readdirSync(schemaDir).filter(name => name.endsWit
   .map(name => fs.readFileSync(path.join(schemaDir, name), 'utf8')).join('\n'));
 
 describe('immutable source client/API contract', () => {
-  for (const [name, document] of Object.entries({ CATALOG_CONTENT_SOURCE, CATALOG_CONTENT_VERSION, CAPTURE_VERSION, UPDATE_LIFECYCLE })) {
+  for (const [name, document] of Object.entries({ CATALOG_CONTENT_SOURCE, CATALOG_CONTENT_VERSION, CAPTURE_VERSION, UPDATE_LIFECYCLE, CATALOG_VERSION_PLACEMENTS, SAVE_VERSION_PLACEMENTS })) {
     it(`${name} matches the complete local API schema`, () => {
       expect(validate(schema, document).map(error => error.message)).toEqual([]);
     });
