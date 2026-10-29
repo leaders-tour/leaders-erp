@@ -39,6 +39,7 @@ try{
  const created=await run('ROOT_CREATE',input);const root=created.result as any;assert.notEqual(root.id,journey.id);assert.equal(root.ownerEmployeeId,employee.id);assert.equal(root.revision.number,1);
  const saved=await new CatalogUseService(db).get(root.id,1,actor);assert.equal((saved.revision.snapshot as any).input.externalReferences[0].value,100);assert.equal((saved.revision.snapshot as any).input.basisDate,'2026-10-29');assert.equal(saved.revision.executions.length,definition.nodes.length-1);
  await assert.rejects(new CatalogUseService(db).get(root.id,1,otherActor),(e:any)=>e.code==='NOT_FOUND');
+ await assert.rejects(outsider.audit('ROOT_USE',root.id),(e:any)=>e.code==='NOT_FOUND');assert.ok((await bus.audit('ROOT_USE',root.id)).length>0);
  await assert.rejects(outsider.preview('ROOT_SAVE',{...input,useId:root.id,expectedRevision:1}),(e:any)=>e.code==='NOT_FOUND');
  const sourceBefore=await db.catalogContentSource.findUniqueOrThrow({where:{kind_entityId:{kind:'JOURNEY',entityId:journey.id}}});
  const {journeyId,reason,...values}=input;

@@ -120,5 +120,10 @@ export class CatalogCommandService {
     }
   }
   async request(requestId:string){const actor=await this.resolvedActor();return this.db.catalogCommandRequest.findUnique({where:{actorKey_requestId:{actorKey:actor.key,requestId}}});}
-  async audit(kind:string,id:string){const actor=await this.resolvedActor();if(actor.role==='OPS_STAFF')throw new DomainError('FORBIDDEN','이력 조회 권한이 없습니다.');return this.db.catalogCommandAudit.findMany({where:{targetKind:kind,targetId:id},orderBy:{createdAt:'desc'},take:100});}
+  async audit(kind:string,id:string){const actor=await this.resolvedActor();if(actor.role==='OPS_STAFF')throw new DomainError('FORBIDDEN','이력 조회 권한이 없습니다.');
+    if(kind==='ROOT_USE'){
+      const root=await this.db.catalogRootUse.findUnique({where:{id}});
+      if(!root||(root.ownerEmployeeId!==actor.employeeId&&actor.role!=='ADMIN'))throw new DomainError('NOT_FOUND','접근 가능한 사용본 이력이 없습니다.');
+    }
+    return this.db.catalogCommandAudit.findMany({where:{targetKind:kind,targetId:id},orderBy:{createdAt:'desc'},take:100});}
 }
