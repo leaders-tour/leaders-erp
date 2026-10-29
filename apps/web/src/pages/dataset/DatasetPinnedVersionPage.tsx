@@ -23,6 +23,11 @@ function fieldValue(field: CatalogPinnedField): string {
   return typeof field.value === 'string' ? field.value : JSON.stringify(field.value);
 }
 export function DatasetPinnedVersionPage(): JSX.Element {
+  const [params] = useSearchParams();
+  // Browser navigation changes the lookup scope and resets only that scope's drafts.
+  return <DatasetPinnedVersionContent key={params.toString()} />;
+}
+function DatasetPinnedVersionContent(): JSX.Element {
   const [params, setParams] = useSearchParams();
   const [kind, setKind] = useState(params.get('kind') ?? 'ELEMENT');
   const [entityId, setEntityId] = useState(params.get('id') ?? '');
@@ -35,7 +40,13 @@ export function DatasetPinnedVersionPage(): JSX.Element {
     event.preventDefault();
     const next = target(kind, entityId, number);
     if (!next) { setValidation('종류·원본 ID·양의 정수 버전을 확인해주세요.'); return; }
-    setValidation(null); setSelected(next);
+    setValidation(null);
+    if (selected?.kind === next.kind && selected.entityId === next.entityId && selected.number === next.number) {
+      // Identical variables do not automatically refetch after a transient query failure.
+      void query.refetch().catch(() => undefined);
+      return;
+    }
+    setSelected(next);
     setParams({ kind: next.kind, id: next.entityId, version: String(next.number) });
   }
   return (

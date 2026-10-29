@@ -43,6 +43,7 @@ export const ADOPT_PLACEMENT_LATEST = gql`
 export function useCatalogPinnedVersion(target: { kind: CatalogSourceKind; entityId: string; number: number } | null) {
   return useQuery<{ catalogPinnedVersion: CatalogPinnedVersion }>(CATALOG_PINNED_VERSION, {
     variables: target ?? { kind: 'ELEMENT', entityId: '', number: 1 }, skip: target === null,
+    notifyOnNetworkStatusChange: true,
   });
 }
 export function useSaveCatalogSourceContent() {
