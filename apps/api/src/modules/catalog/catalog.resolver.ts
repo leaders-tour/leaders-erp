@@ -1,7 +1,8 @@
-import { CatalogPlacementService, type SaveCatalogPlacementsInput } from './catalog-placement.service';
 import type { CatalogSourceKind } from '@prisma/client';
 import type { AppContext } from '../../context';
 import { CatalogService } from './catalog.service';
+import { CatalogPinnedService, type SaveCatalogSourceContentInput, type AdoptCatalogPlacementLatestInput } from './catalog-pinned.service';
+import { CatalogPlacementService, type SaveCatalogPlacementsInput } from './catalog-placement.service';
 import { CatalogVersionService, type CaptureCatalogSourceInput, type CatalogSourceLifecycleInput } from './catalog-version.service';
 
 type CatalogUsageStatus = 'ACTIVE' | 'INACTIVE';
@@ -59,6 +60,8 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogPinnedVersion: (_parent: unknown, args: { kind: CatalogSourceKind; entityId: string; number: number }, ctx: AppContext) =>
+      new CatalogPinnedService(ctx.prisma).resolve(args.kind, args.entityId, args.number),
     catalogVersionPlacements: (_parent: unknown, args: { kind: CatalogSourceKind; entityId: string; number: number }, ctx: AppContext) =>
       new CatalogPlacementService(ctx.prisma).list(args.kind, args.entityId, args.number),
     catalogContentSource: (_parent: unknown, args: { kind: CatalogSourceKind; entityId: string }, ctx: AppContext) =>
@@ -92,6 +95,10 @@ export const catalogResolver = {
     ) => new CatalogService(ctx.prisma).listRouteObservations(args),
   },
   Mutation: {
+    saveCatalogSourceContent: (_parent: unknown, args: { input: SaveCatalogSourceContentInput }, ctx: AppContext) =>
+      new CatalogPinnedService(ctx.prisma).saveOwnContent(args.input),
+    adoptCatalogPlacementLatest: (_parent: unknown, args: { input: AdoptCatalogPlacementLatestInput }, ctx: AppContext) =>
+      new CatalogPinnedService(ctx.prisma).adoptLatest(args.input),
     saveCatalogVersionPlacements: (_parent: unknown, args: { input: SaveCatalogPlacementsInput }, ctx: AppContext) =>
       new CatalogPlacementService(ctx.prisma).save(args.input),
     captureCatalogSourceVersion: (_parent: unknown, args: { input: CaptureCatalogSourceInput }, ctx: AppContext) =>

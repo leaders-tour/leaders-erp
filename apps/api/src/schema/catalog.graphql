@@ -743,3 +743,83 @@ extend type Query {
 extend type Mutation {
   saveCatalogVersionPlacements(input: SaveCatalogPlacementsInput!): CatalogContentSource!
 }
+
+enum CatalogResolvedValueState {
+  RESOLVED
+  UNRESOLVED
+}
+enum CatalogResolvedValueOrigin {
+  OVERRIDE
+  ADOPTED
+  UNRESOLVED
+}
+type CatalogResolvedField {
+  fieldKey: CatalogPlacementFieldKey!
+  state: CatalogResolvedValueState!
+  origin: CatalogResolvedValueOrigin!
+  value: JSON
+  adoptionState: CatalogFieldAdoptionState!
+  adoptedVersionNumber: Int
+  sourceFieldPath: String
+  adoptedValue: JSON
+  hasOverride: Boolean!
+  overrideValue: JSON
+}
+type CatalogPinnedIssue {
+  code: String!
+  message: String!
+  placementPath: [ID!]!
+  fieldPath: String
+}
+type CatalogPinnedNode {
+  nodeKey: String!
+  parentNodeKey: String
+  placementPath: [ID!]!
+  placementId: ID
+  kind: CatalogSourceKind!
+  entityId: ID!
+  versionNumber: Int!
+  content: JSON!
+  contentHash: String!
+  role: CatalogPlacementRole
+  orderIndex: Int!
+  dayOffset: Int!
+  absoluteDayOffset: Int!
+  dayCount: Int!
+  fromNodeKey: String
+  toNodeKey: String
+  fields: [CatalogResolvedField!]!
+}
+type CatalogPinnedVersion {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  versionNumber: Int!
+  complete: Boolean!
+  nodes: [CatalogPinnedNode!]!
+  issues: [CatalogPinnedIssue!]!
+}
+input SaveCatalogSourceContentInput {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  expectedVersionNumber: Int!
+  reason: String!
+  values: JSON!
+}
+input CatalogPlacementLatestTarget {
+  placementId: ID!
+  expectedLatestVersionNumber: Int!
+}
+input AdoptCatalogPlacementLatestInput {
+  kind: CatalogSourceKind!
+  entityId: ID!
+  expectedVersionNumber: Int!
+  reason: String!
+  targets: [CatalogPlacementLatestTarget!]!
+}
+extend type Query {
+  catalogPinnedVersion(kind: CatalogSourceKind!, entityId: ID!, number: Int!): CatalogPinnedVersion!
+}
+extend type Mutation {
+  saveCatalogSourceContent(input: SaveCatalogSourceContentInput!): CatalogContentSource!
+  adoptCatalogPlacementLatest(input: AdoptCatalogPlacementLatestInput!): CatalogContentSource!
+}

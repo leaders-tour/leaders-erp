@@ -266,6 +266,13 @@ const baseNavItems: NavItem[] = [
     sectionBadge: '신규',
   },
   {
+    path: '/dataset/versions',
+    label: '저장 버전 조회',
+    icon: TemplateIcon,
+    section: '일정 데이터 관리',
+    sectionBadge: '신규',
+  },
+  {
     path: '/dataset/templates',
     label: '여행 템플릿 (준비중)',
     icon: ItineraryIcon,

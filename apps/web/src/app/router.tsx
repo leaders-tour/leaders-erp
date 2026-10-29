@@ -76,6 +76,7 @@ import { DatasetRouteDetailPage } from '../pages/dataset/DatasetRouteDetailPage'
 import { DatasetElementsPage } from '../pages/dataset/DatasetElementsPage';
 import { DatasetBlocksPage } from '../pages/dataset/DatasetBlocksPage';
 import { DatasetTemplatesPage } from '../pages/dataset/DatasetTemplatesPage';
+import { DatasetPinnedVersionPage } from '../pages/dataset/DatasetPinnedVersionPage';
 
 const GuideLocationMapPage = lazy(() =>
   import('../pages/GuideLocationMapPage').then((module) => ({
@@ -217,6 +218,10 @@ export const router = createBrowserRouter([
       {
         path: 'dataset/blocks',
         element: <RequireStaffOrAbove><DatasetBlocksPage /></RequireStaffOrAbove>,
+      },
+      {
+        path: 'dataset/versions',
+        element: <RequireStaffOrAbove><DatasetPinnedVersionPage /></RequireStaffOrAbove>,
       },
       {
         path: 'dataset/templates',

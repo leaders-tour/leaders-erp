@@ -1,3 +1,4 @@
+import { CATALOG_PINNED_VERSION, SAVE_SOURCE_CONTENT, ADOPT_PLACEMENT_LATEST } from './catalog-pinned-hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ const schema = buildSchema(fs.readdirSync(schemaDir).filter(name => name.endsWit
   .map(name => fs.readFileSync(path.join(schemaDir, name), 'utf8')).join('\n'));
 
 describe('immutable source client/API contract', () => {
-  for (const [name, document] of Object.entries({ CATALOG_CONTENT_SOURCE, CATALOG_CONTENT_VERSION, CAPTURE_VERSION, UPDATE_LIFECYCLE, CATALOG_VERSION_PLACEMENTS, SAVE_VERSION_PLACEMENTS })) {
+  for (const [name, document] of Object.entries({ CATALOG_CONTENT_SOURCE, CATALOG_CONTENT_VERSION, CAPTURE_VERSION, UPDATE_LIFECYCLE, CATALOG_VERSION_PLACEMENTS, SAVE_VERSION_PLACEMENTS, CATALOG_PINNED_VERSION, SAVE_SOURCE_CONTENT, ADOPT_PLACEMENT_LATEST })) {
     it(`${name} matches the complete local API schema`, () => {
       expect(validate(schema, document).map(error => error.message)).toEqual([]);
     });

@@ -102,3 +102,5 @@ flowchart TD
 - [P02.1 불변 버전·생명주기 저장 계약 및 검증](./p02-1-content-version-contract-2026-10-29.md)
 
 - [P02.2 배치·적용값·중첩 실행 범위 계약 및 검증](./p02-2-placement-contract-2026-10-29.md)
+
+- [P02.3 고정 조회 경로·분리 명령·실제 페이지 검증](./p02-3-pinned-read-2026-10-29.md)

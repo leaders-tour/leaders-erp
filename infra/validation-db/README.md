@@ -89,3 +89,10 @@ docker-compose --context colima-leaders-p00 --project-name leaders-p00-isolation
 - `pnpm --filter @tour/api exec tsx ../../infra/validation-db/verify-p02-placements.mts`: 고정 로컬 DB에서 배치·참조/개별값·동일성·연결 이동·DB 보호·실패 롤백을 검증한다. 합성 자료는 전체 롤백한다.
 - 공통 `verify-p02-version-replay.cjs`를 확장해 현재163개 활성 체인 전체 및 불변/봉인 트리거12개·CHECK11개를 별도 임시 DB에서 검증한다. 시험 DB와 추가 권한은 제거한다.
 - [P02.2 계약과 검증](../../docs/catalog-itinerary-db-v1/p02-2-placement-contract-2026-10-29.md). 구 capture로 고정 구성을 덮어쓰지 않으며 기존 화면·전체 이관·실사용본은 후속 단계다.
+
+
+## P02.3 고정 조회 검증
+
+- `pnpm --filter @tour/api exec tsx ../../infra/validation-db/verify-p02-pinned.mts`: 고정 트리·최신 포인터 미조회·명령 분리·실패 롤백을 로컬 합성 자료로 검증한다. fixture 전체를 롤백하고 오프라인 브라우저용 합성 결과만 ignored artifacts에 남긴다.
+- `node apps/web/tests/dataset-pinned-version.browser.cjs`: 위 합성 결과로 실제 조회 페이지를 외부 통신 차단 Chrome에서 검사한다. 저장 호출을 허용하지 않는다.
+- [P02.3 저장/조회 경계와 후속 전환](../../docs/catalog-itinerary-db-v1/p02-3-pinned-read-2026-10-29.md). 스키마 변경은 없다.

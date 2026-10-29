@@ -1,0 +1,154 @@
+import type { CatalogContentVersion, CatalogSourceKind, Prisma, PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { catalogRegionCreateSchema, catalogPlaceCreateSchema, catalogRouteCreateSchema,
+  catalogElementCreateSchema, catalogBlockCreateSchema, catalogJourneyCreateSchema } from '@tour/validation';
+import { DomainError, createValidationError } from '../../lib/errors';
+import { canonical, hash } from './catalog-version.service';
+import { CatalogPlacementService, type SaveCatalogPlacementsInput } from './catalog-placement.service';
+
+const kind = z.enum(['REGION', 'PLACE', 'ROUTE', 'ELEMENT', 'BLOCK', 'JOURNEY']);
+const identity = z.object({ kind, entityId: z.string().min(1).max(191), number: z.number().int().positive() });
+const command = identity.omit({number:true}).extend({expectedVersionNumber:z.number().int().positive(),reason:z.string().trim().min(1).max(500)});
+const ownSchema = command.extend({values:z.record(z.union([z.string(),z.number().finite(),z.boolean(),z.null()])).refine(value=>Object.keys(value).length>0)}).strict();
+const latestSchema = command.extend({targets:z.array(z.object({placementId:z.string().min(1).max(191),expectedLatestVersionNumber:z.number().int().positive()}).strict()).min(1).max(200)}).strict();
+export type SaveCatalogSourceContentInput = z.infer<typeof ownSchema>;
+export type AdoptCatalogPlacementLatestInput = z.infer<typeof latestSchema>;
+const ownFields: Record<CatalogSourceKind, string[]> = {
+  REGION:['name','country','description'],
+  PLACE:['name','placeType','otherTypeLabel','country','latitude','longitude','displayName','internalNote','visitJudgmentType','visitRadiusM','visitMinStayMinutes'],
+  ROUTE:['name','averageDistanceKm','averageTravelHours','estimateMode','bufferMinutes'],
+  ELEMENT:['name','kind','durationText','costRuleText','customerText'],
+  BLOCK:['name','dayCount','fromLabel','toLabel'],
+  JOURNEY:['name','nightCount','dayCount'],
+};
+const validators = {REGION:catalogRegionCreateSchema,PLACE:catalogPlaceCreateSchema,ROUTE:catalogRouteCreateSchema,
+  ELEMENT:catalogElementCreateSchema,BLOCK:catalogBlockCreateSchema,JOURNEY:catalogJourneyCreateSchema};
+function integrity(message:string):never{throw new DomainError('INTEGRITY_ERROR',message);}
+function parse<T>(schema:z.ZodType<T>,input:unknown):T{
+  const result=schema.safeParse(input);if(!result.success)throw createValidationError('고정 버전 입력이 올바르지 않습니다.',result.error);return result.data;
+}
+const key=(kindValue:string,id:string,number:number)=>JSON.stringify([kindValue,id,number]);
+const nodeKey=(root:unknown,path:string[])=>JSON.stringify([root,path]);
+type Row = Prisma.CatalogVersionPlacementGetPayload<{include:{fields:true}}>;
+export function pinnedPlacementInput(rows:Row[]):SaveCatalogPlacementsInput['placements']{
+  const aliases=new Map(rows.map((row,index)=>[row.placementId,`p${index}`]));
+  return rows.map((row,index)=>({clientKey:`p${index}`,placementId:row.placementId,role:row.role,
+    childKind:row.childKind,childEntityId:row.childEntityId,childVersionNumber:row.childVersionNumber,
+    dayOffset:row.dayOffset,fromKey:row.fromPlacementId?aliases.get(row.fromPlacementId)??integrity('연결 이동의 출발 배치가 없습니다.'):null,
+    toKey:row.toPlacementId?aliases.get(row.toPlacementId)??integrity('연결 이동의 도착 배치가 없습니다.'):null,
+    fields:row.fields.map(field=>({fieldKey:field.fieldKey as SaveCatalogPlacementsInput['placements'][number]['fields'][number]['fieldKey'],
+      adoptedVersionNumber:field.adoptedVersionNumber,sourceFieldPath:field.sourceFieldPath,hasOverride:field.hasOverride,
+      ...(field.hasOverride?{overrideValue:field.overrideValue}:{})})),
+  }));
+}
+function manifestRows(rows:Row[]){return rows.map(row=>({placementId:row.placementId,role:row.role,childKind:row.childKind,
+  childEntityId:row.childEntityId,childVersionNumber:row.childVersionNumber,orderIndex:row.orderIndex,dayOffset:row.dayOffset,
+  fromPlacementId:row.fromPlacementId,toPlacementId:row.toPlacementId,fields:row.fields.map(field=>({fieldKey:field.fieldKey,
+    adoptionState:field.adoptionState,adoptedVersionNumber:field.adoptedVersionNumber,sourceFieldPath:field.sourceFieldPath,
+    adoptedValue:field.adoptedValue,hasOverride:field.hasOverride,overrideValue:field.overrideValue}))}));}
+function verifyRows(version:CatalogContentVersion,rows:Row[]){
+  if(![1,2].includes(version.schemaVersion))integrity('지원하지 않는 내용 버전 형식입니다.');
+  const content=version.content as Record<string,unknown>;
+  if(hash(canonical(content))!==version.contentHash)integrity('내용 버전의 해시가 일치하지 않습니다.');
+  if(version.schemaVersion===2){
+    const manifest=content.placementManifest as {schemaVersion?:number;placements?:unknown[]}|undefined;
+    if(manifest?.schemaVersion!==1||!Array.isArray(manifest.placements)||hash(canonical(manifest.placements))!==hash(canonical(manifestRows(rows))))integrity('내용 버전의 고정 구성과 저장된 배치가 일치하지 않습니다.');
+  }else if(rows.length)integrity('이전 내용 형식에 알 수 없는 배치가 있습니다.');
+}
+export function effectivePinnedField(field:{fieldKey:string;adoptionState:string;hasOverride:boolean;overrideValue:unknown;adoptedValue:unknown;adoptedVersionNumber:number|null;sourceFieldPath:string|null}){
+  const origin=field.hasOverride?'OVERRIDE':field.adoptionState==='ADOPTED'?'ADOPTED':'UNRESOLVED';
+  return {...field,state:origin==='UNRESOLVED'?'UNRESOLVED':'RESOLVED',origin,
+    value:field.hasOverride?field.overrideValue:field.adoptionState==='ADOPTED'?field.adoptedValue:null};
+}
+export interface PinnedIssue{code:string;message:string;placementPath:string[];fieldPath:string|null;}
+export interface PinnedNode{
+  nodeKey:string;parentNodeKey:string|null;placementPath:string[];placementId:string|null;
+  kind:CatalogSourceKind;entityId:string;versionNumber:number;content:Record<string,unknown>;contentHash:string;
+  role:string|null;orderIndex:number;dayOffset:number;absoluteDayOffset:number;dayCount:number;
+  fromNodeKey:string|null;toNodeKey:string|null;fields:ReturnType<typeof effectivePinnedField>[];
+}
+
+export class CatalogPinnedService{
+  constructor(private readonly prisma:PrismaClient|Prisma.TransactionClient){}
+  private async atomic<T>(operation:(service:CatalogPinnedService)=>Promise<T>):Promise<T>{
+    const run=async(tx:Prisma.TransactionClient)=>{await tx.catalogWriteState.update({where:{key:'catalog'},data:{value:{increment:0}}});return operation(new CatalogPinnedService(tx));};
+    return '$transaction'in this.prisma?this.prisma.$transaction(run,{isolationLevel:'ReadCommitted',maxWait:10000,timeout:15000}):run(this.prisma);
+  }
+  private rows(kindValue:CatalogSourceKind,entityId:string,number:number){return this.prisma.catalogVersionPlacement.findMany({
+    where:{ownerKind:kindValue,ownerEntityId:entityId,parentVersionNumber:number},orderBy:{orderIndex:'asc'},include:{fields:{orderBy:{fieldKey:'asc'}}},
+  });}
+  private async retained(kindValue:CatalogSourceKind,entityId:string,number:number){
+    const version=await this.prisma.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:kindValue,sourceEntityId:entityId,number}}});
+    if(!version)throw new DomainError('NOT_FOUND','내용 버전을 찾을 수 없습니다.');
+    const content=version.content as Record<string,unknown>;
+    if(version.schemaVersion===1&&['setItems','placements'].some(field=>Array.isArray(content[field])&&(content[field] as unknown[]).length)){
+      throw new DomainError('VALIDATION_FAILED','미고정 구성을 먼저 배치 버전으로 전환해주세요.');
+    }
+    const rows=await this.rows(kindValue,entityId,number);verifyRows(version,rows);return {version,rows};
+  }
+  async saveOwnContent(input:SaveCatalogSourceContentInput){
+    const data=parse(ownSchema,input);
+    return this.atomic(async service=>{
+      if(Object.keys(data.values).some(field=>!ownFields[data.kind].includes(field)))throw new DomainError('VALIDATION_FAILED','내용 명령으로 ID·참조·구성·상태를 변경할 수 없습니다.');
+      const {version,rows}=await service.retained(data.kind,data.entityId,data.expectedVersionNumber);
+      const merged={...(version.content as Record<string,unknown>),...data.values};
+      const validated=validators[data.kind].safeParse(merged);
+      if(!validated.success)throw createValidationError('원본의 최종 내용이 올바르지 않습니다.',validated.error);
+      const normalized=Object.fromEntries(Object.entries(validated.data).filter(([field,value])=>ownFields[data.kind].includes(field)&&value!==undefined));
+      return new CatalogPlacementService(service.prisma).write({...data,placements:pinnedPlacementInput(rows)},normalized,'SOURCE_CONTENT_SAVED');
+    });
+  }
+  async adoptLatest(input:AdoptCatalogPlacementLatestInput){
+    const data=parse(latestSchema,input);
+    return this.atomic(async service=>{
+      if(new Set(data.targets.map(target=>target.placementId)).size!==data.targets.length)throw new DomainError('VALIDATION_FAILED','선택한 배치가 중복되었습니다.');
+      const {rows}=await service.retained(data.kind,data.entityId,data.expectedVersionNumber);
+      const inputs=pinnedPlacementInput(rows);
+      for(const target of data.targets){
+        const index=rows.findIndex(row=>row.placementId===target.placementId);const row=rows[index];
+        if(!row)throw new DomainError('NOT_FOUND','현재 부모 버전에 선택한 배치가 없습니다.');
+        const source=await service.prisma.catalogContentSource.findUnique({where:{kind_entityId:{kind:row.childKind,entityId:row.childEntityId}}});
+        if(source?.currentVersionNumber!==target.expectedLatestVersionNumber)throw new DomainError('CONFLICT','선택한 하위 원본의 최신 버전이 바뀌었습니다. 다시 비교해주세요.');
+        inputs[index]!.childVersionNumber=target.expectedLatestVersionNumber;
+        inputs[index]!.fields=inputs[index]!.fields.map(field=>field.adoptedVersionNumber===null?field:{...field,adoptedVersionNumber:target.expectedLatestVersionNumber});
+      }
+      return new CatalogPlacementService(service.prisma).write({...data,placements:inputs},{},'LATEST_PLACEMENTS_ADOPTED');
+    });
+  }
+  async resolve(kindValue:CatalogSourceKind,entityId:string,number:number){
+    const root=parse(identity,{kind:kindValue,entityId,number});
+    const cache=new Map<string,Promise<{version:CatalogContentVersion;rows:Row[]}>>();
+    const nodes:PinnedNode[]=[];const issues:PinnedIssue[]=[];
+    const load=(k:CatalogSourceKind,idValue:string,n:number)=>{
+      const cacheKey=key(k,idValue,n);
+      if(!cache.has(cacheKey))cache.set(cacheKey,(async()=>{
+        const version=await this.prisma.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:k,sourceEntityId:idValue,number:n}}});
+        if(!version)throw new DomainError('NOT_FOUND','고정된 내용 버전을 찾을 수 없습니다.');
+        const rows=await this.rows(k,idValue,n);verifyRows(version,rows);
+        return {version,rows};
+      })());
+      return cache.get(cacheKey)!;
+    };
+    const visit=async(k:CatalogSourceKind,idValue:string,n:number,path:string[],parentPath:string[]|null,absoluteDayOffset:number,incoming:Row|null,ancestors:Set<string>)=>{
+      if(path.length>32||nodes.length>=1000)throw new DomainError('LIMIT_EXCEEDED','고정 버전 조회 범위를 초과했습니다.');
+      const currentKey=key(k,idValue,n);if(ancestors.has(currentKey))integrity('고정 버전 참조에 순환이 있습니다.');
+      const {version,rows}=await load(k,idValue,n);const raw=version.content as Record<string,unknown>;
+      const fields=(incoming?.fields??[]).map(effectivePinnedField);
+      const content=Object.fromEntries(Object.entries(raw).filter(([field])=>!['placementManifest','setItems','placements'].includes(field)));
+      const node:PinnedNode={nodeKey:nodeKey(root,path),parentNodeKey:parentPath?nodeKey(root,parentPath):null,placementPath:path,placementId:incoming?.placementId??null,
+        kind:k,entityId:idValue,versionNumber:n,content,contentHash:version.contentHash,role:incoming?.role??null,orderIndex:incoming?.orderIndex??0,
+        dayOffset:incoming?.dayOffset??0,absoluteDayOffset,dayCount:typeof content.dayCount==='number'?content.dayCount:1,
+        fromNodeKey:incoming?.fromPlacementId&&parentPath?nodeKey(root,[...parentPath,incoming.fromPlacementId]):null,
+        toNodeKey:incoming?.toPlacementId&&parentPath?nodeKey(root,[...parentPath,incoming.toPlacementId]):null,fields};
+      nodes.push(node);
+      if(version.schemaVersion===1&&['setItems','placements'].some(field=>Array.isArray(raw[field])&&(raw[field] as unknown[]).length))issues.push({code:'UNPINNED_COMPOSITION',message:'이 구성은 아직 하위 버전을 고정하지 않았습니다.',placementPath:path,fieldPath:null});
+      for(const ref of ['defaultPlaceId','regionId','parentPlaceId','accommodationId','fromPlaceId','toPlaceId'])if(typeof raw[ref]==='string'&&raw[ref])issues.push({code:'UNPINNED_REFERENCE',message:'이 참조는 버전이 고정되지 않아 최신 자료를 조회하지 않았습니다.',placementPath:path,fieldPath:ref});
+      if(Array.isArray(raw.placeRegions)&&raw.placeRegions.length)issues.push({code:'UNPINNED_REFERENCE',message:'복수 지역 참조의 버전은 아직 고정되지 않았습니다.',placementPath:path,fieldPath:'placeRegions'});
+      for(const field of fields)if(field.state==='UNRESOLVED')issues.push({code:'UNRESOLVED_FIELD',message:'이 필드의 적용값은 미정입니다.',placementPath:path,fieldPath:field.fieldKey});
+      const next=new Set(ancestors);next.add(currentKey);
+      for(const row of rows)await visit(row.childKind,row.childEntityId,row.childVersionNumber,[...path,row.placementId],path,absoluteDayOffset+row.dayOffset,row,next);
+    };
+    await visit(root.kind,root.entityId,root.number,[],null,0,null,new Set());
+    return {kind:root.kind,entityId:root.entityId,versionNumber:root.number,complete:issues.length===0,nodes,issues};
+  }
+}

@@ -167,7 +167,12 @@ export class CatalogPlacementService {
   async save(input: SaveCatalogPlacementsInput) {
     const parsed = saveSchema.safeParse(input);
     if (!parsed.success) throw createValidationError('배치 저장 입력이 올바르지 않습니다.', parsed.error);
-    const data = parsed.data;
+    return this.write(parsed.data);
+  }
+
+  // Internal command boundary: callers validate own-content values and retain pinned rows.
+  async write(data: Omit<SaveCatalogPlacementsInput, 'kind'> & { kind: CatalogSourceKind },
+    ownValues: Record<string, unknown> = {}, action = 'PLACEMENTS_SAVED') {
     return this.atomic(async service => {
       const where = { kind_entityId: { kind: data.kind, entityId: data.entityId } };
       const source = await service.prisma.catalogContentSource.findUnique({ where, include: { currentVersion: true } });
@@ -180,7 +185,7 @@ export class CatalogPlacementService {
       if (keys.size !== data.placements.length) fail('배치 임시 키가 중복되었습니다.');
       const explicitIds = data.placements.flatMap(item => item.placementId ? [item.placementId] : []);
       if (new Set(explicitIds).size !== explicitIds.length) fail('같은 배치 ID를 두 번 사용할 수 없습니다. 반복 배치는 새 ID로 생성해주세요.');
-      const content = source.currentVersion.content as Record<string, unknown>;
+      const content = { ...(source.currentVersion.content as Record<string, unknown>), ...ownValues };
       if (data.kind === 'ELEMENT' && content.composition !== 'SET' && data.placements.length > 0) fail('단일 요소에 하위 구성을 저장할 수 없습니다.');
       if (data.kind === 'BLOCK' && data.placements.some(item => item.role === 'SET_MEMBER' && content.shape !== 'SET'
         || item.role === 'BLOCK_ELEMENT' && content.shape !== 'DAY')) fail('블록 종류와 하위 구성 용도가 일치하지 않습니다.');
@@ -233,7 +238,7 @@ export class CatalogPlacementService {
         currentVersionNumber: number, draftCompleteness: 'INCOMPLETE', temporaryApproval: 'UNREVIEWED', revision: { increment: 1 },
       } });
       await service.prisma.catalogSourceLifecycleEvent.create({ data: { sourceKind: data.kind, sourceEntityId: data.entityId,
-        versionNumber: number, revision: updated.revision, action: 'PLACEMENTS_SAVED', beforeState: lifecycle(source),
+        versionNumber: number, revision: updated.revision, action, beforeState: lifecycle(source),
         afterState: lifecycle(updated), reason: data.reason } });
       return new CatalogVersionService(service.prisma).getSource(data.kind, data.entityId);
     });
