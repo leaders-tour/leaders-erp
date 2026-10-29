@@ -1,3 +1,4 @@
+import {CatalogTelemetryService} from './catalog-telemetry.service';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { DomainError } from '../../lib/errors';
@@ -25,7 +26,7 @@ export class CatalogCommandService {
   }
   authorize(actor:CatalogResolvedActor,operation:string){
     if(actor.role==='OPS_STAFF')throw new DomainError('FORBIDDEN','카탈로그 변경 권한이 없습니다.');
-    if(['LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY','JOB_RUN'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
+    if(['GPS_PRIMARY','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_MERGE','GPS_FOLLOWUP','LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY','JOB_RUN'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
     if(!(catalogOperations as readonly string[]).includes(operation))throw new DomainError('VALIDATION_FAILED','지원하지 않는 카탈로그 명령입니다.');
   }
   async locked<T>(work:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{
@@ -44,6 +45,8 @@ export class CatalogCommandService {
     return null;
   }
   private async basis(tx:Prisma.TransactionClient,payload:Record<string,unknown>,actor?:CatalogResolvedActor){
+    const gpsTargets=Array.isArray(payload.targets)?payload.targets:typeof payload.id==='string'?[{id:payload.id}]:[];
+    const telemetryBasis=typeof payload.policyVersion==='number'||payload.segmentId||Array.isArray(payload.rows)&&payload.rows.some((r:any)=>r.event)?await new CatalogTelemetryService(tx).basis(gpsTargets as Array<{id:string}>,actor):null;
     const identities=new Map<string,{kind:string;entityId:string}>();
     const collect=(value:unknown,depth=0)=>{
       if(depth>12)return;if(Array.isArray(value)){for(const row of value)collect(row,depth+1);return;}
@@ -73,7 +76,7 @@ export class CatalogCommandService {
       const select={id:true,updatedAt:true};
       migrationBasis={region:await tx.catalogRegion.findMany({select,orderBy:{id:'asc'}}),place:await tx.catalogPlace.findMany({select,orderBy:{id:'asc'}}),route:await tx.catalogRoute.findMany({select,orderBy:{id:'asc'}}),element:await tx.catalogElement.findMany({select,orderBy:{id:'asc'}}),block:await tx.catalogBlock.findMany({select,orderBy:{id:'asc'}}),journey:await tx.catalogJourney.findMany({select,orderBy:{id:'asc'}}),heads:await tx.catalogContentSource.findMany({select:{kind:true,entityId:true,currentVersionNumber:true,revision:true},orderBy:[{kind:'asc'},{entityId:'asc'}]})};
     }
-    return {heads,accommodation,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision,migrationBasis};
+    return {heads,accommodation,telemetryBasis,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision,migrationBasis};
   }
   async preview(operation:string,payload:Record<string,unknown>){
     return this.locked(async tx=>{
@@ -109,8 +112,9 @@ export class CatalogCommandService {
       const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
       const row=await tx.catalogCommandRequest.create({data:{...receipt,status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
-        await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull(before),afterState:jsonNull(after??result)}});
-        if(['CONTENT','CREATE_SOURCE','PLACE_SAVE'].includes(input.operation)&&['PLACE','ROUTE'].includes(String(input.payload.kind)))await tx.catalogFollowup.create({data:{commandId:row.id,kind:'REBUILD_DERIVATIONS',payload,status:'PENDING'}});
+        await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??input.payload.id??input.payload.segmentId??input.payload.routeId??input.payload.placeId??(result as any)?.id??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull((result as any)?._auditBefore??before),afterState:jsonNull((result as any)?._auditAfter??after??result)}});
+        if((result as any)?._followup)await tx.catalogFollowup.create({data:{commandId:row.id,kind:(result as any)._followup.kind,payload:json((result as any)._followup.payload),status:'PENDING'}});
+        else if(['CONTENT','CREATE_SOURCE','PLACE_SAVE'].includes(input.operation)&&['PLACE','ROUTE'].includes(String(input.payload.kind)))await tx.catalogFollowup.create({data:{commandId:row.id,kind:'REBUILD_DERIVATIONS',payload,status:'PENDING'}});
       }
       return row;
     });}catch(error){
@@ -128,5 +132,5 @@ export class CatalogCommandService {
       const root=await this.db.catalogRootUse.findUnique({where:{id}});
       if(!root||(root.ownerEmployeeId!==actor.employeeId&&actor.role!=='ADMIN'))throw new DomainError('NOT_FOUND','접근 가능한 사용본 이력이 없습니다.');
     }
-    return this.db.catalogCommandAudit.findMany({where:{targetKind:kind,targetId:id},orderBy:{createdAt:'desc'},take:100});}
+    return this.db.catalogCommandAudit.findMany({where:{targetKind:kind,targetId:id,...(kind.startsWith('GPS_')&&actor.role!=='ADMIN'?{employeeId:actor.employeeId}:{})},orderBy:{createdAt:'desc'},take:100});}
 }

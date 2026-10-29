@@ -1,3 +1,4 @@
+import { DatasetTelemetryWorkspacePage } from '../pages/dataset/DatasetTelemetryWorkspacePage';
 import { DatasetPlaceWorkspacePage } from '../pages/dataset/DatasetPlaceWorkspacePage';
 import { DatasetWorkspacePage } from '../pages/dataset/DatasetWorkspacePage';
 import { EmployeeRole } from '@tour/domain';
@@ -194,6 +195,10 @@ export const router = createBrowserRouter([
       {
         path: 'dataset/places/from-samples',
         element: <RequireStaffOrAbove><DatasetPlaceSamplesPage /></RequireStaffOrAbove>,
+      },
+      {
+        path: 'dataset/telemetry',
+        element: <RequireStaffOrAbove><DatasetTelemetryWorkspacePage /></RequireStaffOrAbove>,
       },
       {
         path: 'dataset/places/visit-links',

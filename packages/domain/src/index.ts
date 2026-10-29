@@ -54,3 +54,4 @@ export * from './enums/accommodation-level';
 export * from './enums/payment-method';
 export * from './enums/accommodation-price-currency-code';
 export * from './lib/catalog-placement';
+export * from './lib/catalog-telemetry';

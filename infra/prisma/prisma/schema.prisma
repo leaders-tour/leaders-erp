@@ -314,6 +314,8 @@ enum PlaceType {
 }
 
 model Employee {
+  telemetryPolicies CatalogTelemetryPolicy[]
+  telemetryDecisions CatalogTelemetryDecision[]
   id           String       @id @default(uuid(7))
   name         String
   email        String       @unique
@@ -3066,4 +3068,83 @@ model CatalogVersionReference {
   reference CatalogContentVersion @relation("CatalogReferenceTarget",fields:[referenceKind,referenceEntityId,referenceVersionNumber],references:[sourceKind,sourceEntityId,number],onDelete:Restrict,onUpdate:Restrict)
   @@id([ownerKind,ownerEntityId,ownerVersionNumber,fieldPath])
   @@index([referenceKind,referenceEntityId,referenceVersionNumber])
+}
+
+/// P04 immutable telemetry ledger. Source clocks/IDs remain in the evidence snapshot; collectedAt is our clock.
+model CatalogTelemetryPolicy {
+  version Int @id
+  status String @db.VarChar(24)
+  content Json
+  contentHash String @db.Char(64)
+  employeeId String
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  createdAt DateTime @default(now())
+  decisions CatalogTelemetryDecision[]
+}
+model CatalogTelemetryOccurrence {
+  id String @id @default(uuid(7))
+  physicalKey String @unique @db.Char(64)
+  projectId String @db.VarChar(191)
+  context Json
+  latestEvidence Int @default(0)
+  latestDecision Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  identities CatalogTelemetryIdentity[]
+  evidence CatalogTelemetryEvidence[]
+  decisions CatalogTelemetryDecision[]
+  fromSegments CatalogTelemetrySegment[] @relation("TelemetryFrom")
+  toSegments CatalogTelemetrySegment[] @relation("TelemetryTo")
+  @@index([projectId])
+}
+model CatalogTelemetryIdentity {
+  source String @db.VarChar(80)
+  eventId String @db.VarChar(191)
+  occurrenceId String
+  occurrence CatalogTelemetryOccurrence @relation(fields:[occurrenceId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@id([source,eventId])
+}
+model CatalogTelemetryEvidence {
+  occurrenceId String
+  generation Int
+  content Json
+  contentHash String @db.Char(64)
+  collectedAt DateTime @default(now())
+  occurrence CatalogTelemetryOccurrence @relation(fields:[occurrenceId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  decisions CatalogTelemetryDecision[]
+  @@id([occurrenceId,generation])
+}
+model CatalogTelemetryDecision {
+  occurrenceId String
+  number Int
+  evidenceGeneration Int
+  policyVersion Int
+  content Json
+  contentHash String @db.Char(64)
+  employeeId String
+  createdAt DateTime @default(now())
+  occurrence CatalogTelemetryOccurrence @relation(fields:[occurrenceId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  evidence CatalogTelemetryEvidence @relation(fields:[occurrenceId,evidenceGeneration],references:[occurrenceId,generation],onDelete:Restrict,onUpdate:Restrict)
+  policy CatalogTelemetryPolicy @relation(fields:[policyVersion],references:[version],onDelete:Restrict,onUpdate:Restrict)
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@id([occurrenceId,number])
+}
+model CatalogTelemetrySegment {
+  id String @id @default(uuid(7))
+  pairKey String @unique @db.Char(64)
+  fromOccurrenceId String
+  toOccurrenceId String
+  latestRevision Int @default(0)
+  fromOccurrence CatalogTelemetryOccurrence @relation("TelemetryFrom",fields:[fromOccurrenceId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  toOccurrence CatalogTelemetryOccurrence @relation("TelemetryTo",fields:[toOccurrenceId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  versions CatalogTelemetrySegmentVersion[]
+}
+model CatalogTelemetrySegmentVersion {
+  segmentId String
+  number Int
+  content Json
+  contentHash String @db.Char(64)
+  createdAt DateTime @default(now())
+  segment CatalogTelemetrySegment @relation(fields:[segmentId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@id([segmentId,number])
 }

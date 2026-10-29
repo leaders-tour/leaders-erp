@@ -896,3 +896,15 @@ extend type Query {
  catalogParentPlacePreview(parentId: ID!, current: JSON!): JSON!
  catalogAccommodationEvidence(id: ID!, filters: JSON!): JSON!
 }
+
+extend type Query {
+ catalogTelemetryWorkspace(filters: JSON!): JSON!
+ catalogTelemetryPreview(input: JSON!): JSON!
+ catalogTelemetryEstimate(routeId: ID!, filters:JSON): JSON!
+}
+
+extend type Query { catalogTelemetryImportPreview(input: JSON!): JSON! }
+
+extend type Query {catalogTelemetryHistory(input: JSON!): JSON!}
+
+extend type Query {catalogTelemetrySourcePreview(input:JSON!):JSON!}

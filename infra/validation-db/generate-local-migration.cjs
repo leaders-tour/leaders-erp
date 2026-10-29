@@ -1,0 +1,7 @@
+// Generate manual SQL only against the preflighted fixed local DB. No app dotenv is inherited.
+const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');const root=path.resolve(__dirname,'../..');
+const name=process.argv[2];if(!/^\d{14}_[a-z0-9_]+$/.test(name??''))throw Error('Timestamped migration name required');const env=Object.fromEntries(['PATH','HOME','TMPDIR'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
+if(spawnSync(process.execPath,[path.join(__dirname,'run.cjs'),'inspect'],{env,stdio:'pipe'}).status!==0)throw Error('Local preflight failed');
+const secret=fs.readFileSync(path.join(root,'tmp/artifacts/validation-db/app-password'),'utf8').trim();if(!/^[a-f0-9]{64}$/.test(secret))throw Error('Invalid generated local secret');
+env.DATABASE_URL=`mysql://validation:${secret}@127.0.0.1:13316/leaders_validation`;const result=spawnSync('pnpm',['--filter','@tour/prisma','exec','prisma','migrate','diff','--from-url',env.DATABASE_URL,'--to-schema-datamodel','prisma/schema.prisma','--script'],{cwd:root,env,encoding:'utf8',maxBuffer:16000000});
+if(result.status!==0){console.error((result.stderr??'').replaceAll(secret,'[REDACTED]'));process.exit(1);}const sql=result.stdout.slice(result.stdout.indexOf('-- '));if(!sql.startsWith('-- ')||sql.includes(secret))throw Error('Invalid SQL output');const dir=path.join(root,'infra/prisma/prisma/migrations',name);fs.mkdirSync(dir,{recursive:false});fs.writeFileSync(path.join(dir,'migration.sql'),sql);console.log('Generated '+name+' from fixed local DB.');

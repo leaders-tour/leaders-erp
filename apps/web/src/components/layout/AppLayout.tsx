@@ -247,7 +247,8 @@ const baseNavItems: NavItem[] = [
     children: [
       { path: '/dataset/places', label: '장소 목록' },
       { path: '/dataset/places/from-samples', label: '표본으로 장소 만들기' },
-      { path: '/dataset/places/visit-links', label: '방문 연결' },
+      { path: '/dataset/telemetry', label: '방문·이동 검토' },
+      { path: '/dataset/places/visit-links', label: '이전 방문 연결 조회' },
       { path: '/dataset/places/route-observations', label: '경로 분석' },
     ],
   },
