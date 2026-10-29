@@ -592,6 +592,29 @@ export class CatalogTelemetryService {
         const old = o?.evidence?.events?.find((e: any) => e.source === item.event.source && e.eventId === item.event.eventId);
         rows.push({ ...item, context: ctx, groupKey: null, expectedGeneration: o?.latestEvidence ?? 0, status: old && h(old) === h(item.event) ? 'UNCHANGED' : o ? 'RAW_UPDATE_REVIEW_REQUIRED' : 'NEW_SOURCE_EVENT', occurrenceId: o?.id ?? null });
     } return { rows, request: { rows: rows.map(({ status, occurrenceId, ...row }) => row) }, capabilities: { deviceId: 'UNSUPPORTED', receivedAt: 'UNSUPPORTED', network: 'NOT_CALLED', sourceSchema: 'leadersteps/supabase/schema.sql' }, automaticAdoption: false }; }
+    // Executed inside the command bus transaction: criterion and selected heads commit together.
+    async ruleApply(payload: Record<string, unknown>, actor: CatalogResolvedActor) {
+        const data = parse(z.object({ placeId: id, expectedVersion: z.number().int().positive(), mode: z.enum(['STAY', 'PASS']), radiusM: positive, minStayMinutes: finite.min(0).nullable(), targets: z.array(target).min(1).max(100).refine(v => new Set(v.map(t => t.id)).size === v.length), policyVersion: z.number().int().positive(), basisHash: z.string().length(64), reason: z.string().min(1).max(500) }).strict(), payload);
+        if (h(await this.basis(data.targets, actor)) !== data.basisHash)
+            fail('STALE_PREVIEW', '근거 또는 장소 기준이 바뀌었습니다. 다시 비교해주세요.');
+        const before = await this.db.catalogContentSource.findUnique({ where: { kind_entityId: { kind: 'PLACE', entityId: data.placeId } }, include: { currentVersion: true } });
+        if (before?.currentVersionNumber !== data.expectedVersion)
+            fail('STALE_PREVIEW', '장소 기준 버전이 바뀌었습니다. 다시 비교해주세요.');
+        const draft = { placeId: data.placeId, mode: data.mode, radiusM: data.radiusM, minStayMinutes: data.minStayMinutes };
+        const preview = await this.preview({ targets: data.targets, policyVersion: data.policyVersion, retainProtected: false, placeDraft: draft }, actor);
+        if (preview.rows.some(row => row.status !== 'CHANGED'))
+            fail('SELECTION_CHANGED', '변경 가능한 기록만 선택해주세요. 보호·유지·실패 기록은 반영할 수 없습니다.');
+        const saved = await this.rule({ ...draft, expectedVersion: data.expectedVersion, reason: data.reason });
+        // Recompute the basis only after our own rule write; competing writes are locked out.
+        const applied = await this.apply({ targets: data.targets, policyVersion: data.policyVersion, retainProtected: false, basisHash: h(await this.basis(data.targets)), reason: data.reason }, actor);
+        if (applied.rows.some((row: { status: string }) => !['SUCCEEDED', 'UNCHANGED'].includes(row.status)))
+            fail('SELECTION_CHANGED', '저장 중 선택 기록을 반영할 수 없어 기준 저장도 취소했습니다. 다시 비교해주세요.');
+        const followups = [saved, applied].flatMap(value => '_followup' in value ? [value._followup] : []);
+        return { ...applied, _followup: undefined, source: saved.source, _followups: followups,
+            _auditBefore: { source: before, decisions: preview.rows.map(row => ({ id: row.id, content: row.before })) },
+            _auditAfter: { source: saved.source, decisions: applied.rows },
+            _command: { status: 'SUCCEEDED', changed: true } };
+    }
     async rule(payload: Record<string, unknown>) { const data = parse(z.object({ placeId: id, expectedVersion: z.number().int().positive(), mode: z.enum(['STAY', 'PASS']), radiusM: positive, minStayMinutes: finite.min(0).nullable(), reason: z.string().min(1).max(500) }).strict(), payload); if (data.mode === 'STAY' && data.minStayMinutes == null)
         fail('VALIDATION_FAILED', '체류 판정에는 최소 체류 기준이 필요합니다.'); const before = await this.db.catalogContentSource.findUnique({ where: { kind_entityId: { kind: 'PLACE', entityId: data.placeId } } }); const source = await new CatalogPlacementService(this.db).write({ kind: 'PLACE', entityId: data.placeId, expectedVersionNumber: data.expectedVersion, placements: [], reason: data.reason }, { visitJudgmentType: data.mode, visitRadiusM: data.radiusM, visitMinStayMinutes: data.mode === 'PASS' ? null : data.minStayMinutes }, 'GPS_PLACE_RULE_SAVED'); if (source!.currentVersionNumber === before?.currentVersionNumber)
         return result({ source }, false); return { ...result({ source }, true), _followup: { kind: 'REBUILD_DERIVATIONS', payload: { kind: 'PLACE', entityId: data.placeId } } }; }
@@ -617,6 +640,7 @@ export class CatalogTelemetryService {
     async command(operation: string, payload: Record<string, unknown>, actor: CatalogResolvedActor): Promise<any> { switch (operation) {
         case 'GPS_PRIMARY': return this.primary(payload, actor);
         case 'GPS_REBUILD': return this.rebuildCommand(payload, actor);
+        case 'GPS_RULE_APPLY': return this.ruleApply(payload, actor);
         case 'GPS_RULE_SAVE': return this.rule(payload);
         case 'GPS_SAMPLE_PLACE': return this.sample(payload, actor);
         case 'GPS_POLICY_APPLY': return this.policyApply(payload, actor);

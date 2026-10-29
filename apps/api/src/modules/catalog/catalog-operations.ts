@@ -14,7 +14,7 @@ import { CatalogPinnedService } from './catalog-pinned.service';
 import { catalogPolicySchema } from './catalog-policy';
 import type { CatalogResolvedActor } from './catalog-command.types';
 
-export const catalogOperations = ['GPS_PRIMARY','GPS_REBUILD','GPS_RULE_SAVE','GPS_SAMPLE_PLACE','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_APPLY','GPS_DECIDE','GPS_SEGMENT_EDIT','GPS_STOPS_SAVE','GPS_ROUTE_PROFILE','GPS_ROUTE_BIND','GPS_MERGE','GPS_FOLLOWUP','PLACE_SAVE','REGION_SAVE','CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
+export const catalogOperations = ['GPS_PRIMARY','GPS_REBUILD','GPS_RULE_SAVE','GPS_RULE_APPLY','GPS_SAMPLE_PLACE','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_APPLY','GPS_DECIDE','GPS_SEGMENT_EDIT','GPS_STOPS_SAVE','GPS_ROUTE_PROFILE','GPS_ROUTE_BIND','GPS_MERGE','GPS_FOLLOWUP','PLACE_SAVE','REGION_SAVE','CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
 export async function catalogOperation(tx: Prisma.TransactionClient, operation: string, payload: Record<string, unknown>, _actor: CatalogResolvedActor): Promise<unknown> {
   if(operation.startsWith('GPS_'))return new CatalogTelemetryService(tx).command(operation,payload,_actor);
   switch (operation) {

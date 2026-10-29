@@ -113,8 +113,9 @@ export class CatalogCommandService {
       const row=await tx.catalogCommandRequest.create({data:{...receipt,status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
         await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??input.payload.id??input.payload.segmentId??input.payload.routeId??input.payload.placeId??(result as any)?.id??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull((result as any)?._auditBefore??before),afterState:jsonNull((result as any)?._auditAfter??after??result)}});
-        if((result as any)?._followup)await tx.catalogFollowup.create({data:{commandId:row.id,kind:(result as any)._followup.kind,payload:json((result as any)._followup.payload),status:'PENDING'}});
-        else if(['CONTENT','CREATE_SOURCE','PLACE_SAVE'].includes(input.operation)&&['PLACE','ROUTE'].includes(String(input.payload.kind)))await tx.catalogFollowup.create({data:{commandId:row.id,kind:'REBUILD_DERIVATIONS',payload,status:'PENDING'}});
+        const followups = (result as any)?._followups ?? ((result as any)?._followup ? [(result as any)._followup] : []);
+        for (const task of followups) await tx.catalogFollowup.create({data:{commandId:row.id,kind:task.kind,payload:json(task.payload),status:'PENDING'}});
+        if(!followups.length&&['CONTENT','CREATE_SOURCE','PLACE_SAVE'].includes(input.operation)&&['PLACE','ROUTE'].includes(String(input.payload.kind)))await tx.catalogFollowup.create({data:{commandId:row.id,kind:'REBUILD_DERIVATIONS',payload,status:'PENDING'}});
       }
       return row;
     });}catch(error){

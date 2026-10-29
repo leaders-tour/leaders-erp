@@ -40,3 +40,16 @@ body {
 .op-timeline{padding:18px 0 2px}.op-timeline-row{display:flex;align-items:flex-start;gap:20px}.op-timeline-track{flex:1;padding-top:3px}.op-timeline-track input{width:100%;accent-color:var(--op-purple);cursor:pointer}.op-timeline-track>div{display:flex;justify-content:space-between;color:var(--op-muted);font-size:9px;margin-top:4px}.op-timeline>p{font-size:10px;color:var(--op-muted);margin-top:14px}.op-map-canvas .op-map-pin{cursor:pointer}.op-map-callout{pointer-events:none}
 .op-map-callout{top:72px;bottom:auto;left:12px;right:auto;max-width:280px;box-shadow:0 3px 15px #26324808}.op-date-summary{width:100%;justify-content:space-between;font-weight:400;min-height:36px}.op-date-summary span{font-size:16px;color:#7f8da8}
 .op-correction{display:grid;gap:15px}.op-correction-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;border:1px solid var(--op-border);border-radius:8px;background:#fff}.op-correction-summary>div{display:grid;gap:4px}.op-correction-summary b{font-size:15px}.op-correction details{font-size:11px;color:var(--op-muted);padding:10px 0}.op-stop-card{display:grid;gap:14px;background:#fff;border:1px solid var(--op-border);border-radius:9px;padding:16px;min-width:0}.op-stop-card legend{font-size:12px;font-weight:650;padding:0 5px}.telemetry-operator label.op-checkline{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--op-ink)}
+
+.telemetry-operator .op-route-card { border: 1px solid #e0e4ed; border-left: 4px solid; border-radius: 10px; padding: 14px; margin-top: 12px; background: #fff; }
+.telemetry-operator .op-route-card.is-selected { background: #f5f2ff; outline: 1px solid #7055e7; }
+.telemetry-operator .op-route-card .op-section-title { align-items: start; gap: 12px; }
+.telemetry-operator .op-route-card label { display: flex; align-items: center; white-space: nowrap; gap: 6px; font-size: 12px; }
+.telemetry-operator .op-route-focus { font-weight: 650; text-align: left; min-height: 44px; }
+.telemetry-operator .op-route-summary { display: flex; align-items: baseline; gap: 18px; min-height: 44px; text-align: left; }
+.telemetry-operator .op-route-summary b { font-size: 23px; }
+.telemetry-operator .op-route-card p, .telemetry-operator .op-route-card small { color: #536176; font-size: 12px; }
+.telemetry-operator .op-track-legend { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px; background: white; }
+.telemetry-operator .op-track-legend button { display: flex; gap: 6px; align-items: center; min-height: 44px; font-size: 12px; text-align: left; }
+.telemetry-operator .op-track-legend button[aria-pressed=true] { font-weight: 700; }
+.telemetry-operator .op-track-legend i { width: 16px; height: 4px; flex-shrink: 0; }
