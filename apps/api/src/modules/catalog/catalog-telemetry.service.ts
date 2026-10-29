@@ -17,7 +17,12 @@ const positive = finite.positive();
 export const telemetryPolicySchema = z.object({ requireDeviceIdentity: z.boolean(), defaultRadiusM: positive.nullable(), maxGapMinutes: positive, maxSpeedKmh: positive, maxAccuracyM: positive.nullable(), minSamples: z.number().int().min(2).max(100).nullable(), boundaryToleranceMinutes: finite.min(0).nullable(), maxRangeWidthMinutes: finite.min(0).nullable(), representative: z.enum(['NONE', 'MIDPOINT']), allowMissingAccuracy: z.boolean(), overlap: z.enum(['REVIEW', 'PREFER_CHILD']), recentWeight: positive.max(100).nullable(), recentDays: positive.nullable(), stopRadiusM: positive, stopMinMinutes: positive }).strict();
 const target = z.object({ id, expectedEvidence: z.number().int().min(0), expectedDecision: z.number().int().min(0) }).strict();
 const range = z.object({ min: finite, max: finite }).strict().refine(v => v.min <= v.max);
-const j = (value: unknown) => canonical(JSON.parse(JSON.stringify(value))), h = (value: unknown) => hash(j(value));
+const j = (value: unknown) => canonical(JSON.parse(JSON.stringify(value)));
+// Prisma/MySQL JSON may shorten the final binary-float digit (106.80199999999999 → 106.802).
+// Preserve stored/raw values; compare finite fractions at 15 significant digits. Safe integers
+// (including epoch milliseconds) remain exact. Legacy exact hashes are still readable below.
+function fingerprintValue(value:unknown):unknown{if(value instanceof Date)return value.toISOString();if(typeof value==='number'&&Number.isFinite(value)&&!Number.isInteger(value))return Number(value.toPrecision(15));if(Array.isArray(value))return value.map(fingerprintValue);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,fingerprintValue(item)]));return value;}
+const h = (value: unknown) => hash(j(fingerprintValue(value)));
 function fail(code: string, message: string): never { throw new DomainError(code, message); }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T { const result = schema.safeParse(value); if (!result.success)
     fail('VALIDATION_FAILED', 'GPS 입력·기준 버전·선택 범위를 확인해주세요.'); return result.data; }
@@ -25,7 +30,7 @@ function checked(row: {
     content: Prisma.JsonValue;
     contentHash: string;
 } | null) { if (!row)
-    fail('NOT_FOUND', 'GPS 저장 근거가 없습니다.'); if (h(row.content) !== row.contentHash)
+    fail('NOT_FOUND', 'GPS 저장 근거가 없습니다.'); if (h(row.content) !== row.contentHash && hash(j(row.content)) !== row.contentHash)
     fail('INTEGRITY_ERROR', 'GPS 저장 근거 해시가 일치하지 않습니다.'); return row.content as any; }
 function result(value: any, changed: boolean, status?: string, before?: unknown) { return { ...value, _command: { status: status ?? (changed ? 'SUCCEEDED' : 'UNCHANGED'), changed }, _auditBefore: before ?? null, _auditAfter: value }; }
 export class CatalogTelemetryService {
@@ -64,7 +69,7 @@ export class CatalogTelemetryService {
         return { occurrences, places, policies, manual };
     }
     async preview(payload: Record<string, unknown>, actor: CatalogResolvedActor) {
-        const data = parse(z.object({ targets: z.array(target).min(1).max(100), policyVersion: z.number().int().positive(), retainProtected: z.boolean().optional(), draftPolicy: telemetryPolicySchema.optional() }).strict(), payload);
+        const data = parse(z.object({ targets: z.array(target).min(1).max(100), policyVersion: z.number().int().positive(), retainProtected: z.boolean().optional(), draftPolicy: telemetryPolicySchema.optional(),placeDraft:z.object({placeId:id,radiusM:positive,mode:z.enum(['STAY','PASS']),minStayMinutes:finite.min(0).nullable()}).strict().refine(v=>v.mode==='PASS'||v.minStayMinutes!=null).optional() }).strict(), payload);
         if (new Set(data.targets.map(t => t.id)).size !== data.targets.length)
             fail('VALIDATION_FAILED', '선택한 발생이 중복되었습니다.');
         const stored = await this.policy(data.policyVersion), policy = data.draftPolicy ?? stored.values;
@@ -78,20 +83,20 @@ export class CatalogTelemetryService {
                     fail('GROUPED', '병합된 이전 발생은 판정하지 않습니다.');
                 if (o.latestEvidence !== t.expectedEvidence || o.latestDecision !== t.expectedDecision)
                     fail('CONFLICT', '발생의 근거/판정이 바뀌었습니다.');
-                const proposal = await this.propose(o, stored, policy);
+                const proposal = await this.propose(o, stored, policy,data.placeDraft);
                 const protectedValue = proposal.manualConflict && !data.retainProtected;
                 rows.push({ id: t.id, status: protectedValue ? 'PROTECTED' : o.decision && h(o.decision) === h(proposal) ? 'SAME' : 'CHANGED', before: o.decision, after: proposal, impact: await this.db.catalogTelemetrySegment.findMany({ where: { OR: [{ fromOccurrenceId: o.id }, { toOccurrenceId: o.id }] }, select: { id: true } }) });
             }
             catch (error) {
                 rows.push({ id: t.id, status: 'FAILED', errorCode: (error as any).code ?? 'INTERNAL_ERROR', message: (error as Error).message });
             }
-        return { basisHash: h(basis), policyStatus: stored.status, draftOnly: !!data.draftPolicy, rows, request: { targets: data.targets, policyVersion: data.policyVersion, retainProtected: data.retainProtected ?? false, basisHash: h(basis) }, canApply: stored.status === 'APPROVED' && !data.draftPolicy };
+        return { basisHash: h(basis), policyStatus: stored.status, draftOnly: !!data.draftPolicy||!!data.placeDraft, rows, request: { targets: data.targets, policyVersion: data.policyVersion, retainProtected: data.retainProtected ?? false, basisHash: h(basis) }, canApply: stored.status === 'APPROVED' && !data.draftPolicy && !data.placeDraft };
     }
-    private async propose(o: any, policy: any, values: TelemetryPolicy) {
+    private async propose(o: any, policy: any, values: TelemetryPolicy,placeDraft?:{placeId:string;radiusM:number;mode:'STAY'|'PASS';minStayMinutes:number|null}) {
         const raw = o.evidence?.events as TelemetryRawEvent[] | undefined;
         if (!raw?.length)
             fail('EVIDENCE_MISSING', '수집된 원시 근거가 없습니다.');
-        const places = await this.places();
+        const places=(await this.places()).map(p=>{if(!placeDraft||p.id!==placeDraft.placeId)return p;const next={...p,radiusM:placeDraft.radiusM,mode:placeDraft.mode,minStayMinutes:placeDraft.mode==='PASS'?null:placeDraft.minStayMinutes};return {...next,factHash:h({type:next.type,lat:next.lat,lng:next.lng,radiusM:next.radiusM,minStayMinutes:next.minStayMinutes,mode:next.mode,parentPlaceId:next.parentPlaceId})};});if(placeDraft&&!places.some(p=>p.id===placeDraft.placeId))fail('NOT_FOUND','비교할 장소가 없습니다.');
         const auto = analyzeTelemetryVisit(raw, places.filter(p => p.usageStatus === 'ACTIVE'), values, (o.context as any).primary);
         const manual = o.decision?.manual ?? (o.context as any).retainedManual ?? {};
         const selectedId = Object.hasOwn(manual, 'placeId') ? manual.placeId.value : auto.placeId;

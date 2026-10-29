@@ -34,5 +34,5 @@ export function useCatalogWorkspaceCommands(){
   finally{busy.current=false;setLoading(false);}
  }
  async function runJob(id:string){if(busy.current)return null;busy.current=true;setLoading(true);try{const result=await drive({variables:{id,requestId:crypto.randomUUID()}});return result.data.runCatalogJob;}catch(error){setMessage((error as Error).message);return null;}finally{busy.current=false;setLoading(false);}}
- return {preview,loading,message,plan,apply,runJob,readUse,readJob,readReview};
+ return {clearMessage:()=>setMessage(null),discardPreview:()=>{if(!busy.current)setPreview(null);},preview,loading,message,plan,apply,runJob,readUse,readJob,readReview};
 }
