@@ -158,6 +158,7 @@ interface DatasetPlaceMapProps {
   showPlaceMarkers?: boolean;
   fitToCollection?: boolean;
   fitNonce?: number;
+  mapTypeId?: string;
 }
 
 export function DatasetPlaceMap({
@@ -168,6 +169,7 @@ export function DatasetPlaceMap({
   showPlaceMarkers = true,
   fitToCollection = false,
   fitNonce = 0,
+  mapTypeId = DEFAULT_GOOGLE_MAP_TYPE_ID,
 }: DatasetPlaceMapProps): JSX.Element {
   const { isLoaded, loadError } = useGoogleMapsLoader();
   const mapRef = useRef<google.maps.Map | null>(null);
@@ -256,10 +258,10 @@ export function DatasetPlaceMap({
           fitMapToPlaces(map, markers);
         }
       }}
-      mapTypeId={DEFAULT_GOOGLE_MAP_TYPE_ID}
+      mapTypeId={mapTypeId}
       onIdle={refreshCardLayout}
       options={{
-        mapTypeId: DEFAULT_GOOGLE_MAP_TYPE_ID,
+        mapTypeId,
         streetViewControl: false,
         mapTypeControl: false,
         fullscreenControl: false,
