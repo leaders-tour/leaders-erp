@@ -40,3 +40,13 @@ Google 공식 문서상 길찾기 API는 시간/거리 등 필요한 응답 필�
 - 운영 DB·원본 백업 변경 없음. DB 스키마/migration 변경 없음. 실제 소스는 읽기만 수행했으며 일반 제품의 실시간 수집 opt-in은 켜지 않았다. 런타임 상태도 `READ_DISABLED`/`READ_ENABLED_NOT_SYNCED`로 표시해 단일 개발 검증을 모든 실행 환경의 연결 성공으로 표현하지 않는다.
 
 P04 사용자 화면을 직접 확인할 준비는 완료했다. Google Cloud 설정·배경 지도/길찾기 성공 확인, 실제 원천의 누락 필드 지원 결정 및 실제 업무 자료의 사용자 인수는 남는다. P07/P08의 실제 조/일정요소/정차 결합도 원래 후행 범위다. 기술검증29/84·진행9/84·미착수46/84·사용자 인수0/84를 유지한다.
+
+## 같은 날 추가 확인 — 기존 지도 키 연결 요청
+
+사용자가 “env에 있는 지도 키를 찾아 넣고, 그래도 안 되는지 확인”하도록 요청해 검수 빌드에도 `apps/web/.env`의 `VITE_GOOGLE_MAPS_API_KEY`만 읽도록 바꿨다. 환경 파일이나 Google Cloud 설정은 변경하지 않았다. 위의 ‘검수 서버에 키를 넣지 않음’은 최초 보류 시점의 상태이고, 현재 검수 서버는 기존 공개 브라우저 키로 연결을 시도한다.
+
+기존 검수 DB를 보존한 채 서버를 재시작했다. `resume-p04-preview.mts`는 고정 검수 DB만 열며 fixture를 재생성하지 않는다. 사용자가 검수한 내용도 유지한다. 재실행은 `P04_SCREEN_PREVIEW=enabled P02_TEST_DATABASE=leaders_validation_p04_preview pnpm --filter @tour/api exec tsx ../../infra/validation-db/resume-p04-preview.mts`이며 `apps/api` 기준 상대 경로로 실행한다. 이 재개 도구는 종료 시 DB를 자동 삭제하지 않는다.
+
+실제 제품 화면의 `127.0.0.1:4178`과 `localhost:4178`에서 지도 요청에 키가 전달됨을 확인했다. 두 경우 모두 `BillingNotEnabledMapError`가 발생했고 지도 위에 Google의 로딩 실패 안내와 개발용 워터마크가 표시됐다. 이번 검사에서는 RefererNotAllowedMapError는 관측되지 않았다. 앞선 임시 랜덤 포트의 오류와 현재 고정4178의 결과를 구분한다. 주소 허용 추가만으로 해결된다고 단정하지 않고 현재 키 소속 프로젝트의 결제 연결을 먼저 확인한다. 현재 오류가 해소된 뒤 주소 제한 오류가 나타나면 `http://127.0.0.1:4178/*`와 `http://localhost:4178/*`를 해당 키의 웹사이트 제한에서 확인한다.
+
+Google의 오류 정의: https://developers.google.com/maps/documentation/javascript/error-messages . 키·전체 요청 URL은 로그/문서/커밋에 포함하지 않았다. 브라우저 캡처는 `p04-key-check-127.0.0.1.png`, `p04-key-check-localhost.png`. 운영 DB·외부 데이터 변경 없음.
