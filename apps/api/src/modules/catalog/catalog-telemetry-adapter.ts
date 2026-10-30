@@ -1,3 +1,4 @@
+import { readBoundedSourceRows } from './catalog-source-read';
 import { DomainError } from '../../lib/errors';
 import type { TelemetryRawEvent, TelemetryPoint } from '@tour/domain';
 const number = (value: unknown) => { const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN; return Number.isFinite(n) ? n : null; };
@@ -35,13 +36,9 @@ export async function fetchLeaderstepsEvidence(input: {
         throw new DomainError('LIVE_SOURCE_NOT_VERIFIED', '실제 원천 API/필드 지원 확인 전에는 네트워크 수집을 실행하지 않습니다. 보존된 원천 자료로 검토해주세요.');
     const provider = injected ?? (await import('../../lib/supabase')).getSupabaseAdminClient();
     const [visits, logs, projects] = await Promise.all([
-        provider.from('place_visits').select('id,user_id,project_id,segment_id,center_lat,center_lng,started_at,ended_at,duration_ms,description,pin_type,created_at').in('project_id', input.projectIds).lte('started_at', to).gte('ended_at', from).order('started_at', { ascending: true }).order('id', { ascending: true }).limit(21),
-        provider.from('location_logs').select('client_id,user_id,project_id,lat,lng,accuracy,timestamp,provider_id,source,created_at').in('project_id', input.projectIds).gte('timestamp', from - input.marginMinutes * 60000).lte('timestamp', to + input.marginMinutes * 60000).order('timestamp', { ascending: true }).order('client_id', { ascending: true }).limit(4001),
-        provider.from('projects').select('id,name,started_at,ended_at').in('id', input.projectIds).limit(20)
+        readBoundedSourceRows(() => provider.from('place_visits').select('id,user_id,project_id,segment_id,center_lat,center_lng,started_at,ended_at,duration_ms,description,pin_type,created_at',{count:'exact'}).in('project_id', input.projectIds).lte('started_at', to).gte('ended_at', from).order('started_at', { ascending: true }).order('id', { ascending: true }),20),
+        readBoundedSourceRows(() => provider.from('location_logs').select('client_id,user_id,project_id,lat,lng,accuracy,timestamp,provider_id,source,created_at',{count:'exact'}).in('project_id', input.projectIds).gte('timestamp', from - input.marginMinutes * 60000).lte('timestamp', to + input.marginMinutes * 60000).order('timestamp', { ascending: true }).order('client_id', { ascending: true }),4000),
+        readBoundedSourceRows(() => provider.from('projects').select('id,name,started_at,ended_at',{count:'exact'}).in('id', input.projectIds).order('id',{ascending:true}),20)
     ]);
-    if (visits.error || logs.error || projects.error)
-        throw new DomainError('EXTERNAL_SERVICE_ERROR', '원천 읽기에 실패했습니다. 저장/판정은 변경하지 않았습니다.');
-    if ((visits.data?.length ?? 0) > 20 || (logs.data?.length ?? 0) > 4000)
-        throw new DomainError('LIMIT_EXCEEDED', '자료를 생략하지 않습니다. 기간/프로젝트를 더 작게 나눠주세요.');
-    return { visits: visits.data ?? [], logs: logs.data ?? [], projects: projects.data ?? [], fetch: { requestedFrom: input.from, requestedTo: input.to, marginMinutes: input.marginMinutes, readAt: new Date().toISOString(), sourceReceivedAt: null, deviceId: null, upstreamVersion: 'UNAVAILABLE' } };
+    return { visits, logs, projects, fetch: { requestedFrom: input.from, requestedTo: input.to, marginMinutes: input.marginMinutes, readAt: new Date().toISOString(), sourceReceivedAt: null, deviceId: null, upstreamVersion: 'UNAVAILABLE' } };
 }

@@ -908,3 +908,5 @@ extend type Query { catalogTelemetryImportPreview(input: JSON!): JSON! }
 extend type Query {catalogTelemetryHistory(input: JSON!): JSON!}
 
 extend type Query {catalogTelemetrySourcePreview(input:JSON!):JSON!}
+
+extend type Query { catalogTelemetryRawTransferPreview(input:JSON!):JSON! }

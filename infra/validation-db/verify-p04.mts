@@ -1,3 +1,4 @@
+import {verifyP04RawTransfer}from'./verify-p04-raw-transfer.mjs';
 import { prepareP04Preview } from './prepare-p04-preview.mjs';
 import { verifyP04RealSource } from './verify-p04-real-source.mjs';
 import { verifyP04RuleApply, verifyP04RuleApplyStaff } from './verify-p04-rule-apply.mjs';
@@ -150,7 +151,7 @@ try {
     await assert.rejects(other.preview('GPS_DECIDE', { id: privateId, policyVersion: 2, reason: 'private preview' }), (e: any) => e.code === 'NOT_FOUND');
     assert.ok(!(await service.workspace({}, await other.resolvedActor())).occurrences.some((o: any) => o.id === privateId));
     const sourceCalls: any[] = [];
-    const provider = { from(table: string) { const q: any = { then(resolve: any) { return Promise.resolve({ data: table === 'place_visits' ? rawPayload.visits : table === 'projects' ? namedSource.projects : rawPayload.logs, error: null }).then(resolve); } }; for (const method of ['select', 'in', 'lte', 'gte', 'order', 'limit'])
+    const provider = { from(table: string) { const q: any = { then(resolve: any) { const data=table === 'place_visits' ? rawPayload.visits : table === 'projects' ? namedSource.projects : rawPayload.logs;return Promise.resolve({data,count:data.length,error:null}).then(resolve); } }; for (const method of ['select', 'in', 'lte', 'gte', 'order', 'limit', 'range'])
             q[method] = (...args: any[]) => { sourceCalls.push([table, method, ...args]); return q; }; return q; } };
     const request = { projectIds: ['source-project'], from: '2026-10-29T00:00:00Z', to: '2026-10-29T02:00:00Z', marginMinutes: 10 };
     const fetched = await fetchLeaderstepsEvidence(request, provider);
@@ -205,6 +206,7 @@ try {
     const legacyPolicy={values:{...telemetryReviewDraft,recentWeight:1.234567890123456},origin:'LEGACY_HASH_VERIFICATION'};const [stableJson]=await db.$queryRawUnsafe<Array<{content:any}>>('SELECT CAST(? AS JSON) AS content',JSON.stringify(legacyPolicy));const {canonical:legacyCanonical,hash:legacyHash}=await import('../../apps/api/src/modules/catalog/catalog-version.service');await db.catalogTelemetryPolicy.create({data:{version:3,status:'DRAFT',content:stableJson!.content,contentHash:legacyHash(legacyCanonical(stableJson!.content)),employeeId:employee.id}});assert.equal((await service.policy(3)).values.recentWeight,1.234567890123456,'legacy exact fingerprints remain readable');
     await db.catalogTelemetryOccurrence.createMany({data:Array.from({length:501},()=>({id:'pagination-'+id(),physicalKey:createHash('sha256').update(id()).digest('hex'),projectId:'pagination-only',context:ctx}))});const olderFiltered=await service.workspace({placeId:ua.entityId},actor);assert.equal(olderFiltered.occurrences.length,2,'apply place/time/status filters before the 500 matching result cap');assert.ok(olderFiltered.occurrences.some((r:any)=>r.id===uia));assert.equal(olderFiltered.hasMore,false);
     await verifyP04RealSource(db,bus,service,actor);
+    await verifyP04RawTransfer(db,run,service,actor,event,ctx,minute);
     await verifyP04Browser(db,employee,oa,undefined,{mapFailure:true});
     console.log('PASS P04 local ledger: resend dedup/new visit; DRAFT gate; role approval; preview/no-write/stale protection; raw late update keeps manual attribution; separate durable derivation failure/retry; arrival/departure confirmation; 39min vs confirmed union32min; manual time exclusion with automatic distance recovery; route conditions/direction/buffer; manual unlink protection/reset; explicit multi-source grouping; immutable evidence; actual source contract with absent device/receive clocks; caller scope privacy. No production/external API.');
     if(process.env.P04_SCREEN_PREVIEW==='enabled') {

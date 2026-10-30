@@ -1,3 +1,4 @@
+import {previewRawTransfer, type TransferReader} from './catalog-raw-transfer';
 import{fetchLeaderstepsEvidence}from'./catalog-telemetry-adapter';
 import {CatalogTelemetryService} from './catalog-telemetry.service';
 import {CatalogPlaceService} from './catalog-place.service';
@@ -69,6 +70,7 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogTelemetryRawTransferPreview:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();const reader=(ctx as AppContext & {telemetryTransferReader?:TransferReader}).telemetryTransferReader;return previewRawTransfer(ctx.prisma,actor,args.input,reader);},
     catalogTelemetrySourcePreview:async(_p:unknown,args:{input:any},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();if(actor.role!=='ADMIN')throw new DomainError('FORBIDDEN','원천 수집은 관리자 권한이 필요합니다.');const snapshot=await fetchLeaderstepsEvidence(args.input.query);const preview=await new CatalogTelemetryService(ctx.prisma).importPreview({source:snapshot,context:args.input.context},actor);return {...preview,sourceFetch:snapshot.fetch};},
     catalogTelemetryHistory:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).history(args.input,actor);},
     catalogTelemetryImportPreview:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).importPreview(args.input,actor);},
