@@ -6,19 +6,22 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { catalogResolver } from '../../apps/api/src/modules/catalog/catalog.resolver';
-export async function verifyP04Browser(db: any, employee: any, occurrenceId: string, fixture?:any) {
-    if (process.env.P02_TEST_DATABASE !== 'leaders_validation_p02_test')
+export async function verifyP04Browser(db: any, employee: any, occurrenceId: string, fixture?:any, options: { preview?: boolean; mapFailure?: boolean } = {}) {
+    if (!['leaders_validation_p02_test','leaders_validation_p04_preview'].includes(process.env.P02_TEST_DATABASE ?? ''))
         throw Error('Disposable local wrapper required');
+    if (options.preview && (process.env.P04_SCREEN_PREVIEW !== 'enabled' || process.env.P02_TEST_DATABASE !== 'leaders_validation_p04_preview')) throw Error('Dedicated local preview database required');
     const root = path.resolve(import.meta.dirname, '../..'), web = createRequire(path.join(root, 'apps/web/package.json')), api = createRequire(path.join(root, 'apps/api/package.json'));
     const { build } = createRequire(web.resolve('vite'))('esbuild'), puppeteer = api('puppeteer'), { buildSchema, graphql } = api('graphql');
     const dir = path.join(root, 'apps/api/src/schema'), schema = buildSchema(fs.readdirSync(dir).filter(n => n.endsWith('.graphql')).map(n => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n'));
     const rootValue = Object.fromEntries(Object.entries({ ...catalogResolver.Query, ...catalogResolver.Mutation }).map(([name, fn]) => [name, (args: any, ctx: any) => (fn as any)(null, args, ctx)]));
-    const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ApolloClient,ApolloProvider,InMemoryCache,HttpLink}from'@apollo/client';import{DatasetTelemetryWorkspacePage}from'./src/pages/dataset/DatasetTelemetryWorkspacePage';import{AppLayout}from'./src/components/layout/AppLayout';const client=new ApolloClient({link:new HttpLink({uri:window.location.origin+'/graphql'}),cache:new InMemoryCache()});createRoot(document.getElementById('root')).render(<ApolloProvider client={client}><MemoryRouter initialEntries={['/dataset/telemetry']}><Routes><Route element={<AppLayout/>}><Route path='/dataset/telemetry' element={<DatasetTelemetryWorkspacePage/>}/></Route></Routes></MemoryRouter></ApolloProvider>);`, resolveDir: path.join(root, 'apps/web'), loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"test"', 'import.meta.env': '{}' }, plugins: [{ name: 'offline-map-auth', setup(b: any) { b.onResolve({ filter: /features\/auth\/context$|\.\.\/auth\/context$/ }, () => ({ path: 'auth', namespace: 'stub' })); b.onResolve({ filter: /\.\/DatasetPlaceMap$|\.\/DatasetPlaceFormMap$/ }, () => ({ path: 'map', namespace: 'map' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `export const useAuth=()=>({employee:${JSON.stringify({ id: employee.id, name:'로컬 검증 관리자',email:'local@example.invalid',role: 'ADMIN' })}});`, loader: 'js' })); b.onLoad({ filter: /.*/, namespace: 'map' }, () => ({ contents: "export const DatasetPlaceMap=()=>null;export const DatasetPlaceFormMap=()=>null;", loader: 'js' })); } }] });
+    const previewKey = options.mapFailure ? 'synthetic-browser-test-key' : '';
+    const bundle = await build({ stdin: { contents: `import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ApolloClient,ApolloProvider,InMemoryCache,HttpLink}from'@apollo/client';import{DatasetTelemetryWorkspacePage}from'./src/pages/dataset/DatasetTelemetryWorkspacePage';import{DatasetPlaceWorkspacePage}from'./src/pages/dataset/DatasetPlaceWorkspacePage';import{AppLayout}from'./src/components/layout/AppLayout';const client=new ApolloClient({link:new HttpLink({uri:window.location.origin+'/graphql'}),cache:new InMemoryCache()});createRoot(document.getElementById('root')).render(<ApolloProvider client={client}><MemoryRouter initialEntries={['/dataset/telemetry']}><Routes><Route element={<AppLayout/>}><Route path='/dataset/telemetry' element={<DatasetTelemetryWorkspacePage/>}/><Route path='/dataset/places' element={<DatasetPlaceWorkspacePage/>}/><Route path='/dataset/places/new' element={<DatasetPlaceWorkspacePage/>}/><Route path='/dataset/places/:placeId/edit' element={<DatasetPlaceWorkspacePage/>}/><Route path='*' element={<div style={{padding:32}}>검증 화면은 방문·경로·장소 관리만 제공합니다. <a href='/dataset/telemetry'>P04로 돌아가기</a></div>}/></Route></Routes></MemoryRouter></ApolloProvider>);`, resolveDir: path.join(root, 'apps/web'), loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"test"', 'import.meta.env': JSON.stringify({VITE_GOOGLE_MAPS_API_KEY:previewKey}) }, plugins: [{ name: 'offline-map-auth', setup(b: any) { b.onResolve({ filter: /features\/auth\/context$|\.\.\/auth\/context$/ }, () => ({ path: 'auth', namespace: 'stub' })); b.onResolve({ filter: /\.\/DatasetPlaceMap$|\.\/DatasetPlaceFormMap$/ }, () => ({ path: 'map', namespace: 'map' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `export const useAuth=()=>({employee:${JSON.stringify({ id: employee.id, name:'로컬 검증 관리자',email:'local@example.invalid',role: 'ADMIN' })}});`, loader: 'js' })); b.onLoad({ filter: /.*/, namespace: 'map' }, () => ({ contents: "export const DatasetPlaceMap=()=>null;export const DatasetPlaceFormMap=()=>null;", loader: 'js' })); } }] });
     const styles=await web('postcss')([web('tailwindcss')({content:[path.join(root,'apps/web/src/**/*.{ts,tsx}')],theme:{extend:{}},plugins:[]})]).process(fs.readFileSync(path.join(root,'apps/web/src/styles/globals.css'),'utf8'),{from:undefined});
     let failNextDerivation=false;const browserDb=db.$extends({query:{catalogTelemetrySegmentVersion:{async create({args,query}:any){if(failNextDerivation){failNextDerivation=false;throw Error('INJECTED_UI_DERIVATION_FAILURE');}return query(args);}}}});
     const operations: string[] = [];
     const server = createServer(async (req, res) => { try {
         if (req.method === 'POST' && req.url === '/graphql') {
+            if (!req.headers['content-type']?.startsWith('application/json') || req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {res.statusCode=403;res.end('Forbidden');return;}
             const chunks = [];
             let size = 0;
             for await (const chunk of req) {
@@ -44,31 +47,38 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
         }
         else {
             res.setHeader('Content-Type', 'text/html');
-            res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles.css+'</style><div id="root"></div><script src="/bundle.js"></script>');
+            res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles.css+'</style>'+ (options.preview ? '<div style="padding:12px 24px;background:#fff6d9;color:#513b00;font-size:14px">P04 검증 전용 · 별도 로컬 DB · 합성 예시 + 실제 원천 읽기 표본 · 변경은 운영에 반영되지 않습니다. Google 지도 설정은 보류 중입니다.</div>' : '') +'<div id="root"></div><script>'+ (options.preview ? `localStorage.setItem('tour-erp:sidebar-collapsed','false');const k='catalog.telemetry.v1:${encodeURIComponent(employee.id)}:source';if(!sessionStorage.getItem(k))sessionStorage.setItem(k,JSON.stringify({version:1,tab:'visits',filters:{projectId:'ui-project',from:'',to:'',placeId:'',regionId:'',status:''},draftFilters:{projectId:'ui-project',from:'',to:'',placeId:'',regionId:'',status:''},zone:'Asia/Ulaanbaatar',selected:[],mapIds:[],detailId:${JSON.stringify(fixture?.a??'')},policyVersion:'2',scroll:0}));` : '') +'</script><script src="/bundle.js"></script>');
         }
     }
     catch {
         res.statusCode = 500;
         res.end('Local verification failed');
     } });
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve,reject) => { server.once('error',reject);server.listen(options.preview ? 4178 : 0, '127.0.0.1', resolve); });
     const address = server.address() as {
         port: number;
     };
     const origin = `http://127.0.0.1:${address.port}`;
+    if (options.preview) {
+        console.log(`P04_PREVIEW_READY ${origin}/dataset/telemetry`);
+        await new Promise<void>(resolve=>{process.once('SIGINT',resolve);process.once('SIGTERM',resolve);});
+        await new Promise<void>(resolve=>server.close(()=>resolve()));return;
+    }
     let browser;
     try {
         browser = await puppeteer.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
         const page = await browser.newPage();await page.evaluateOnNewDocument(()=>localStorage.setItem('tour-erp:sidebar-collapsed','false'));await page.setViewport({width:1440,height:1050});const errors: string[] = [], external: string[] = [];
         page.on('pageerror', (e: any) => errors.push(e.message));
         await page.setRequestInterception(true);
-        page.on('request', (r: any) => { if (r.url().startsWith(origin + '/') || r.url().startsWith('data:'))
+        page.on('request', (r: any) => { if(options.mapFailure && r.url().startsWith('https://maps.googleapis.com/maps/api/js?')) {r.respond({status:200,contentType:'application/javascript',body:'setTimeout(()=>window.gm_authFailure?.(),0);'});return;} if (r.url().startsWith(origin + '/') || r.url().startsWith('data:'))
             r.continue();
         else {
             external.push(r.url());
             r.abort();
         } });
-        await page.goto(origin+'/dataset/telemetry');await verifyP04OperatorBrowser(page,db,fixture,occurrenceId,()=>{failNextDerivation=true;});
+        await page.goto(origin+'/dataset/telemetry');
+        if(options.mapFailure){await page.waitForSelector('.op-evidence-svg');await page.waitForFunction(()=>document.querySelector('.op-map-foot')?.textContent?.includes('배경 지도 연결 실패'));assert.equal(await page.$$('.gm-err-container').then((v:any[])=>v.length),0);assert.deepEqual(external,[]);console.log('PASS Maps auth failure -> usable coordinate map without external network');return;}
+        await verifyP04OperatorBrowser(page,db,fixture,occurrenceId,()=>{failNextDerivation=true;});
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
         assert.ok(operations.includes('PrepareCatalogCommand') && operations.includes('ExecuteCatalogCommand'));

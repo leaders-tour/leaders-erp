@@ -1,3 +1,5 @@
+import { prepareP04Preview } from './prepare-p04-preview.mjs';
+import { verifyP04RealSource } from './verify-p04-real-source.mjs';
 import { verifyP04RuleApply, verifyP04RuleApplyStaff } from './verify-p04-rule-apply.mjs';
 import { verifyP04Browser } from './verify-p04-browser.mjs';
 import assert from 'node:assert/strict';
@@ -200,7 +202,13 @@ try {
     assert.equal((await service.effective(await db.catalogTelemetrySegment.findUniqueOrThrow({where:{id:s.id}}))).effectiveValid,false,'held occurrence cannot contribute current samples');assert.equal((await service.workspace({},actor)).occurrences.find((r:any)=>r.id===oa)?.needsReview,true);
     const legacyPolicy={values:{...telemetryReviewDraft,recentWeight:1.234567890123456},origin:'LEGACY_HASH_VERIFICATION'};const [stableJson]=await db.$queryRawUnsafe<Array<{content:any}>>('SELECT CAST(? AS JSON) AS content',JSON.stringify(legacyPolicy));const {canonical:legacyCanonical,hash:legacyHash}=await import('../../apps/api/src/modules/catalog/catalog-version.service');await db.catalogTelemetryPolicy.create({data:{version:3,status:'DRAFT',content:stableJson!.content,contentHash:legacyHash(legacyCanonical(stableJson!.content)),employeeId:employee.id}});assert.equal((await service.policy(3)).values.recentWeight,1.234567890123456,'legacy exact fingerprints remain readable');
     await db.catalogTelemetryOccurrence.createMany({data:Array.from({length:501},()=>({id:'pagination-'+id(),physicalKey:createHash('sha256').update(id()).digest('hex'),projectId:'pagination-only',context:ctx}))});const olderFiltered=await service.workspace({placeId:ua.entityId},actor);assert.equal(olderFiltered.occurrences.length,2,'apply place/time/status filters before the 500 matching result cap');assert.ok(olderFiltered.occurrences.some((r:any)=>r.id===uia));assert.equal(olderFiltered.hasMore,false);
+    await verifyP04RealSource(db,bus,service,actor);
+    await verifyP04Browser(db,employee,oa,undefined,{mapFailure:true});
     console.log('PASS P04 local ledger: resend dedup/new visit; DRAFT gate; role approval; preview/no-write/stale protection; raw late update keeps manual attribution; separate durable derivation failure/retry; arrival/departure confirmation; 39min vs confirmed union32min; manual time exclusion with automatic distance recovery; route conditions/direction/buffer; manual unlink protection/reset; explicit multi-source grouping; immutable evidence; actual source contract with absent device/receive clocks; caller scope privacy. No production/external API.');
+    if(process.env.P04_SCREEN_PREVIEW==='enabled') {
+        await prepareP04Preview(db,bus,service,actor);
+        await verifyP04Browser(db,employee,oa,{a:uia},{preview:true});
+    }
 }
 finally {
     await db.$disconnect();
