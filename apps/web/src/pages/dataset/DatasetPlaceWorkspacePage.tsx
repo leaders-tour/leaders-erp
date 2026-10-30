@@ -1,16 +1,17 @@
+import {nextPlaceDraftValues} from '../../features/dataset/place-editor-draft';
+import {PlaceWorkspaceEditor} from './PlaceWorkspaceEditor';
 import { TelemetryPlaceLayers } from './TelemetryPlaceLayers';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/context';
 import { useCatalogWorkspaceCommands } from '../../features/dataset/catalog-workspace-hooks';
-import { usePlaceWorkspace, useParentPlacePreview, useAccommodationEvidence, type PlaceWorkspace } from '../../features/dataset/place-workspace-hooks';
-import { filterPlaceSources, placeCoordinateState, parsePlaceCoordinatePair, placeColumns, placeValues, regionValues, finishPlaceReturn, type WorkspaceSource } from '../../features/dataset/place-workspace';
+import { usePlaceWorkspace, useAccommodationEvidence, type PlaceWorkspace } from '../../features/dataset/place-workspace-hooks';
+import { filterPlaceSources, placeCoordinateState, placeColumns, regionValues, finishPlaceReturn, type WorkspaceSource } from '../../features/dataset/place-workspace';
 import { usePlaceViewState, type PlaceViewState } from '../../features/dataset/place-view-state';
 import { toggleVisibleSelection, allVisibleSelected } from '../../features/dataset/selection';
 import { DatasetButton, DatasetCard, DatasetPageHeader, DatasetPageShell, datasetControlClass as control } from '../../features/dataset/ui';
 import { CATALOG_PLACE_TYPES, PLACE_TYPE_LABEL } from '../../features/dataset/labels';
 import { DatasetPlaceMap } from './DatasetPlaceMap';
-import { DatasetPlaceFormMap } from './DatasetPlaceFormMap';
 import type { CatalogPlaceRow } from '../../features/dataset/hooks';
 const emptyData: PlaceWorkspace = { places: [], regions: [], accommodations: [] };
 const pageSize = 20;
@@ -30,6 +31,7 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
     const [state, setState] = usePlaceViewState(employeeId, scope);
     const data = query.data?.catalogPlaceWorkspace ?? emptyData;
     const [reason, setReason] = useState(''), [regionEdit, setRegionEdit] = useState<string | null>(null), [formNonce, setFormNonce] = useState(0);
+    const continueRegistration = useRef(false);
     const scroll = useRef<HTMLDivElement>(null), restored = useRef(false);
     const editing = location.pathname.endsWith('/new') || location.pathname.endsWith('/edit');
     const token = params.get('returnToken');
@@ -53,12 +55,20 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
     const goList = () => navigate('/dataset/places' + suffix());
     const draftKey = `catalog.placeDraft.v1:${employeeId}:${scope}:${route.placeId ?? 'new'}:${token ?? 'none'}`;
     async function apply() { const receipt = await commands.apply(); if (!receipt || !['SUCCEEDED', 'UNCHANGED'].includes(receipt.status))
-        return; await query.refetch().catch(()=>undefined); if (receipt.operation === 'PLACE_SAVE') {
+        return; const refreshed = await query.refetch().catch(()=>undefined); if (receipt.operation === 'PLACE_SAVE') {
         try {
             sessionStorage.removeItem(draftKey);
         }
         catch { }
         const id = receipt.result.entityId;
+        if (continueRegistration.current && !token) {
+            const saved = refreshed?.data.catalogPlaceWorkspace.places.find(row => row.id === id);
+            if (!saved) { continueRegistration.current = false; patch({detailId:id}); goList(); return; }
+            const content = nextPlaceDraftValues(saved);
+            const nextKey = `catalog.placeDraft.v1:${employeeId}:${scope}:new:none`;
+            try {sessionStorage.setItem(nextKey,JSON.stringify({version:1,baseVersion:null,content}));} catch {continueRegistration.current=false;goList();return;}
+            continueRegistration.current=false;setReason('');setFormNonce(n=>n+1);navigate('/dataset/places/new'+suffix());return;
+        }
         if (token) {
             try {
                 navigate(finishPlaceReturn(token, employeeId, id));
@@ -69,7 +79,7 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
             }
         }
         else {
-            patch({ detailId: id });
+            patch({ detailId: id, mapId: id });
             goList();
         }
     }
@@ -102,9 +112,9 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
     const selectClass = control + ' !block !h-11 !w-full !min-w-0 !rounded-lg !text-sm';
     const selectedPlace = data.places.find(row => row.id === state.mapId);
     return <DatasetPageShell><div className="mx-auto grid max-w-[1600px] gap-5">
-  <DatasetPageHeader breadcrumb="일정 데이터 관리 / 장소 · 지역 · 경로" title={editing ? '장소 등록 · 편집' : '장소 관리 · 지도'} description={editing ? '장소의 위치와 연결 정보를 확인하고 변경 내용을 저장합니다.' : '지도에서 장소를 찾고, 지역과 연결 정보를 함께 확인하세요.'} actions={!editing ? <><DatasetButton onClick={() => navigate('/dataset/telemetry')}>방문 · 이동 확인</DatasetButton><DatasetButton variant="primary" className="!bg-slate-900 !text-white" onClick={() => navigate('/dataset/places/new' + suffix())}>+ 장소 등록</DatasetButton></> : undefined}/>
-  {(editing || regionEdit) && <label className={fields}>변경 사유<input aria-label="변경 사유" className={selectClass} value={reason} onChange={e => setReason(e.target.value)} placeholder="어떤 내용을 왜 변경하는지 입력해주세요"/></label>}
-  {query.error ? <p role="alert">자료 조회 오류: {query.error.message}<DatasetButton onClick={() => void query.refetch()}>다시 조회</DatasetButton></p> : query.loading ? <p role="status">장소를 불러오는 중입니다…</p> : editing ? (route.placeId && !source ? <p role="alert">장소가 없거나 기준 이관이 필요합니다.<DatasetButton onClick={goList}>목록 복귀</DatasetButton></p> : <PlaceEditor key={`${draftKey}:${formNonce}`} source={source} data={data} draftKey={draftKey} disabled={commands.loading || !reason.trim()} onPlan={(values, parentChoice) => void commands.plan('PLACE_SAVE', { kind: 'PLACE', entityId: source?.id ?? null, expectedVersionNumber: values.baseVersion, values: values.content, reason, ...(parentChoice ? { parentChoice } : {}) })} onCancel={cancel} onReload={() => { try { sessionStorage.removeItem(draftKey); } catch { } void query.refetch().then(() => setFormNonce(n => n + 1)).catch(()=>undefined); }}/>) : <>
+  <DatasetPageHeader breadcrumb="일정 데이터 관리 / 장소 · 지역 · 경로" title={editing ? (source ? '장소 편집' : '장소 등록') : '장소 관리 · 지도'} description={editing ? '장소의 위치와 연결 정보를 확인하고 변경 내용을 저장합니다.' : '지도에서 장소를 찾고, 지역과 연결 정보를 함께 확인하세요.'} actions={!editing ? <><DatasetButton onClick={() => navigate('/dataset/telemetry')}>방문 · 이동 확인</DatasetButton><DatasetButton variant="primary" className="!bg-slate-900 !text-white" onClick={() => navigate('/dataset/places/new' + suffix())}>+ 장소 등록</DatasetButton></> : undefined}/>
+  {!editing && regionEdit && <label className={fields}>변경 사유<input aria-label="변경 사유" className={selectClass} value={reason} onChange={e => setReason(e.target.value)} placeholder="어떤 내용을 왜 변경하는지 입력해주세요"/></label>}
+  {query.error ? <p role="alert">자료 조회 오류: {query.error.message}<DatasetButton onClick={() => void query.refetch()}>다시 조회</DatasetButton></p> : query.loading ? <p role="status">장소를 불러오는 중입니다…</p> : editing ? (route.placeId && !source ? <p role="alert">장소가 없거나 기준 이관이 필요합니다.<DatasetButton onClick={goList}>목록 복귀</DatasetButton></p> : <PlaceWorkspaceEditor key={`${draftKey}:${formNonce}`} source={source} data={data} draftKey={draftKey} reason={reason} onReason={setReason} loading={commands.loading} allowContinue={!token} preview={commands.preview?.operation==='PLACE_SAVE'} onConfirm={() => void apply()} onDiscard={commands.discardPreview} onPlan={(values, parentChoice, next) => {continueRegistration.current=next;commands.discardPreview();void commands.plan('PLACE_SAVE', { kind: 'PLACE', entityId: source?.id ?? null, expectedVersionNumber: values.baseVersion, values: values.content, reason, ...(parentChoice ? { parentChoice } : {}) });}} onCancel={() => {commands.discardPreview();cancel();}} onReload={() => { commands.discardPreview();try { sessionStorage.removeItem(draftKey); } catch { } void query.refetch().then(() => setFormNonce(n => n + 1)).catch(()=>undefined); }}/>) : <>
   <div className="flex flex-wrap items-center justify-between gap-3"><nav aria-label="장소 관리 화면" className="flex gap-2"><DatasetButton aria-pressed={state.tab === 'places'} variant={state.tab === 'places' ? 'primary' : 'ghost'} onClick={() => patch({ tab: 'places' })}>장소</DatasetButton><DatasetButton aria-pressed={state.tab === 'regions'} variant={state.tab === 'regions' ? 'primary' : 'ghost'} onClick={() => patch({ tab: 'regions' })}>지역 · 권역</DatasetButton></nav><div className="flex gap-2"><DatasetButton aria-pressed={!wideTable} variant={!wideTable ? 'soft' : 'ghost'} onClick={() => setWideTable(false)}>지도 + 목록</DatasetButton><DatasetButton aria-pressed={wideTable} variant={wideTable ? 'soft' : 'ghost'} onClick={() => setWideTable(true)}>표 넓게 보기</DatasetButton></div></div>
   <DatasetCard className="!rounded-xl p-5"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
    <label className={fields + ' xl:col-span-2'}>장소 검색<input aria-label="장소 검색" placeholder="장소 이름 · 지역 별칭 · ID로 검색" className={selectClass} value={state.filters.search} onChange={e => filter('search', e.target.value)}/></label>
@@ -133,53 +143,9 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
   {detail ? <section aria-label="선택 장소 상세" className="rounded-xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs font-semibold text-violet-700">선택 장소</p><h2 className="text-xl font-semibold text-slate-900">{detail.content.name}</h2><p className="mt-2 text-sm text-slate-500">{cell(detail,'country')} / {cell(detail,'regions')} · {cell(detail,'type')}</p></div><div className="flex gap-2"><DatasetButton onClick={() => patch({ detailId: null })}>상세 닫기</DatasetButton><DatasetButton variant="primary" onClick={() => navigate(`/dataset/places/${detail.id}/edit` + suffix())}>장소 편집</DatasetButton></div></div><div className="mt-5 grid gap-3 md:grid-cols-2"><div className="rounded-lg bg-emerald-50 p-4"><h3 className="text-sm font-semibold text-emerald-900">방문 판정 범위</h3><p className="mt-2 text-sm text-emerald-900">반경 {detail.content.visitRadiusM == null ? '미정' : `${detail.content.visitRadiusM}m`} · 최소 체류 {detail.content.visitMinStayMinutes == null ? '미정' : `${detail.content.visitMinStayMinutes}분`}</p><p className="mt-2 text-xs leading-5 text-emerald-800">장소 위치와 방문 판정은 별도로 관리합니다.</p></div><div className="rounded-lg bg-slate-50 p-4"><h3 className="text-sm font-semibold text-slate-900">연결 정보</h3><p className="mt-2 text-sm text-slate-600">{detail.content.parentPlaceId ? `상위 장소 · ${data.places.find(row => row.id === detail.content.parentPlaceId)?.content.name ?? '이름 확인 필요'}` : '독립 장소'}</p><p className="mt-2 text-sm text-slate-600">{cell(detail,'accommodation')}</p></div></div><details className="mt-4 border-t border-slate-100 pt-4"><summary className="cursor-pointer py-2 text-sm font-medium text-slate-600">위치 · 연결 숙소 · 저장 정보 자세히 보기</summary><PlaceDetail source={detail} filters={state.rateFilters} setFilters={rateFilters => patch({ rateFilters })} onEdit={() => navigate(`/dataset/places/${detail.id}/edit` + suffix())} returnTo={location.pathname + location.search}/></details></section> : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">지도 핀이나 장소 이름을 선택하면 여기에 상세 정보가 표시됩니다.</p>}
   <details className="text-sm text-slate-500"><summary className="cursor-pointer py-3">고급 관리</summary><Link className="inline-block py-3 text-violet-700 underline" to="/dataset/workspace">버전 작업공간 열기</Link></details>
   </>}
-  {commands.preview ? <DatasetCard className="my-4 p-4"><h2>저장 전 고정 비교안</h2><p>비교 후 입력을 변경했다면 미리보기를 다시 만들어주세요.</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(commands.preview.payload, null, 2)}</pre><DatasetButton disabled={commands.loading} onClick={() => void apply()}>비교안 저장</DatasetButton></DatasetCard> : null}
+  {commands.preview && commands.preview.operation !== 'PLACE_SAVE' ? <DatasetCard className="my-4 p-4"><h2>저장 전 고정 비교안</h2><p>비교 후 입력을 변경했다면 미리보기를 다시 만들어주세요.</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(commands.preview.payload, null, 2)}</pre><DatasetButton disabled={commands.loading} onClick={() => void apply()}>비교안 저장</DatasetButton></DatasetCard> : null}
   {commands.message ? <p role="status">{commands.message}</p> : null}
  </div></DatasetPageShell>;
-}
-function PlaceEditor({ source, data, draftKey, disabled, onPlan, onCancel, onReload }: {
-    source: WorkspaceSource | null;
-    data: PlaceWorkspace;
-    draftKey: string;
-    disabled: boolean;
-    onPlan: (draft: any, choice: any) => void;
-    onCancel: () => void;
-    onReload: () => void;
-}) {
-    const [draft, setDraft] = useState(() => { try {
-        const saved = JSON.parse(sessionStorage.getItem(draftKey) ?? 'null');
-        if (saved?.version === 1)
-            return saved;
-    }
-    catch { } return { version: 1, baseVersion: source?.version ?? null, content: placeValues(source) }; });
-    const v = draft.content;const[pasteCoordinates,setPasteCoordinates]=useState(''),[coordinateError,setCoordinateError]=useState<string|null>(null);
-    const [previewParent, parentState] = useParentPlacePreview();
-    const [candidate, setCandidate] = useState<any>(null), [apply, setApply] = useState<string[]>([]), [showMap, setShowMap] = useState(false);
-    useEffect(() => { try {
-        sessionStorage.setItem(draftKey, JSON.stringify(draft));
-    }
-    catch { } }, [draftKey, draft]);
-    const patch = (value: Record<string, unknown>) => setDraft((old: any) => ({ ...old, content: { ...old.content, ...value } }));
-    const effectiveAccommodationId=apply.includes('accommodationId')?candidate?.candidates.accommodationId.after:v.accommodationId;
-    const linked = data.places.filter(row => row.id !== source?.id && effectiveAccommodationId && row.content.accommodationId === effectiveAccommodationId);
-    return <DatasetCard className="my-4 grid gap-3 p-4"><h2>장소 초안 · 기준 {draft.baseVersion ?? '신규'}</h2><p>부모 좌표는 복사하지 않습니다. 분류/숙소 후보는 비교 후 선택한 항목만 반영합니다.</p><DatasetButton onClick={onReload}>저장 기준 다시 조회 · 초안 초기화</DatasetButton>
-  <label>장소명<input aria-label="장소명" className={control} value={v.name} onChange={e => patch({ name: e.target.value })}/></label>
-  <label>유형<select aria-label="장소 유형" className={control} value={v.placeType} onChange={e => patch({ placeType: e.target.value })}>{CATALOG_PLACE_TYPES.map(t => <option key={t} value={t}>{PLACE_TYPE_LABEL[t]}</option>)}</select></label>{v.placeType === 'OTHER' ? <label>기타 유형명<input className={control} value={v.otherTypeLabel ?? ''} onChange={e => patch({ otherTypeLabel: e.target.value || null })}/></label> : null}
-  <label>국가<input aria-label="장소 국가" className={control} value={v.country} onChange={e => patch({ country: e.target.value, countryOrigin: 'DIRECT', countryParent: null })}/></label>
-  <label>부모 장소<select aria-label="부모 장소" className={control} value={v.parentPlaceId ?? ''} onChange={e => { patch({ parentPlaceId: e.target.value || null }); setCandidate(null); setApply([]); }}><option value="">연결 해제</option>{data.places.filter(row => row.id !== source?.id).map(row => <option key={row.id} value={row.id}>{row.content.name} · {row.id}</option>)}</select></label>
-  <DatasetButton onClick={() => patch({ countryOrigin: 'DIRECT', countryParent: null, classification: { mode: v.parentPlaceId ? 'EXCEPTION' : 'DIRECT', parentId: null, parentVersion: null }, accommodationParent: null })}>현재 값 직접 지정으로 유지</DatasetButton><DatasetButton disabled={!v.parentPlaceId || parentState.loading} onClick={() => void previewParent({ variables: { parentId: v.parentPlaceId, current: v } }).then(result => { setCandidate(result.data?.catalogParentPlacePreview); setApply([]); }).catch(()=>undefined)}>부모 변경 후보 비교</DatasetButton>
-  {parentState.error ? <p role="alert">부모 후보 조회 오류</p> : null}{candidate ? <div><pre className="text-xs">{JSON.stringify(candidate.candidates, null, 2)}</pre>{['country', 'regionIds', 'accommodationId'].map(key => <label key={key} className="mr-4"><input aria-label={`부모 ${key} 적용`} type="checkbox" checked={apply.includes(key)} onChange={e => setApply(old => e.target.checked ? [...old, key] : old.filter(v => v !== key))}/>{key} 선택 적용</label>)}</div> : null}
-  <fieldset><legend>복수 지역 분류 · ID 기준</legend>{data.regions.map(row => <label key={row.id} className="mr-4"><input aria-label={`분류 ${row.content.name}`} type="checkbox" checked={v.regionIds.includes(row.id)} onChange={e => patch({ regionIds: e.target.checked ? [...v.regionIds, row.id] : v.regionIds.filter((id: string) => id !== row.id), classification: { mode: v.parentPlaceId ? 'EXCEPTION' : 'DIRECT', parentId: null, parentVersion: null } })}/>{row.content.name}</label>)}<DatasetButton onClick={() => patch({ regionIds: [], classification: { mode: 'CLEARED', parentId: null, parentVersion: null } })}>분류 명시 해제</DatasetButton><p>분류 출처: {v.classification.mode==='UNKNOWN'?'원천 미확인':v.classification.mode} {v.classification.parentId ?? ''} {v.classification.parentVersion ?? ''}</p></fieldset>
-  <label>실제 숙소 연결<select aria-label="숙소 원본" className={control} value={v.accommodationId ?? ''} onChange={e => patch({ accommodationId: e.target.value || null, accommodationParent: null, lodgingRole: e.target.value ? (v.lodgingRole ?? 'REPRESENTATIVE') : null })}><option value="">연결 해제</option>{data.accommodations.map(row => <option key={row.id} value={row.id}>{row.name} · {row.id}</option>)}</select></label>
-  {(v.accommodationId || (apply.includes('accommodationId') && candidate?.candidates.accommodationId.after)) ? <><label>연결 용도<select aria-label="숙소 연결 용도" className={control} value={v.lodgingRole ?? ''} onChange={e => patch({ lodgingRole: e.target.value||null })}><option value="">용도 선택</option>{['REPRESENTATIVE', 'ENTRANCE', 'PICKUP', 'MEETING', 'RESTAURANT', 'OTHER'].map(value => <option key={value} value={value}>{roleLabels[value]??value}</option>)}</select></label><p>기존 연결 장소 {linked.length}건 · 자동 병합하지 않습니다.</p>{linked.map(row => <p key={row.id}>{row.content.name} · {row.id} · {row.content.lodgingRole ?? '용도 미검토'}</p>)}</> : null}
-  <label>위도<input aria-label="위도" type="number" step="any" className={control} value={v.latitude ?? ''} onChange={e => patch({ latitude: e.target.value === '' ? null : Number(e.target.value), coordinateProvenance: { origin: 'MANUAL', sourceId: null, note: '직접 입력' } })}/></label><label>경도<input aria-label="경도" type="number" step="any" className={control} value={v.longitude ?? ''} onChange={e => patch({ longitude: e.target.value === '' ? null : Number(e.target.value), coordinateProvenance: { origin: 'MANUAL', sourceId: null, note: '직접 입력' } })}/></label>
-  <label>좌표 쌍 붙여넣기<input aria-label="좌표 쌍" className={control} value={pasteCoordinates} onChange={e=>setPasteCoordinates(e.target.value)}/></label><DatasetButton onClick={()=>{const pair=parsePlaceCoordinatePair(pasteCoordinates);if(!pair){setCoordinateError('유효한 위도, 경도 두 값을 입력해주세요.');return;}patch({...pair,coordinateProvenance:{origin:'PASTE',sourceId:null,note:'좌표 쌍 붙여넣기'}});setCoordinateError(null);}}>좌표 쌍 적용</DatasetButton>{coordinateError?<p role="alert">{coordinateError}</p>:null}
-  <DatasetButton onClick={() => patch({ latitude: null, longitude: null, coordinateProvenance: { origin: 'MANUAL', sourceId: null, note: '좌표 명시 해제' } })}>좌표 해제</DatasetButton>
-  <label>입력 출처<select aria-label="좌표 출처" className={control} value={v.coordinateProvenance.origin} onChange={e => patch({ coordinateProvenance: { ...v.coordinateProvenance, origin: e.target.value } })}>{['UNKNOWN', 'MAP', 'MANUAL', 'PASTE', 'IMPORT', 'SAMPLE', 'VISIT', 'CATALOG'].map(value => <option key={value} value={value}>{originLabels[value]}</option>)}</select></label><label>원천 ID<input aria-label="좌표 원천 ID" className={control} value={v.coordinateProvenance.sourceId ?? ''} onChange={e => patch({ coordinateProvenance: { ...v.coordinateProvenance, sourceId: e.target.value || null } })}/></label>
-  <DatasetButton onClick={() => setShowMap(old => !old)}>지도에서 좌표 지정</DatasetButton>{showMap ? <div className="h-80"><DatasetPlaceFormMap relatedPlaces={[]} latitude={placeCoordinateState(v)==='PRESENT'?v.latitude:null} longitude={placeCoordinateState(v)==='PRESENT'?v.longitude:null} focus={null} clickableIcons={false} onPick={(latitude, longitude) => patch({ latitude, longitude, coordinateProvenance: { origin: 'MAP', sourceId: null, note: '지도 지정' } })}/></div> : null}
-  <label>표시명<input aria-label="표시명" className={control} value={v.displayName ?? ''} onChange={e => patch({ displayName: e.target.value || null })}/></label><label>내부 메모<textarea aria-label="장소 메모" className={control} value={v.internalNote ?? ''} onChange={e => patch({ internalNote: e.target.value || null })}/></label>
-  <div className="flex gap-3"><DatasetButton onClick={onCancel}>취소 · 초안 유지</DatasetButton><DatasetButton disabled={disabled || !v.name.trim()} onClick={() => onPlan(draft, candidate && apply.length ? { expectedParentVersion: candidate.parentVersion, apply } : null)}>장소 저장 미리보기</DatasetButton></div>
- </DatasetCard>;
 }
 function RegionWorkspace({ draftScope, data, editing, setEditing, disabled, onPlan }: {
     draftScope: string;

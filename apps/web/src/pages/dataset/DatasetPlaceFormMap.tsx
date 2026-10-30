@@ -8,6 +8,8 @@ import { DEFAULT_GOOGLE_MAP_TYPE_ID, useGoogleMapsLoader } from '../../lib/googl
 
 const DEFAULT_CENTER = { lat: 47.8512, lng: 106.912 };
 const CONTAINER_STYLE = { width: '100%', height: '100%' };
+const EMPTY_PLACES: CatalogPlaceRow[] = [];
+const EMPTY_VISITS: GuidePlaceVisitRow[] = [];
 
 export interface PlaceFormMapFocus {
   lat: number;
@@ -18,6 +20,8 @@ export interface PlaceFormMapFocus {
 
 interface DatasetPlaceFormMapProps {
   relatedPlaces: CatalogPlaceRow[];
+  pickEnabled?: boolean;
+  defaultSatellite?: boolean;
   existingPlaces?: CatalogPlaceRow[];
   latitude: number | null;
   longitude: number | null;
@@ -34,12 +38,14 @@ interface DatasetPlaceFormMapProps {
 
 export function DatasetPlaceFormMap({
   relatedPlaces,
-  existingPlaces = [],
+  pickEnabled = true,
+  defaultSatellite = true,
+  existingPlaces = EMPTY_PLACES,
   latitude,
   longitude,
   focus,
   visitRadiusM,
-  visits = [],
+  visits = EMPTY_VISITS,
   selectedVisitId = null,
   clickableIcons = true,
   onPick,
@@ -49,7 +55,7 @@ export function DatasetPlaceFormMap({
 }: DatasetPlaceFormMapProps): JSX.Element {
   const { isLoaded, loadError } = useGoogleMapsLoader();
   const mapRef = useRef<google.maps.Map | null>(null);
-  const [satellite, setSatellite] = useState(true);
+  const [satellite, setSatellite] = useState(defaultSatellite);
   const mapTypeId = satellite ? DEFAULT_GOOGLE_MAP_TYPE_ID : 'roadmap';
 
   const relatedMarkers = useMemo(
@@ -97,6 +103,7 @@ export function DatasetPlaceFormMap({
       bounds.extend({ lat: row.latitude as number, lng: row.longitude as number });
     }
     map.fitBounds(bounds, 64);
+    if (relatedMarkers.length === 1) google.maps.event.addListenerOnce(map, 'idle', () => {if ((map.getZoom() ?? 0) > 16) map.setZoom(16);});
   }, [existingMarkers, focus, hasDraft, latitude, longitude, relatedMarkers, visits]);
 
   useEffect(() => {
@@ -129,8 +136,12 @@ export function DatasetPlaceFormMap({
       onLoad={(map) => {
         mapRef.current = map;
         map.setMapTypeId(mapTypeId);
+        if (focus) {map.panTo(focus);map.setZoom(focus.zoom ?? 15);}
+        else if (hasDraft) {map.panTo({lat:latitude,lng:longitude});map.setZoom(16);}
+        else if (relatedMarkers.length) {const bounds=new google.maps.LatLngBounds();for(const row of relatedMarkers)bounds.extend({lat:row.latitude as number,lng:row.longitude as number});map.fitBounds(bounds,64);if(relatedMarkers.length===1)google.maps.event.addListenerOnce(map,'idle',()=>{if((map.getZoom()??0)>16)map.setZoom(16);});}
       }}
       onClick={(event) => {
+        if (!pickEnabled) return;
         const lat = event.latLng?.lat();
         const lng = event.latLng?.lng();
         if (lat == null || lng == null) return;
@@ -148,7 +159,7 @@ export function DatasetPlaceFormMap({
         mapTypeControl: false,
         fullscreenControl: false,
         clickableIcons,
-        draggableCursor: 'crosshair',
+        draggableCursor: pickEnabled ? 'crosshair' : undefined,
         styles: satellite
           ? undefined
           : [{ featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] }],
@@ -218,8 +229,9 @@ export function DatasetPlaceFormMap({
       {hasDraft ? (
         <MarkerF
           position={{ lat: latitude, lng: longitude }}
-          draggable
+          draggable={pickEnabled}
           onDragEnd={(event) => {
+            if (!pickEnabled) return;
             const lat = event.latLng?.lat();
             const lng = event.latLng?.lng();
             if (lat == null || lng == null) return;
