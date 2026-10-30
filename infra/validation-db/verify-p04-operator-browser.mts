@@ -76,6 +76,7 @@ export async function verifyP04OperatorBrowser(page: any, db: any, fixture: any,
     const writesBeforeMap=await db.catalogCommandRequest.count();
     assert.equal((await page.$$eval('line[data-track-id]',(lines:any[])=>new Set(lines.map(l=>l.dataset.trackId)).size)),2,'two independent physical tracks rendered');
     await page.click(`[data-route-card="${fixture.secondRouteId}"] input`);
+    await page.waitForFunction(()=>new Set([...document.querySelectorAll<SVGLineElement>('line[data-track-id]')].map(l=>l.dataset.trackId)).size===1);
     assert.equal((await page.$$eval('line[data-track-id]',(lines:any[])=>new Set(lines.map(l=>l.dataset.trackId)).size)),1,'hide one route without hiding another');
     await page.click(`[data-route-card="${fixture.secondRouteId}"] .op-route-focus`);
     assert.equal(await page.$eval('[aria-label="이동 기록"]',(el:any)=>el.value),fixture.secondSegmentId,'card focuses its physical observation');
@@ -86,6 +87,7 @@ export async function verifyP04OperatorBrowser(page: any, db: any, fixture: any,
     assert.equal(await page.$eval('[aria-label="이동 기록"]',(el:any)=>el.value),fixture.secondSegmentId,'map line focuses physical observation');
     await page.click(`[data-route-card="${fixture.secondRouteId}"] input`);
     await page.click(`[data-route-card="${fixture.routeId}"] input`);
+    await page.waitForFunction(()=>document.querySelectorAll('line[data-track-id]').length===0);
     assert.equal(await page.$$eval('line[data-track-id]',(lines:any[])=>lines.length),0,'hiding all tracks keeps map empty');
     await page.reload();await wait();await page.waitForSelector(`[data-route-card="${fixture.routeId}"]`);
     assert.equal(await page.$$eval('line[data-track-id]',(lines:any[])=>lines.length),0,'all-hidden choice survives reload');

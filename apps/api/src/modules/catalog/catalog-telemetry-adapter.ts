@@ -6,8 +6,9 @@ const text = (value: unknown) => typeof value === 'string' && value ? value : nu
 export function adaptLeaderstepsEvidence(input: {
     visits: Record<string, unknown>[];
     logs: Record<string, unknown>[];
+    projects?: Record<string, unknown>[];
 }) {
-    if (!Array.isArray(input.visits) || !Array.isArray(input.logs) || input.visits.length > 20 || input.logs.length > 4000)
+    if (!Array.isArray(input.visits) || !Array.isArray(input.logs) || input.visits.length > 20 || input.logs.length > 4000 || input.projects !== undefined && (!Array.isArray(input.projects) || input.projects.length > 20))
         throw new DomainError('LIMIT_EXCEEDED', '한 번에 방문20개/GPS4000개까지 원천 범위를 나눠주세요.');
     return input.visits.map(visit => {
         const eventId = text(visit.id), projectId = text(visit.project_id), sourceUserId = text(visit.user_id);
@@ -15,7 +16,8 @@ export function adaptLeaderstepsEvidence(input: {
             throw new DomainError('SOURCE_CONTRACT_MISSING', '방문 원천의 id/project_id/user_id가 필요합니다.');
         const points: TelemetryPoint[] = input.logs.filter(row => row.project_id === projectId && row.user_id === sourceUserId).map(row => { const id = text(row.client_id); if (!id)
             throw new DomainError('SOURCE_CONTRACT_MISSING', 'GPS 원천 client_id가 없습니다.'); return { eventId: id, at: number(row.timestamp), lat: number(row.lat), lng: number(row.lng), accuracyM: number(row.accuracy), deviceId: null, sourceUserId }; });
-        const event: TelemetryRawEvent = { source: 'leadersteps.place_visits', eventId, raw: { visit, locationLogs: input.logs.filter(row => row.project_id === projectId && row.user_id === sourceUserId) }, startedAt: number(visit.started_at), endedAt: number(visit.ended_at), lat: number(visit.center_lat), lng: number(visit.center_lng), deviceId: null, sourceUserId, sourceCreatedAt: text(visit.created_at), sourceReceivedAt: null, points };
+        const sourceProject = input.projects?.find(row => row.id === projectId);
+        const event: TelemetryRawEvent = { source: 'leadersteps.place_visits', eventId, raw: { visit, ...(sourceProject ? { sourceProject, projectName: text(sourceProject.name) } : {}), locationLogs: input.logs.filter(row => row.project_id === projectId && row.user_id === sourceUserId) }, startedAt: number(visit.started_at), endedAt: number(visit.ended_at), lat: number(visit.center_lat), lng: number(visit.center_lng), deviceId: null, sourceUserId, sourceCreatedAt: text(visit.created_at), sourceReceivedAt: null, points };
         return { projectId, event };
     });
 }
@@ -32,13 +34,14 @@ export async function fetchLeaderstepsEvidence(input: {
     if (!injected && process.env.CATALOG_TELEMETRY_LIVE_READ !== 'enabled')
         throw new DomainError('LIVE_SOURCE_NOT_VERIFIED', '실제 원천 API/필드 지원 확인 전에는 네트워크 수집을 실행하지 않습니다. 보존된 원천 자료로 검토해주세요.');
     const provider = injected ?? (await import('../../lib/supabase')).getSupabaseAdminClient();
-    const [visits, logs] = await Promise.all([
+    const [visits, logs, projects] = await Promise.all([
         provider.from('place_visits').select('id,user_id,project_id,segment_id,center_lat,center_lng,started_at,ended_at,duration_ms,description,pin_type,created_at').in('project_id', input.projectIds).lte('started_at', to).gte('ended_at', from).order('started_at', { ascending: true }).order('id', { ascending: true }).limit(21),
-        provider.from('location_logs').select('client_id,user_id,project_id,lat,lng,accuracy,timestamp,provider_id,source,created_at').in('project_id', input.projectIds).gte('timestamp', from - input.marginMinutes * 60000).lte('timestamp', to + input.marginMinutes * 60000).order('timestamp', { ascending: true }).order('client_id', { ascending: true }).limit(4001)
+        provider.from('location_logs').select('client_id,user_id,project_id,lat,lng,accuracy,timestamp,provider_id,source,created_at').in('project_id', input.projectIds).gte('timestamp', from - input.marginMinutes * 60000).lte('timestamp', to + input.marginMinutes * 60000).order('timestamp', { ascending: true }).order('client_id', { ascending: true }).limit(4001),
+        provider.from('projects').select('id,name,started_at,ended_at').in('id', input.projectIds).limit(20)
     ]);
-    if (visits.error || logs.error)
+    if (visits.error || logs.error || projects.error)
         throw new DomainError('EXTERNAL_SERVICE_ERROR', '원천 읽기에 실패했습니다. 저장/판정은 변경하지 않았습니다.');
     if ((visits.data?.length ?? 0) > 20 || (logs.data?.length ?? 0) > 4000)
         throw new DomainError('LIMIT_EXCEEDED', '자료를 생략하지 않습니다. 기간/프로젝트를 더 작게 나눠주세요.');
-    return { visits: visits.data ?? [], logs: logs.data ?? [], fetch: { requestedFrom: input.from, requestedTo: input.to, marginMinutes: input.marginMinutes, readAt: new Date().toISOString(), sourceReceivedAt: null, deviceId: null, upstreamVersion: 'UNAVAILABLE' } };
+    return { visits: visits.data ?? [], logs: logs.data ?? [], projects: projects.data ?? [], fetch: { requestedFrom: input.from, requestedTo: input.to, marginMinutes: input.marginMinutes, readAt: new Date().toISOString(), sourceReceivedAt: null, deviceId: null, upstreamVersion: 'UNAVAILABLE' } };
 }

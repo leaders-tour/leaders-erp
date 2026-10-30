@@ -138,6 +138,7 @@ try {
     assert.equal(adapted[0].event.points[0].accuracyM, 5);
     assert.equal(adapted[0].event.points[0].deviceId, null);
     assert.deepEqual((adapted[0].event.raw as any).locationLogs, rawPayload.logs);
+    const namedSource={...rawPayload,projects:[{id:'source-project',name:'실제 원천 이름 계약',started_at:minute(-10),ended_at:minute(49)}]};const named=adaptLeaderstepsEvidence(namedSource);assert.equal((named[0]!.event.raw as any).projectName,'실제 원천 이름 계약');assert.deepEqual((named[0]!.event.raw as any).sourceProject,namedSource.projects[0]);assert.deepEqual((named[0]!.event.raw as any).visit,rawPayload.visits[0]);
     const beforeImport = await db.catalogTelemetryOccurrence.count();
     const importPreview = await service.importPreview({ source: rawPayload, context: ctx }, actor);
     assert.equal(await db.catalogTelemetryOccurrence.count(), beforeImport);
@@ -149,11 +150,12 @@ try {
     await assert.rejects(other.preview('GPS_DECIDE', { id: privateId, policyVersion: 2, reason: 'private preview' }), (e: any) => e.code === 'NOT_FOUND');
     assert.ok(!(await service.workspace({}, await other.resolvedActor())).occurrences.some((o: any) => o.id === privateId));
     const sourceCalls: any[] = [];
-    const provider = { from(table: string) { const q: any = { then(resolve: any) { return Promise.resolve({ data: table === 'place_visits' ? rawPayload.visits : rawPayload.logs, error: null }).then(resolve); } }; for (const method of ['select', 'in', 'lte', 'gte', 'order', 'limit'])
+    const provider = { from(table: string) { const q: any = { then(resolve: any) { return Promise.resolve({ data: table === 'place_visits' ? rawPayload.visits : table === 'projects' ? namedSource.projects : rawPayload.logs, error: null }).then(resolve); } }; for (const method of ['select', 'in', 'lte', 'gte', 'order', 'limit'])
             q[method] = (...args: any[]) => { sourceCalls.push([table, method, ...args]); return q; }; return q; } };
     const request = { projectIds: ['source-project'], from: '2026-10-29T00:00:00Z', to: '2026-10-29T02:00:00Z', marginMinutes: 10 };
     const fetched = await fetchLeaderstepsEvidence(request, provider);
     assert.equal(fetched.visits.length, 1);
+    assert.deepEqual(fetched.projects,namedSource.projects);assert.equal((adaptLeaderstepsEvidence(fetched)[0]!.event.raw as any).projectName,'실제 원천 이름 계약');
     assert.equal(fetched.fetch.deviceId, null);
     assert.ok(sourceCalls.some(c => c[0] === 'location_logs' && c[1] === 'select' && c[2].includes('accuracy')));
     assert.ok(sourceCalls.some(c => c[0] === 'location_logs' && c[1] === 'gte' && c[3] === Date.parse(request.from) - 600000));
