@@ -97,6 +97,7 @@ export class CatalogPinnedService{
     return this.atomic(async service=>{
       if(Object.keys(data.values).some(field=>!ownFields[data.kind].includes(field)))throw new DomainError('VALIDATION_FAILED','내용 명령으로 ID·참조·구성·상태를 변경할 수 없습니다.');
       const {version,rows}=await service.retained(data.kind,data.entityId,data.expectedVersionNumber);
+      if(data.kind==='ELEMENT'&&'elementDefinition' in (version.content as Record<string,unknown>)&&'kind' in data.values)throw new DomainError('VALIDATION_FAILED','행동 유형은 일정요소 편집의 ELEMENT_SAVE에서 변경해주세요.');
       const merged={...(version.content as Record<string,unknown>),...data.values};
       const validated=validators[data.kind].safeParse(merged);
       if(!validated.success)throw createValidationError('원본의 최종 내용이 올바르지 않습니다.',validated.error);

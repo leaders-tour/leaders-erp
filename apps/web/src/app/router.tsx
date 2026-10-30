@@ -217,7 +217,7 @@ export const router = createBrowserRouter([
         element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
       },
       {
-        path: 'dataset/elements',
+        path: 'dataset/elements/:elementId?',
         element: <RequireStaffOrAbove><DatasetElementsPage /></RequireStaffOrAbove>,
       },
       {

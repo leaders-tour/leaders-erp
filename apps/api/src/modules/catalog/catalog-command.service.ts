@@ -56,7 +56,7 @@ export class CatalogCommandService {
       for(const item of Object.values(row))collect(item,depth+1);
     };collect(payload);
     const values=payload.values as Record<string,unknown>|undefined;
-    if(values){for(const [field,kind]of [['parentPlaceId','PLACE'],['parentRegionId','REGION']]as const)if(typeof values[field]==='string')identities.set(field,{kind,entityId:values[field] as string});if(Array.isArray(values.regionIds))for(const id of values.regionIds)identities.set('REGION:'+id,{kind:'REGION',entityId:String(id)});}
+    if(values){for(const [field,kind]of [['defaultPlaceId','PLACE'],['parentPlaceId','PLACE'],['parentRegionId','REGION']]as const)if(typeof values[field]==='string')identities.set(field,{kind,entityId:values[field] as string});if(Array.isArray(values.regionIds))for(const id of values.regionIds)identities.set('REGION:'+id,{kind:'REGION',entityId:String(id)});}
     const accommodation=values&&typeof values.accommodationId==='string'?await tx.accommodation.findUnique({where:{id:values.accommodationId},select:{id:true,name:true,updatedAt:true,options:{select:{id:true,roomType:true,level:true,priceOffSeason:true,pricePeakSeason:true,priceCurrencyCode:true,paymentMethod:true,capacity:true,updatedAt:true},orderBy:{id:'asc'}}}}):null;
     if(typeof payload.kind==='string'&&typeof payload.entityId==='string'){
       const rows=await tx.catalogVersionPlacement.findMany({where:{ownerKind:payload.kind as never,ownerEntityId:payload.entityId,parentVersionNumber:typeof payload.expectedVersionNumber==='number'?payload.expectedVersionNumber:undefined}});
@@ -106,7 +106,7 @@ export class CatalogCommandService {
       const before=await this.state(tx,input.payload);
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
-      const creates=(['PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const creates=(['ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
       const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));

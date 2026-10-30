@@ -1,0 +1,133 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ELEMENT_ACTION_TYPES, catalogElementSaveSchema, type ElementActionType } from '@tour/validation';
+import { useAuth } from '../../features/auth/context';
+import { useCatalogWorkspaceCommands } from '../../features/dataset/catalog-workspace-hooks';
+import { elementDefinition, type ElementWorkspaceRow } from '../../features/dataset/element-workspace';
+import { usePlaceWorkspace } from '../../features/dataset/place-workspace-hooks';
+import { DatasetButton, datasetControlClass } from '../../features/dataset/ui';
+const inputClass = datasetControlClass + ' !h-11 !w-full !min-w-0';
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="grid min-w-0 gap-5 rounded-xl border border-slate-200 bg-white p-5">
+    <h2 className="text-base font-semibold text-slate-900">{title}</h2>{children}</section>;
+}
+function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid min-w-0 gap-2 text-sm text-slate-600">{label}{children}</label>; }
+export function ElementWorkspaceEditor({ source, onBack, onSaved }: { source: ElementWorkspaceRow | null; onBack: () => void; onSaved: (id: string) => Promise<void> }) {
+  const { employee } = useAuth(), commands = useCatalogWorkspaceCommands(), places = usePlaceWorkspace();
+  const original = elementDefinition(source), storageKey = `catalog.element.editor.v1:${employee?.id ?? 'unknown'}:${source?.id ?? 'new'}`;
+  const initial = { name: source?.content.name ?? '', customerText: source?.content.customerText ?? '', type: original?.type ?? '' as ElementActionType | '', action: original?.action ?? '', note: original?.note ?? '', defaultPlaceId: source?.content.defaultPlaceId ?? '', reason: '', expectedVersionNumber: source?.currentVersionNumber ?? null };
+  const [draft, setDraft] = useState(() => { try { const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'); if (saved && Object.keys(initial).every(key => key === 'expectedVersionNumber' ? (saved[key] === null || Number.isInteger(saved[key])) : typeof saved[key] === 'string') && (!saved.type || Object.hasOwn(ELEMENT_ACTION_TYPES, saved.type))) return { ...initial, ...saved } as typeof initial; } catch {/* Keep form usable without storage. */ } return initial; });
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState(''), [stamp, setStamp] = useState(''), [testText, setTestText] = useState(''), [tested, setTested] = useState<{ input: string; text: string } | null>(null);
+  const values = { name: draft.name, customerText: draft.customerText || null, defaultPlaceId: draft.defaultPlaceId || null, definition: { schemaVersion: 1, type: draft.type, action: draft.action, participation: 'INHERIT', note: draft.note } };
+  const payload = { kind: 'ELEMENT', entityId: source?.id ?? null, expectedVersionNumber: draft.expectedVersionNumber, reason: draft.reason, values }, currentStamp = JSON.stringify(payload);
+  const valid = catalogElementSaveSchema.safeParse(payload); const actions: Record<string, string> = draft.type ? ELEMENT_ACTION_TYPES[draft.type].actions : {};
+  const update = (patch: Partial<typeof draft>) => { setDraft(old => ({ ...old, ...patch })); setError(''); };
+  useEffect(() => { try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch {/* In-memory draft remains available. */ } }, [storageKey, draft]);
+  const selectedPlace = places.data?.catalogPlaceWorkspace.places.find(place => place.id === draft.defaultPlaceId);
+  const testStamp = JSON.stringify([values, testText]);
+  async function prepare() { if (!valid.success) { setError(valid.error.issues.map(issue => issue.message).join(' · ')); return; } setStamp(currentStamp); commands.discardPreview(); await commands.plan('ELEMENT_SAVE', payload); }
+  async function save() {
+    if (stamp !== currentStamp) return; const receipt = await commands.apply(); if (!receipt || !['SUCCEEDED', 'UNCHANGED'].includes(receipt.status)) return;
+    const id = (receipt.result as { entityId?: string })?.entityId; if (!id) { setError('저장 결과의 원본을 확인해주세요.'); return; }
+    // Do not permit a second create if saving succeeded but refreshing the list failed.
+    setSaved(true);
+    try { sessionStorage.removeItem(storageKey); await onSaved(id); } catch { setError('저장은 완료됐습니다. 목록으로 돌아가 다시 조회해주세요.'); }
+  }
+  return <div className="grid gap-5">
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <p className="text-xs text-slate-500">일정 데이터 관리 / 일정요소 / 원본 {source ? '편집' : '등록'}</p>
+        <h1 className="mt-2 text-2xl font-semibold text-slate-900">{source ? source.content.name : '일정요소 등록'}</h1>
+        <p className="mt-2 text-sm text-slate-500">{source ? `${source.code} · 기준 버전 ${draft.expectedVersionNumber ?? '미기록'}` : '최소 행동 하나를 새 원본으로 등록합니다.'} · 기존 일정은 자동 변경하지 않습니다.</p>
+      </div>
+      <DatasetButton disabled={commands.loading} onClick={onBack}>목록으로 · 초안 유지</DatasetButton>
+    </header>
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="rounded-lg bg-slate-900 px-5 py-3 text-sm text-white">기본 설정</span>
+      <span className="text-sm text-slate-500">단일 요소 · 참여 대상은 상위 일정에서 상속</span>
+    </div>
+    {source && !source.editable && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">기존 구성과 기준 버전을 먼저 검토·이관해야 저장할 수 있습니다. 입력 초안은 유지됩니다.</p>}
+    {source?.classification === 'REVIEW_REQUIRED' && <p role="status" className="rounded-lg bg-amber-50 p-4 text-sm leading-6 text-amber-900">이전 분류는 검토가 필요합니다. 이름으로 행동을 추측하지 않습니다. 유형과 세부 행동을 직접 선택해 새 버전으로 저장해주세요.{source.suggestedType && ` 기존 코드의 후보: ${ELEMENT_ACTION_TYPES[source.suggestedType as ElementActionType].label}`}</p>}
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 gap-5">
+        <Card title="기본정보">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="내부 명칭 · 필수">
+              <input aria-label="요소 내부 명칭" className={inputClass} maxLength={120} value={draft.name} onChange={e => update({ name: e.target.value })} />
+            </Field>
+            <Field label="요소 유형 · 필수">
+              <select aria-label="요소 행동 유형" className={inputClass} value={draft.type} onChange={e => update({ type: e.target.value as ElementActionType, action: '' })}>
+                <option value="">유형 선택</option>{Object.entries(ELEMENT_ACTION_TYPES).map(([key, value]) =>
+                  <option key={key} value={key}>{value.label}</option>)}</select>
+            </Field>
+            <Field label="세부 행동 · 하나 선택">
+              <select aria-label="요소 세부 행동" className={inputClass} value={draft.action} onChange={e => update({ action: e.target.value })} disabled={!draft.type}>
+                <option value="">행동 선택</option>{Object.entries(actions).map(([key, label]) =>
+                  <option key={key} value={key}>{label}</option>)}</select>
+            </Field>
+            <div className="grid gap-2 text-sm text-slate-600">
+              <span>사용 상태</span>
+              <p className="flex min-h-11 items-center rounded-lg bg-slate-50 px-3">{source?.usageStatus === 'INACTIVE' ? '사용 안 함' : '사용 중'} · 초안 설정 중</p>
+            </div>
+          </div>
+          <p className="text-xs leading-5 text-slate-500">탑승과 하차, 체크인과 체크아웃은 각각 다른 요소입니다. 유형을 바꾸면 세부 행동을 다시 선택합니다.</p>
+          <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">참여 대상 기본값 · 상위 일정 참여자 상속<br />
+            <span className="text-xs">실제 여행자·조·차량 배정은 일정 배치에서 결정합니다.</span>
+          </div>
+        </Card>
+        <Card title="기본 위치">
+          <Field label="장소">
+            <select aria-label="요소 기본 장소" className={inputClass} value={draft.defaultPlaceId} onChange={e => update({ defaultPlaceId: e.target.value })}>
+              <option value="">배치 후 결정 · 장소 미지정</option>{(places.data?.catalogPlaceWorkspace.places ?? []).filter(place => place.usageStatus === 'ACTIVE' || place.id === draft.defaultPlaceId).map(place =>
+                <option key={place.id} value={place.id}>{String(place.content.name)}{place.usageStatus !== 'ACTIVE' ? ' · 기존 연결 / 사용 안 함' : ''}</option>)}</select>
+          </Field>{places.error && <p role="alert" className="text-sm text-rose-700">장소를 불러오지 못했습니다. 기존 연결을 유지합니다.<DatasetButton onClick={() => void places.refetch()}>장소 다시 조회</DatasetButton>
+          </p>}<p className="text-xs leading-5 text-slate-500">장소를 지정하면 선택한 원본 버전을 고정합니다. 위치를 정하지 않은 공통 요소도 초안으로 저장할 수 있습니다.</p>
+        </Card>
+        <Card title="고객 기본문구">
+          <Field label="기본문구">
+            <textarea aria-label="요소 고객 기본문구" className={inputClass + ' !h-28 resize-y py-3'} maxLength={500} value={draft.customerText} onChange={e => update({ customerText: e.target.value })} />
+          </Field>
+          <p className="text-xs leading-5 text-slate-500">문구를 편집해도 유형·장소·시간·비용은 바뀌지 않습니다. 저장된 기존 일정의 문구도 유지합니다.</p>
+        </Card>
+        <details className="rounded-xl border border-slate-200 bg-white p-5">
+          <summary className="cursor-pointer py-1 text-sm font-medium">내부 메모</summary>
+          <div className="mt-4">
+            <Field label="설명·비고">
+              <textarea aria-label="요소 내부 메모" className={inputClass + ' !h-24 py-3'} value={draft.note} maxLength={2000} onChange={e => update({ note: e.target.value })} />
+            </Field>
+          </div>
+        </details>
+      </div>
+      <aside className="grid min-w-0 gap-5">
+        <Card title="적용값 미리보기">
+          <span className="w-fit rounded-full bg-violet-50 px-3 py-1 text-xs text-violet-700">테스트 · 저장되지 않음</span>
+          <Field label="시험 메모">
+            <input aria-label="요소 시험 메모" className={inputClass} value={testText} onChange={e => setTestText(e.target.value)} placeholder="이번 확인에만 사용할 메모" />
+          </Field>
+          <DatasetButton variant="primary" onClick={() => setTested({ input: testStamp, text: draft.customerText || '기본문구가 없습니다.' })}>기본문구 미리보기</DatasetButton>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+            <dt className="text-slate-500">행동</dt>
+            <dd>{draft.type ? ELEMENT_ACTION_TYPES[draft.type].label : '미선택'}{draft.action ? ` · ${Object.entries(actions).find(([key]) => key === draft.action)?.[1] ?? ''}` : ''}</dd>
+            <dt className="text-slate-500">위치</dt>
+            <dd className="break-words">{selectedPlace ? String(selectedPlace.content.name) : draft.defaultPlaceId ? '기존 연결 · 장소 조회 필요' : '배치 후 결정'}</dd>
+            <dt className="text-slate-500">참여</dt>
+            <dd>상위 일정 참여자 상속</dd>
+          </dl>{tested && <div className="rounded-lg bg-violet-50 p-4">{tested.input === testStamp ? <>
+            <p className="whitespace-pre-wrap break-words text-base font-semibold text-violet-700">{tested.text}</p>{testText && <p className="mt-3 break-words text-xs text-slate-500">시험 메모 · {testText}</p>}</> : <p role="status" className="text-sm text-amber-800">입력이 바뀌었습니다. 미리보기를 다시 실행해주세요.</p>}</div>}<p className="text-xs leading-5 text-slate-500">현재 입력한 자유 문구를 확인합니다. 시간·비용 계산과 문구 변수는 다음 작업에서 연결하며, 임의의 숫자나 장소를 만들지 않습니다.</p>
+        </Card>
+        <Card title="저장 전 확인">
+          <Field label="변경 사유 · 필수">
+            <input aria-label="요소 변경 사유" className={inputClass} value={draft.reason} maxLength={500} onChange={e => update({ reason: e.target.value })} />
+          </Field>
+          <p className="text-sm leading-6 text-slate-600">원본 초안으로 저장합니다. 사용 가능한 상태 전환과 승인은 별도이며, 기존 배치·발행·계약 문서는 변경하지 않습니다.</p>{error && <p role="alert" className="text-sm text-rose-700">{error}</p>}{commands.message && <p role="status" className="text-sm">{commands.message}</p>}{commands.preview && <div className="grid gap-3 rounded-lg bg-violet-50 p-4">
+            <p className="text-sm">{draft.name} · {draft.type ? ELEMENT_ACTION_TYPES[draft.type].label : '미선택'} · 원본 {source ? '새 버전' : '등록'}</p>{stamp !== currentStamp && <p role="alert" className="text-sm text-amber-800">변경된 입력을 다시 미리보기 해주세요.</p>}<DatasetButton variant="primary" disabled={commands.loading || stamp !== currentStamp} onClick={() => void save()}>확인 후 원본 저장</DatasetButton>
+            <DatasetButton disabled={commands.loading} onClick={commands.discardPreview}>확인 취소</DatasetButton>
+          </div>}</Card>
+      </aside>
+    </div>
+    <footer className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
+      <p className="text-sm text-slate-500">원본 1건 · {source ? '같은 ID에 새 내용 버전' : '새 ID로 등록'}</p>
+      <DatasetButton variant="primary" disabled={saved || commands.loading || !valid.success || Boolean(source && !source.editable)} onClick={() => void prepare()}>{commands.loading ? '처리 중…' : source ? '새 버전 저장 미리보기' : '등록 미리보기'}</DatasetButton>
+    </footer>
+  </div>;
+}

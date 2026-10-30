@@ -1,355 +1,94 @@
-import { Input, Table, Td, Th } from '@tour/ui';
-import { Fragment, useMemo, useState } from 'react';
-import {
-  DatasetPageFooter,
-  DatasetStubNotice,
-  ELEMENT_KIND_LABEL,
-  TypePill,
-  type CatalogElementKind,
-} from '../../features/dataset/labels';
-import { useCatalogElements, useCreateCatalogElement } from '../../features/dataset/hooks';
-import { datasetTheme } from '../../features/dataset/theme';
-import {
-  DatasetButton,
-  DatasetCard,
-  DatasetField,
-  DatasetFilterBar,
-  DatasetPageHeader,
-  DatasetPageShell,
-  DatasetSelectionBar,
-  DatasetTabs,
-  StubButton,
-  datasetControlClass,
-} from '../../features/dataset/ui';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ELEMENT_ACTION_TYPES } from '@tour/validation';
+import { elementDefinition, useElementWorkspace } from '../../features/dataset/element-workspace';
+import { DatasetButton, DatasetPageHeader, DatasetPageShell, datasetControlClass } from '../../features/dataset/ui';
 import { DatasetElementDetailPanel } from './DatasetElementDetailPanel';
+import { useCatalogElements } from '../../features/dataset/hooks';
+import { ElementWorkspaceEditor } from './ElementWorkspaceEditor';
+export function DatasetElementsPage() {
+  const query = useElementWorkspace(), navigate = useNavigate(), { elementId } = useParams();
+  const [search, setSearch] = useState(''), [type, setType] = useState(''), [status, setStatus] = useState(''), [review, setReview] = useState(''), [nonce, setNonce] = useState(0);
+  const [notice,setNotice]=useState('');
+  const newForm = elementId === 'new', rows = query.data?.catalogElementWorkspace ?? [], source = rows.find(row => row.id === elementId) ?? null;
+  if (elementId) {
+    if (!newForm && !source) return <DatasetPageShell>
+      <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6">
+        <h1 className="text-xl font-semibold">일정요소 조회</h1>
+        <p role={query.error ? 'alert' : 'status'}>{query.loading ? '원본을 불러오는 중…' : query.error ? '원본을 불러오지 못했습니다.' : '선택한 원본을 찾을 수 없습니다.'}</p>
+        <DatasetButton onClick={() => void query.refetch()}>다시 조회</DatasetButton>
+        <DatasetButton onClick={() => navigate('/dataset/elements')}>목록으로</DatasetButton>
+      </div>
+    </DatasetPageShell>;
+    if (source?.composition === 'SET') return <ExistingSet id={source.id} onBack={() => navigate('/dataset/elements')} />;
+    return <DatasetPageShell>
+      {notice&&<p role="status" className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
+      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onBack={() => {setNotice('');navigate('/dataset/elements');}} onSaved={async id => { await query.refetch(); setNotice('원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.'); setNonce(n => n + 1); navigate(`/dataset/elements/${id}`); }} />
+    </DatasetPageShell>;
+  }
+  const filtered = rows.filter(row => { const def = elementDefinition(row); return (!search.trim() || [row.content.name, row.code, row.id, row.content.customerText].join(' ').toLowerCase().includes(search.trim().toLowerCase())) && (!type || def?.type === type) && (!status || row.usageStatus === status) && (!review || row.classification === review); });
+  return <DatasetPageShell>
+    <div className="grid gap-5">
+      <DatasetPageHeader breadcrumb="일정 데이터 관리 / 일정요소" title="일정요소" description="최소 행동의 기본값을 관리합니다. 원본을 바꿔도 기존 일정은 자동 변경하지 않습니다." actions={<DatasetButton variant="primary" onClick={() => navigate('/dataset/elements/new')}>+ 일정요소 등록</DatasetButton>} />
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="rounded-lg bg-slate-900 px-5 py-3 text-sm text-white">원본 관리</span>
+        <span className="text-sm text-slate-500">최신 원본 버전 · 이전 자료의 분류는 검토 후 저장</span>
+      </div>
+      <section aria-label="일정요소 검색" className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2 xl:grid-cols-4">
+        <label className="grid gap-2 text-sm text-slate-600">검색<input aria-label="일정요소 검색" className={datasetControlClass + ' !h-11 !w-full'} value={search} onChange={e => setSearch(e.target.value)} placeholder="요소명 · ID · 기본문구" />
+        </label>
+        <label className="grid gap-2 text-sm text-slate-600">요소 유형<select className={datasetControlClass + ' !h-11 !w-full'} value={type} onChange={e => setType(e.target.value)}>
+          <option value="">전체 유형</option>{Object.entries(ELEMENT_ACTION_TYPES).map(([key, value]) =>
+            <option key={key} value={key}>{value.label}</option>)}</select>
+        </label>
+        <label className="grid gap-2 text-sm text-slate-600">사용 상태<select className={datasetControlClass + ' !h-11 !w-full'} value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="">전체 상태</option>
+          <option value="ACTIVE">사용 중</option>
+          <option value="INACTIVE">사용 안 함</option>
+        </select>
+        </label>
+        <label className="grid gap-2 text-sm text-slate-600">분류 확인<select className={datasetControlClass + ' !h-11 !w-full'} value={review} onChange={e => setReview(e.target.value)}>
+          <option value="">전체</option>
+          <option value="REVIEW_REQUIRED">기존 분류 검토 필요</option>
+          <option value="CONFIRMED">10유형 지정됨</option>
+        </select>
+        </label>
+      </section>
+      <section className="min-w-0 rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+          <h2 className="font-semibold">원본 목록 <span className="ml-2 text-sm font-normal text-slate-500">{filtered.length}건</span>
+          </h2>
+          <DatasetButton onClick={() => void query.refetch()}>새로고침</DatasetButton>
+        </div>{query.loading && <p role="status" className="p-5 text-sm">원본을 불러오는 중…</p>}{query.error && <p role="alert" className="p-5 text-sm text-rose-700">목록을 불러오지 못했습니다. 다시 조회해주세요.</p>}<div className="overflow-x-auto">
+          <table className="w-full min-w-[740px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs text-slate-500">
+              <tr>{['이름 / 버전', '구분', '유형 · 세부 행동', '고객 기본문구', '사용 상태', '설정 상태'].map(label =>
+                <th className="px-5 py-4 font-medium" key={label}>{label}</th>)}</tr>
+            </thead>
+            <tbody>{filtered.map(row => {
+const def = elementDefinition(row); return <tr key={row.id} className="border-t border-slate-100 align-top">
+                <td className="px-5 py-4">
+                  <button className="min-h-11 text-left font-semibold text-violet-700 hover:underline" onClick={() => navigate(`/dataset/elements/${row.id}`)}>{row.content.name}</button>
+                  <p className="mt-1 text-xs text-slate-500">{row.code} · {row.currentVersionNumber ? `v${row.currentVersionNumber}` : '기준 버전 미기록'}</p>
+                </td>
+                <td className="px-5 py-5">{row.composition === 'SET' ? '세트' : '단일'}</td>
+                <td className="px-5 py-5">{def ? <>
+                  <p>{ELEMENT_ACTION_TYPES[def.type].label}</p>
+                  <p className="mt-1 text-xs text-slate-500">{Object.entries(ELEMENT_ACTION_TYPES[def.type].actions).find(([key]) => key === def.action)?.[1]}</p>
+                </> : <span className="text-amber-800">분류 검토 필요</span>}</td>
+                <td className="max-w-xs break-words px-5 py-5">{row.content.customerText || '문구 없음'}</td>
+                <td className="whitespace-nowrap px-5 py-5">{row.usageStatus === 'ACTIVE' ? '사용 중' : '사용 안 함'}</td>
+                <td className="px-5 py-5 text-xs text-slate-500">{row.editable ? '초안 설정 중' : '기준 이관 필요'}</td>
+              </tr>;
+})}</tbody>
+          </table>
+        </div>{!query.loading && !query.error && !filtered.length && <p className="p-8 text-center text-sm text-slate-500">조건에 맞는 원본이 없습니다.</p>}</section>
+    </div>
+  </DatasetPageShell>;
+}
 
-type ModeTab = 'source' | 'usage';
-
-export function DatasetElementsPage(): JSX.Element {
-  const [mode, setMode] = useState<ModeTab>('source');
-  const [search, setSearch] = useState('');
-  const [kind, setKind] = useState<'ALL' | CatalogElementKind>('ALL');
-  const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const [stubMessage, setStubMessage] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createName, setCreateName] = useState('');
-  const [createKind, setCreateKind] = useState<CatalogElementKind>('EXPERIENCE');
-  const [detailId, setDetailId] = useState<string | null>(null);
-
-  const { data, loading, error } = useCatalogElements();
-  const [createElement, createState] = useCreateCatalogElement();
-  const rows = data?.catalogElements ?? [];
-
-  const filtered = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    return rows.filter((row) => {
-      if (status !== 'ALL' && row.status !== status) return false;
-      if (kind !== 'ALL' && row.kind !== kind) return false;
-      if (!keyword) return true;
-      return (
-        row.name.toLowerCase().includes(keyword) ||
-        row.code.toLowerCase().includes(keyword) ||
-        (row.customerText ?? '').toLowerCase().includes(keyword)
-      );
-    });
-  }, [kind, rows, search, status]);
-
-  const showStub = (message: string) => setStubMessage(message);
-
-  const toggleSelected = (id: string) => {
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const handleCreate = async () => {
-    const name = createName.trim();
-    if (!name) return;
-    await createElement({
-      variables: {
-        input: {
-          name,
-          kind: createKind,
-          composition: 'SINGLE',
-          customerText: name,
-        },
-      },
-    });
-    setCreateOpen(false);
-    setCreateName('');
-  };
-
-  return (
-    <DatasetPageShell>
-    <section className="grid gap-5">
-      <DatasetPageHeader
-        breadcrumb="일정 데이터 관리 / 일정요소"
-        title="일정요소"
-        description="최소 행동 단위의 기본값과 세트를 관리하고, 배치된 일정의 사용 값을 확인합니다."
-        actions={
-          <>
-            <StubButton label="대량 관리" onStub={() => showStub('대량 관리는 다음 단계에서 구현합니다.')} />
-            <StubButton label="+ 세트 만들기" onStub={() => showStub('세트 만들기는 다음 단계에서 구현합니다.')} />
-            <DatasetButton type="button" variant="primary" onClick={() => setCreateOpen(true)}>
-              + 일정요소 등록
-            </DatasetButton>
-          </>
-        }
-      />
-
-      {stubMessage ? <DatasetStubNotice message={stubMessage} /> : null}
-
-      <DatasetTabs
-        items={[
-          { id: 'source', label: '원본 관리' },
-          { id: 'usage', label: '사용본 조회' },
-        ]}
-        activeId={mode}
-        onChange={(id) => setMode(id as ModeTab)}
-      />
-
-      {mode === 'usage' ? (
-        <div className="rounded-2xl border border-dashed border-[#D9D2F8] bg-slate-50 p-8 text-center">
-          <p className="text-sm font-medium text-slate-700">사용본 조회는 아직 연결되지 않았습니다.</p>
-          <p className="mt-2 text-sm text-slate-500">
-            원본을 일정/견적에 꽂은 스냅샷은 생산 파이프라인과 연결하는 다음 단계에서 표시합니다.
-          </p>
-        </div>
-      ) : (
-        <>
-          <DatasetFilterBar>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-              <label className="grid gap-1 text-xs text-[#8B83B8]">
-                검색
-                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="요소명, 세트명, ID" />
-              </label>
-              <label className="grid gap-1 text-xs text-[#8B83B8]">
-                요소 유형
-                <select
-                  className={datasetControlClass}
-                  value={kind}
-                  onChange={(event) => setKind(event.target.value as 'ALL' | CatalogElementKind)}
-                >
-                  <option value="ALL">전체</option>
-                  {(Object.keys(ELEMENT_KIND_LABEL) as CatalogElementKind[]).map((value) => (
-                    <option key={value} value={value}>
-                      {ELEMENT_KIND_LABEL[value]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-xs text-[#8B83B8]">
-                사용 상태
-                <select
-                  className={datasetControlClass}
-                  value={status}
-                  onChange={(event) => setStatus(event.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
-                >
-                  <option value="ALL">전체</option>
-                  <option value="ACTIVE">사용 중</option>
-                  <option value="INACTIVE">사용 안 함</option>
-                </select>
-              </label>
-              <div className="flex items-end xl:col-span-2">
-                <StubButton
-                  label="+ 상세 조건 추가"
-                  onStub={() => showStub('시간·비용·계산방식 상세 조건은 다음 단계에서 연결합니다.')}
-                />
-              </div>
-            </div>
-          </DatasetFilterBar>
-
-          <DatasetSelectionBar
-            count={selectedIds.size}
-            onClear={() => setSelectedIds(new Set())}
-            actions={
-              <>
-                <StubButton label="일괄 수정" variant="soft" onStub={() => showStub('일괄 수정은 다음 단계에서 구현합니다.')} />
-                <StubButton label="선택 삭제" variant="soft" onStub={() => showStub('선택 삭제는 다음 단계에서 구현합니다.')} />
-                <StubButton label="선택 내보내기" variant="soft" onStub={() => showStub('내보내기는 다음 단계에서 구현합니다.')} />
-                <StubButton label="선택으로 세트 만들기" variant="soft" onStub={() => showStub('세트 만들기는 다음 단계에서 구현합니다.')} />
-              </>
-            }
-          />
-
-          <DatasetCard>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">원본 목록</h2>
-                <p className="mt-1 text-xs text-[#8B83B8]">결과 {filtered.length}</p>
-              </div>
-              <StubButton label="컬럼 설정" onStub={() => showStub('컬럼 설정은 다음 단계에서 구현합니다.')} />
-            </div>
-
-            {loading ? (
-              <p className="px-4 py-8 text-sm text-slate-500">불러오는 중…</p>
-            ) : error ? (
-              <p className="px-4 py-8 text-sm text-rose-600">목록을 불러오지 못했습니다. API/마이그레이션을 확인하세요.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <thead>
-                    <tr className="bg-slate-50">
-                      <Th />
-                      <Th>이름 / 수정 회차</Th>
-                      <Th>구분</Th>
-                      <Th>유형</Th>
-                      <Th>기본 위치</Th>
-                      <Th>기본 시간 (입력 설명)</Th>
-                      <Th>비용 규칙 (입력 설명)</Th>
-                      <Th>고객 기본문구</Th>
-                      <Th>사용처</Th>
-                      <Th>값 설정 상태</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((row) => {
-                      const expanded = expandedIds.has(row.id);
-                      const isSet = row.composition === 'SET';
-                      return (
-                        <Fragment key={row.id}>
-                          <tr className="border-t border-slate-100 hover:bg-slate-50">
-                            <Td>
-                              <input
-                                type="checkbox"
-                                checked={selectedIds.has(row.id)}
-                                onChange={() => toggleSelected(row.id)}
-                                aria-label={`${row.name} 선택`}
-                              />
-                            </Td>
-                            <Td>
-                              <div className="flex items-start gap-2">
-                                {isSet ? (
-                                  <button
-                                    type="button"
-                                    className="mt-0.5 text-slate-500"
-                                    onClick={() =>
-                                      setExpandedIds((current) => {
-                                        const next = new Set(current);
-                                        if (next.has(row.id)) next.delete(row.id);
-                                        else next.add(row.id);
-                                        return next;
-                                      })
-                                    }
-                                  >
-                                    {expanded ? '▾' : '▸'}
-                                  </button>
-                                ) : (
-                                  <span className="w-3" />
-                                )}
-                                <div>
-                                  <button type="button" className={`text-left font-medium ${datasetTheme.link}`} onClick={() => setDetailId(row.id)}>
-                                    {row.name}
-                                  </button>
-                                  <div className="text-xs text-slate-400">
-                                    {row.code} · 수정 회차 {row.version}
-                                    {isSet ? ` · ${row.setItems.length}개` : ''}
-                                  </div>
-                                </div>
-                              </div>
-                            </Td>
-                            <Td>
-                              <TypePill label={isSet ? '세트' : '단일'} tone={isSet ? 'violet' : 'slate'} />
-                            </Td>
-                            <Td>
-                              <TypePill label={ELEMENT_KIND_LABEL[row.kind]} tone="sky" />
-                            </Td>
-                            <Td>{row.defaultPlace?.name ?? row.defaultPlaceMode ?? '-'}</Td>
-                            <Td>{row.durationText ?? '-'}</Td>
-                            <Td>{row.costRuleText ?? '미설정'}</Td>
-                            <Td className="max-w-[220px] truncate">{row.customerText ?? '-'}</Td>
-                            <Td>미확인 <span className="text-xs text-slate-500">(저장값 {row.usageCount})</span></Td>
-                            <Td>
-                              <TypePill
-                                label={row.valueStatusText}
-                                tone={row.valueStatusText.includes('설정됨') ? 'sky' : 'amber'}
-                              />
-                            </Td>
-                          </tr>
-                          {expanded
-                            ? row.setItems.map((item) => (
-                                <tr key={item.id} className="border-t border-slate-100 bg-slate-50/80">
-                                  <Td />
-                                  <Td colSpan={9}>
-                                    <span className="pl-8 text-sm text-slate-600">
-                                      └ {item.memberElement.name}{' '}
-                                      <span className="text-xs text-slate-400">({item.memberElement.code})</span>
-                                    </span>
-                                  </Td>
-                                </tr>
-                              ))
-                            : null}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </Table>
-              </div>
-            )}
-          </DatasetCard>
-
-          <p className="text-xs text-slate-400">
-            시간·비용 규칙은 입력된 설명이며 검증된 계산 결과가 아닙니다. 사용처 저장값은 실제 참조 수가 아니며, 상세의 사용처 탭에서 현재 참조를 확인하세요.
-          </p>
-        </>
-      )}
-
-      {createOpen ? (
-        <>
-          <div className="fixed inset-0 z-50 bg-[#2A2155]/30 backdrop-blur-[1px]" onClick={() => setCreateOpen(false)} aria-hidden="true" />
-          <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-            <div className={`w-full max-w-md p-6 shadow-2xl ${datasetTheme.card}`} role="dialog">
-              <h2 className="text-lg font-semibold text-slate-900">일정요소 등록</h2>
-              <p className="mt-1 text-sm text-slate-500">1차는 이름과 유형만 저장합니다.</p>
-              <div className="mt-4 grid gap-3">
-                <label className="grid gap-1 text-xs text-[#8B83B8]">
-                  이름
-                  <Input className={datasetControlClass} value={createName} onChange={(event) => setCreateName(event.target.value)} />
-                </label>
-                <label className="grid gap-1 text-xs text-[#8B83B8]">
-                  유형
-                  <select
-                    className={datasetControlClass}
-                    value={createKind}
-                    onChange={(event) => setCreateKind(event.target.value as CatalogElementKind)}
-                  >
-                    {(Object.keys(ELEMENT_KIND_LABEL) as CatalogElementKind[]).map((value) => (
-                      <option key={value} value={value}>
-                        {ELEMENT_KIND_LABEL[value]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="mt-6 flex justify-end gap-2">
-                <DatasetButton type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                  취소
-                </DatasetButton>
-                <DatasetButton type="button" variant="primary" disabled={!createName.trim() || createState.loading} onClick={handleCreate}>
-                  {createState.loading ? '저장 중…' : '등록'}
-                </DatasetButton>
-              </div>
-            </div>
-          </div>
-        </>
-      ) : null}
-
-      {detailId
-        ? (() => {
-            const selected = rows.find((row) => row.id === detailId);
-            return selected ? (
-              <DatasetElementDetailPanel element={selected} elements={rows} onClose={() => setDetailId(null)} />
-            ) : null;
-          })()
-        : null}
-
-      <DatasetPageFooter screenId="T02-01 · 일정요소 원본 목록" />
-    </section>
-    </DatasetPageShell>
-  );
+function ExistingSet({ id, onBack }: { id: string; onBack: () => void }) {
+  const query = useCatalogElements(), row = query.data?.catalogElements.find(element => element.id === id);
+  return <DatasetPageShell>
+    <DatasetButton onClick={onBack}>목록으로</DatasetButton>{row ? <DatasetElementDetailPanel element={row} elements={query.data!.catalogElements} onClose={onBack} /> : <p role="status">{query.error ? '세트 조회에 실패했습니다.' : '세트 구성 조회 중…'}</p>}</DatasetPageShell>;
 }
