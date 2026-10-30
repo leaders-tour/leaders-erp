@@ -40,3 +40,4 @@ export * from './vehicle-display-note';
 export * from './accommodation.schema';
 export * from './catalog.schema';
 export * from './catalog-element-definition';
+export * from './catalog-element-fields';

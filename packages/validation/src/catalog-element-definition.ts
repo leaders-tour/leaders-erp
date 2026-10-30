@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {elementFieldIssues} from './catalog-element-fields';
 
 /** Stable action codes; composition (SINGLE/SET) is deliberately independent. */
 export const ELEMENT_ACTION_TYPES = {
@@ -19,7 +20,9 @@ export const catalogElementDefinitionSchema = z.object({
   schemaVersion: z.literal(1), type: elementActionTypeSchema,
   action: z.string().min(1).max(40), participation: z.literal('INHERIT'),
   note: z.string().max(2000),
+  fields:z.record(z.unknown()).optional(),
 }).strict().superRefine((value, ctx) => {
+  for(const issue of elementFieldIssues(value.type,value.action,value.fields??{}))ctx.addIssue({code:'custom',path:['fields',issue.key],message:issue.message});
   if (!Object.hasOwn(ELEMENT_ACTION_TYPES[value.type].actions, value.action)) ctx.addIssue({ code: 'custom', path: ['action'], message: '해당 유형의 세부 행동 하나를 선택해주세요.' });
 });
 export type CatalogElementDefinition = z.infer<typeof catalogElementDefinitionSchema>;

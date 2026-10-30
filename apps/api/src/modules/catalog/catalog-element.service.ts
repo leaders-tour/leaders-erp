@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { catalogElementSaveSchema, catalogElementDefinitionSchema, legacyElementTypeSuggestion } from '@tour/validation';
+import {resolveElementReferences} from './catalog-element-references';
 import { DomainError, createValidationError } from '../../lib/errors';
 import { CatalogVersionService } from './catalog-version.service';
 import { CatalogService } from './catalog.service';
@@ -24,6 +25,7 @@ id: row.id, code: row.code, composition: content.composition, name: content.name
       };
     });
   }
+  async lookups(){return {routes:await this.tx.catalogContentSource.findMany({where:{kind:'ROUTE'},include:{currentVersion:true}}),accommodations:await this.tx.accommodation.findMany({select:{id:true,name:true,options:{select:{id:true,roomType:true,level:true,capacity:true}}}})};}
   async save(payload: Record<string, unknown>) {
     const parsed = catalogElementSaveSchema.safeParse(payload);
     if (!parsed.success) throw createValidationError('일정요소의 이름·유형·세부 행동을 확인해주세요.', parsed.error);
@@ -35,7 +37,11 @@ id: row.id, code: row.code, composition: content.composition, name: content.name
     if (content.composition === 'SET') throw new DomainError('VALIDATION_FAILED', '세트는 행동 유형과 별도로 편집해주세요.');
     if (source?.currentVersion?.schemaVersion === 1 && Array.isArray(content.setItems) && content.setItems.length) throw new DomainError('REVIEW_REQUIRED', '이전 구성을 먼저 버전 참조로 이관해주세요.');
     const refs: CatalogReferenceInput[] = source ? await retainedCatalogReferences(this.tx, 'ELEMENT', source.entityId, source.currentVersionNumber!) : [];
-    const retained = refs.filter(ref => ref.fieldPath !== 'defaultPlaceId');
+    if('elementDefinition'in content){const old=content.elementDefinition as {fields?:unknown};if(old.fields!==undefined&&values.definition.fields===undefined)throw new DomainError('VALIDATION_FAILED','상세 입력을 생략하는 이전 편집기로 덮어쓸 수 없습니다. 새로 조회해주세요.');}
+    const fields=values.definition.fields??{},start=fields.startLocation as {mode?:string;id?:string}|undefined;
+    if(start&&(start.mode==='FIXED'?values.defaultPlaceId!==start.id:values.defaultPlaceId!==null))throw new DomainError('VALIDATION_FAILED','기본 장소와 시작 위치 설정이 다릅니다.');
+    const resolved=await resolveElementReferences(this.tx,fields,refs,(content.elementReferenceEvidence??{}) as Record<string,unknown>);
+    const retained = refs.filter(ref => ref.fieldPath !== 'defaultPlaceId'&&!ref.fieldPath.startsWith('elementDefinition.fields.'));retained.push(...resolved.refs);
     if (values.defaultPlaceId) {
       const previous = refs.find(ref => ref.fieldPath === 'defaultPlaceId' && ref.referenceEntityId === values.defaultPlaceId);
       if (previous) retained.push(previous);
@@ -45,6 +51,12 @@ id: row.id, code: row.code, composition: content.composition, name: content.name
         retained.push({ fieldPath: 'defaultPlaceId', referenceKind: 'PLACE', referenceEntityId: place.entityId, referenceVersionNumber: place.currentVersion.number });
       }
     }
+    if(fields.routeMode==='REGISTERED'&&typeof fields.routeId==='string'){
+      const routeRef=resolved.refs.find(ref=>ref.fieldPath==='elementDefinition.fields.routeId');
+      if(routeRef){const route=await this.tx.catalogContentVersion.findUniqueOrThrow({where:{sourceKind_sourceEntityId_number:{sourceKind:'ROUTE',sourceEntityId:routeRef.referenceEntityId,number:routeRef.referenceVersionNumber}}});const c=route.content as {fromPlaceId?:string;toPlaceId?:string};
+        for(const [key,expected] of [['startLocation',c.fromPlaceId],['endLocation',c.toPlaceId]] as const){const position=fields[key] as {mode?:string;id?:string}|undefined;if(position?.mode==='FIXED'&&expected&&position.id!==expected)throw new DomainError('VALIDATION_FAILED','선택한 경로와 고정 출발·도착 장소가 다릅니다.');}
+      }
+    }
     if (!source) {
       // Compatibility header only; the versioned definition is the authoritative action type.
       const row = await new CatalogService(this.tx).createElement({ name: values.name, kind: 'MIXED', composition: 'SINGLE', customerText: values.customerText });
@@ -52,6 +64,6 @@ id: row.id, code: row.code, composition: content.composition, name: content.name
     }
     const rows = await this.tx.catalogVersionPlacement.findMany({ where: { ownerKind: 'ELEMENT', ownerEntityId: source!.entityId, parentVersionNumber: source!.currentVersionNumber! }, orderBy: { orderIndex: 'asc' }, include: { fields: { orderBy: { fieldKey: 'asc' } } } });
     return new CatalogPlacementService(this.tx).write({ kind: 'ELEMENT', entityId: source!.entityId, expectedVersionNumber: source!.currentVersionNumber!, reason: input.reason, placements: pinnedPlacementInput(rows) },
-      { name: values.name, customerText: values.customerText, defaultPlaceId: values.defaultPlaceId, elementDefinition: values.definition }, 'ELEMENT_DEFINITION_SAVED', retained);
+      { name: values.name, customerText: values.customerText, defaultPlaceId: values.defaultPlaceId, elementDefinition: values.definition,elementReferenceEvidence:resolved.evidence }, 'ELEMENT_DEFINITION_SAVED', retained);
   }
 }

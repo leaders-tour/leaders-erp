@@ -892,6 +892,7 @@ extend type Query {
 }
 
 extend type Query {
+ catalogElementLookups: JSON!
  catalogElementWorkspace: JSON!
  catalogPlaceWorkspace: JSON!
  catalogParentPlacePreview(parentId: ID!, current: JSON!): JSON!

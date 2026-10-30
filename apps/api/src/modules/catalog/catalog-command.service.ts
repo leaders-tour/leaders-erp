@@ -1,3 +1,4 @@
+import {elementReferenceBasis} from './catalog-element-references';
 import {CatalogTelemetryService} from './catalog-telemetry.service';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -76,7 +77,9 @@ export class CatalogCommandService {
       const select={id:true,updatedAt:true};
       migrationBasis={region:await tx.catalogRegion.findMany({select,orderBy:{id:'asc'}}),place:await tx.catalogPlace.findMany({select,orderBy:{id:'asc'}}),route:await tx.catalogRoute.findMany({select,orderBy:{id:'asc'}}),element:await tx.catalogElement.findMany({select,orderBy:{id:'asc'}}),block:await tx.catalogBlock.findMany({select,orderBy:{id:'asc'}}),journey:await tx.catalogJourney.findMany({select,orderBy:{id:'asc'}}),heads:await tx.catalogContentSource.findMany({select:{kind:true,entityId:true,currentVersionNumber:true,revision:true},orderBy:[{kind:'asc'},{entityId:'asc'}]})};
     }
-    return {heads,accommodation,telemetryBasis,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision,migrationBasis};
+    const elementFields=(values?.definition as {fields?:Record<string,unknown>}|undefined)?.fields;
+    const elementBasis=elementFields?await elementReferenceBasis(tx,elementFields):null;
+    return {heads,elementBasis,accommodation,telemetryBasis,useRevision:use?.currentRevisionNumber??null,policyRevision:policy.revision,migrationBasis};
   }
   async preview(operation:string,payload:Record<string,unknown>){
     return this.locked(async tx=>{

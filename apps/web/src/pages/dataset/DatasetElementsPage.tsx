@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams,useSearchParams } from 'react-router-dom';
 import { ELEMENT_ACTION_TYPES } from '@tour/validation';
 import { elementDefinition, useElementWorkspace } from '../../features/dataset/element-workspace';
 import { DatasetButton, DatasetPageHeader, DatasetPageShell, datasetControlClass } from '../../features/dataset/ui';
@@ -7,7 +7,8 @@ import { DatasetElementDetailPanel } from './DatasetElementDetailPanel';
 import { useCatalogElements } from '../../features/dataset/hooks';
 import { ElementWorkspaceEditor } from './ElementWorkspaceEditor';
 export function DatasetElementsPage() {
-  const query = useElementWorkspace(), navigate = useNavigate(), { elementId } = useParams();
+  const query = useElementWorkspace(), navigate = useNavigate(), { elementId:pathElementId } = useParams();
+  const [params]=useSearchParams(),elementId=pathElementId??params.get('editor')??undefined;
   const [search, setSearch] = useState(''), [type, setType] = useState(''), [status, setStatus] = useState(''), [review, setReview] = useState(''), [nonce, setNonce] = useState(0);
   const [notice,setNotice]=useState('');
   const newForm = elementId === 'new', rows = query.data?.catalogElementWorkspace ?? [], source = rows.find(row => row.id === elementId) ?? null;
