@@ -447,7 +447,7 @@ export class CatalogRepository {
     });
     await this.prisma.catalogElement.update({
       where: { id: data.setElementId },
-      data: { composition: 'SET', version: { increment: 1 } },
+      data: { version: { increment: 1 } },
     });
     await this.prisma.catalogElementItem.create({
       data: {

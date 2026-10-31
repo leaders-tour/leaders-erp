@@ -47,3 +47,5 @@ export * from './catalog-element-analysis';
 export * from './catalog-formula';
 
 export * from './catalog-operations';
+
+export * from './catalog-set';

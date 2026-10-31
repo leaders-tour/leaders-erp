@@ -331,6 +331,8 @@ export class CatalogService {
   async addElementSetItem(input: CatalogElementSetItemInput) {
     return this.atomic('addElementSetItem', async (repository) => {
       const data = parseOrThrow(catalogElementSetItemSchema, input, 'catalog element set item');
+      const parent=await repository.getElement(data.setElementId);
+      if(parent?.composition!=='SET')throw new DomainError('VALIDATION_FAILED','단일 요소를 구성 추가로 세트로 바꿀 수 없습니다. 세트를 별도로 생성해주세요.');
       const edges = await repository.listElementSetItems();
       if (wouldCycle(edges, data.setElementId, data.memberElementId)) {
         throw createValidationError('순환 참조는 허용되지 않습니다', {

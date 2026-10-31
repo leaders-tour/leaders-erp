@@ -109,7 +109,7 @@ export class CatalogCommandService {
       const before=await this.state(tx,input.payload);
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
-      const creates=(['ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const creates=(['ELEMENT_SET_SAVE','ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
       const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));

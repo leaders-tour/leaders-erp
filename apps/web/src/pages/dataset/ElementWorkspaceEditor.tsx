@@ -17,7 +17,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
     <h2 className="text-base font-semibold text-slate-900">{title}</h2>{children}</section>;
 }
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid min-w-0 gap-2 text-sm text-slate-600">{label}{children}</label>; }
-export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged }: { source: ElementWorkspaceRow | null; onBack: () => void; onSaved: (id: string) => Promise<void>;onStatusChanged:()=>Promise<unknown> }) {
+export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged,backLabel='목록으로 · 초안 유지' }: { source: ElementWorkspaceRow | null; onBack: () => void; onSaved: (id: string) => Promise<void>;onStatusChanged:()=>Promise<unknown>;backLabel?:string }) {
   const navigate = useNavigate(), location = useLocation(), returnToken = new URLSearchParams(location.search).get('placeReturn');
   const { employee } = useAuth(), commands = useCatalogWorkspaceCommands(), places = usePlaceWorkspace();
   const original = elementDefinition(source), storageKey = `catalog.element.editor.v1:${employee?.id ?? 'unknown'}:${source?.id ?? 'new'}`;
@@ -64,7 +64,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
         <h1 className="mt-2 text-2xl font-semibold text-slate-900">{source ? source.content.name : '일정요소 등록'}</h1>
         <p className="mt-2 text-sm text-slate-500">{source ? `${source.code} · 기준 버전 ${draft.expectedVersionNumber ?? '미기록'}` : '최소 행동 하나를 새 원본으로 등록합니다.'} · 기존 일정은 자동 변경하지 않습니다.</p>
       </div>
-      <DatasetButton disabled={commands.loading} onClick={onBack}>목록으로 · 초안 유지</DatasetButton>
+      <DatasetButton disabled={commands.loading} onClick={onBack}>{backLabel}</DatasetButton>
     </header>
     <div className="flex flex-wrap items-center gap-3">
       <DatasetButton variant={editorTab==='BASIC'?'primary':'outline'} aria-pressed={editorTab==='BASIC'} onClick={()=>setEditorTab('BASIC')}>기본 설정</DatasetButton><DatasetButton variant={editorTab==='OPERATIONS'?'primary':'outline'} aria-pressed={editorTab==='OPERATIONS'} onClick={()=>setEditorTab('OPERATIONS')}>운영조건</DatasetButton>

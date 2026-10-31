@@ -3,15 +3,14 @@ import { useNavigate, useParams,useSearchParams } from 'react-router-dom';
 import { ElementListView } from './ElementListView';
 import { useElementWorkspace } from '../../features/dataset/element-workspace';
 import { DatasetButton, DatasetPageShell } from '../../features/dataset/ui';
-import { DatasetElementDetailPanel } from './DatasetElementDetailPanel';
-import { useCatalogElements } from '../../features/dataset/hooks';
+import { ElementSetEditor } from './ElementSetEditor';
 import { ElementWorkspaceEditor } from './ElementWorkspaceEditor';
 export function DatasetElementsPage() {
   const query = useElementWorkspace(), navigate = useNavigate(), { elementId:pathElementId } = useParams();
   const [params]=useSearchParams(),elementId=pathElementId??params.get('editor')??undefined;
   const [nonce, setNonce] = useState(0);
   const [notice,setNotice]=useState('');
-  const newForm = elementId === 'new', rows = query.data?.catalogElementWorkspace ?? [], source = rows.find(row => row.id === elementId) ?? null;
+  const newForm = elementId === 'new'||elementId==='new-set', rows = query.data?.catalogElementWorkspace ?? [], source = rows.find(row => row.id === elementId) ?? null;
   if (elementId) {
     if (!newForm && !source) return <DatasetPageShell>
       <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6">
@@ -21,17 +20,13 @@ export function DatasetElementsPage() {
         <DatasetButton onClick={() => navigate('/dataset/elements')}>목록으로</DatasetButton>
       </div>
     </DatasetPageShell>;
-    if (source?.composition === 'SET') return <ExistingSet id={source.id} onBack={() => navigate('/dataset/elements')} />;
+    const back=()=>{setNotice('');navigate(params.get('returnSet')?`/dataset/elements/${encodeURIComponent(params.get('returnSet')!)}`:'/dataset/elements');};
+    const saved=async(id:string)=>{await query.refetch();setNotice('원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.');setNonce(n=>n+1);navigate(`/dataset/elements/${id}${params.get('returnSet')?'?returnSet='+encodeURIComponent(params.get('returnSet')!):''}`);};
+    if(elementId==='new-set'||source?.composition==='SET')return <DatasetPageShell><ElementSetEditor key={`${elementId}:${nonce}`} source={source} rows={rows} onBack={back} onSaved={saved} backLabel={params.get('returnSet')?'상위 세트로 · 초안 유지':undefined}/></DatasetPageShell>;
     return <DatasetPageShell>
       {notice&&<p role="status" className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
-      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onStatusChanged={()=>query.refetch()} onBack={() => {setNotice('');navigate('/dataset/elements');}} onSaved={async id => { await query.refetch(); setNotice('원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.'); setNonce(n => n + 1); navigate(`/dataset/elements/${id}`); }} />
+      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onStatusChanged={()=>query.refetch()} onBack={back} onSaved={saved} backLabel={params.get('returnSet')?'세트로 · 초안 유지':undefined} />
     </DatasetPageShell>;
   }
   return <DatasetPageShell><ElementListView rows={rows} loading={query.loading} error={!!query.error} refetch={()=>query.refetch()}/></DatasetPageShell>;
-}
-
-function ExistingSet({ id, onBack }: { id: string; onBack: () => void }) {
-  const query = useCatalogElements(), row = query.data?.catalogElements.find(element => element.id === id);
-  return <DatasetPageShell>
-    <DatasetButton onClick={onBack}>목록으로</DatasetButton>{row ? <DatasetElementDetailPanel element={row} elements={query.data!.catalogElements} onClose={onBack} /> : <p role="status">{query.error ? '세트 조회에 실패했습니다.' : '세트 구성 조회 중…'}</p>}</DatasetPageShell>;
 }

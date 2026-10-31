@@ -20,7 +20,7 @@ const fieldSchema = z.object({
     ctx.addIssue({ code: 'custom', message: '개별값 지정 여부와 값이 일치하지 않습니다. 명시 null은 비움입니다.' });
   }
 });
-const placementSchema = z.object({
+export const catalogPlacementInputSchema = z.object({
   clientKey: z.string().min(1).max(64),
   placementId: id.nullable().default(null),
   role: z.enum(['SET_MEMBER', 'BLOCK_ELEMENT', 'JOURNEY_BLOCK', 'CONNECTION_ROUTE']),
@@ -35,11 +35,11 @@ const placementSchema = z.object({
 const saveSchema = z.object({
   kind: z.enum(['ELEMENT', 'BLOCK', 'JOURNEY']), entityId: id,
   expectedVersionNumber: z.number().int().positive(), reason: z.string().trim().min(1).max(500),
-  placements: z.array(placementSchema).max(200),
+  placements: z.array(catalogPlacementInputSchema).max(200),
 }).strict();
 export type SaveCatalogPlacementsInput = z.infer<typeof saveSchema>;
 type Field = z.infer<typeof fieldSchema>;
-type Placement = z.infer<typeof placementSchema>;
+type Placement = z.infer<typeof catalogPlacementInputSchema>;
 
 function fail(message: string): never { throw new DomainError('VALIDATION_FAILED', message); }
 function json(value: unknown, depth = 0): unknown {

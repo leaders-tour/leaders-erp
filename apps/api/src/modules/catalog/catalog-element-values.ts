@@ -1,3 +1,4 @@
+import {assertElementSetReady} from './catalog-set.service';
 import type {Prisma,PrismaClient} from '@prisma/client';
 import {z} from 'zod';
 import {analyzeElementDefinition,elementReferenceSelections,type ElementFields,type ReferenceValue} from '@tour/validation';
@@ -40,7 +41,7 @@ export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaCli
  return analyzeElementDefinition(definition,{reference,positions,...(source?{source:{id:source.entityId,version:source.currentVersionNumber!}}:{})});
 }
 export async function assertElementReady(tx:Prisma.TransactionClient|PrismaClient,entityId:string,version:number,content:Record<string,unknown>){
- if(content.composition==='SET')return;
+ if(content.composition==='SET')return assertElementSetReady(tx as Prisma.TransactionClient,entityId,version,content);
  const analysis=await elementValueAnalysis(tx,{entityId,expectedVersionNumber:version,definition:content.elementDefinition});
  if(!analysis.ready)throw new DomainError('VALIDATION_FAILED','사용 준비 조건을 확인해주세요: '+analysis.issues.slice(0,6).map(issue=>issue.message).join(' · '));
 }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { catalogElementSaveSchema, catalogElementDefinitionSchema, legacyElementTypeSuggestion,formulaVersionIssues } from '@tour/validation';
+import { catalogSetDefinitionSchema, catalogElementSaveSchema, catalogElementDefinitionSchema, legacyElementTypeSuggestion,formulaVersionIssues } from '@tour/validation';
 import {resolveElementReferences} from './catalog-element-references';
 import { DomainError, createValidationError } from '../../lib/errors';
 import { CatalogVersionService } from './catalog-version.service';
@@ -26,13 +26,13 @@ export class CatalogElementService {
     const native = await this.tx.catalogElement.findMany({ orderBy: { id: 'asc' }, include: { contentSource: { include: { currentVersion: true } } } });
     return native.map(row => {
       const source = row.contentSource, content = (source?.currentVersion?.content ?? row) as Record<string, unknown>;
-      const parsed = catalogElementDefinitionSchema.safeParse(content.elementDefinition);
+      const parsed = catalogElementDefinitionSchema.safeParse(content.elementDefinition),setValid=content.composition==='SET'&&catalogSetDefinitionSchema.safeParse(content.setDefinition).success;
       return {
 id: row.id, code: row.code, composition: content.composition, name: content.name,
         content: source?.currentVersion?.content ?? { name: row.name, kind: row.kind, customerText: row.customerText, defaultPlaceId: row.defaultPlaceId },
         currentVersionNumber: source?.currentVersionNumber ?? null, revision: source?.revision ?? null,
         usageStatus: source?.usageStatus ?? row.status, draftCompleteness: source?.draftCompleteness ?? 'INCOMPLETE',
-        classification: parsed.success ? 'CONFIRMED' : 'REVIEW_REQUIRED', suggestedType: parsed.success ? null : legacyElementTypeSuggestion(String(content.kind)),
+        classification: parsed.success||setValid ? 'CONFIRMED' : 'REVIEW_REQUIRED', suggestedType: parsed.success||content.composition==='SET' ? null : legacyElementTypeSuggestion(String(content.kind)),
         editable: Boolean(source?.currentVersion) && !(source?.currentVersion?.schemaVersion === 1 && Array.isArray(content.setItems) && content.setItems.length),
       };
     });
