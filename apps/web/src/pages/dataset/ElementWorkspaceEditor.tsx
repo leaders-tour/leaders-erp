@@ -1,3 +1,4 @@
+import {ElementOperationsEditor} from './ElementOperationsEditor';
 import {ElementValuePanel} from './ElementValuePanel';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -24,7 +25,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
   const [draft, setDraft] = useState(() => restoredElementDraft(storageKey, initial, returnToken, employee?.id ?? 'unknown', source?.id ?? 'new'));
   const [pendingFields, setPendingFields] = useState<{ fields: ElementFields; type: string; action: string; removed: string[] } | null>(null);
   useEffect(() => { if (returnToken) { try { consumeElementPlaceReturn(returnToken, employee?.id ?? 'unknown', source?.id ?? 'new'); } catch {/* Draft is already restored in memory. */ } navigate(`/dataset/elements/${source?.id ?? 'new'}`, { replace: true }); } }, [returnToken, navigate, source?.id, employee?.id]);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(false);const [editorTab,setEditorTab]=useState<'BASIC'|'OPERATIONS'>('BASIC');
   const [error, setError] = useState(''), [stamp, setStamp] = useState(''), [testText, setTestText] = useState(''), [tested, setTested] = useState<{ input: string; text: string } | null>(null);
   const values = { name: draft.name, customerText: draft.customerText || null, defaultPlaceId: draft.fields.startLocation ? ((draft.fields.startLocation as { mode: string; id?: string }).mode === 'FIXED' ? (draft.fields.startLocation as { id: string }).id : null) : draft.defaultPlaceId || null, definition: { schemaVersion: 1, type: draft.type, action: draft.action, participation: 'INHERIT', note: draft.note, fields: draft.fields } };
   const payload = { kind: 'ELEMENT', entityId: source?.id ?? null, expectedVersionNumber: draft.expectedVersionNumber, reason: draft.reason, values }, currentStamp = JSON.stringify([payload,source?.revision]);
@@ -66,7 +67,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
       <DatasetButton disabled={commands.loading} onClick={onBack}>목록으로 · 초안 유지</DatasetButton>
     </header>
     <div className="flex flex-wrap items-center gap-3">
-      <span className="rounded-lg bg-slate-900 px-5 py-3 text-sm text-white">기본 설정</span>
+      <DatasetButton variant={editorTab==='BASIC'?'primary':'outline'} aria-pressed={editorTab==='BASIC'} onClick={()=>setEditorTab('BASIC')}>기본 설정</DatasetButton><DatasetButton variant={editorTab==='OPERATIONS'?'primary':'outline'} aria-pressed={editorTab==='OPERATIONS'} onClick={()=>setEditorTab('OPERATIONS')}>운영조건</DatasetButton>
       <span className="text-sm text-slate-500">단일 요소 · 참여 대상은 상위 일정에서 상속</span>
     </div>
     {source && !source.editable && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">기존 구성과 기준 버전을 먼저 검토·이관해야 저장할 수 있습니다. 입력 초안은 유지됩니다.</p>}
@@ -81,7 +82,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
         <DatasetButton onClick={() => setPendingFields(null)}>변경 취소</DatasetButton>
       </div>
     </section>}
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+    <div hidden={editorTab!=='BASIC'}><div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <fieldset disabled={!!pendingFields || commands.loading} className="grid min-w-0 gap-5 border-0 p-0">
         <Card title="기본정보">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -156,7 +157,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
             <dt className="text-slate-500">참여</dt>
             <dd>상위 일정 참여자 상속</dd>
           </dl>{tested && <div className="rounded-lg bg-violet-50 p-4">{tested.input === testStamp ? <>
-            <p className="whitespace-pre-wrap break-words text-base font-semibold text-violet-700">{tested.text}</p>{testText && <p className="mt-3 break-words text-xs text-slate-500">시험 메모 · {testText}</p>}</> : <p role="status" className="text-sm text-amber-800">입력이 바뀌었습니다. 미리보기를 다시 실행해주세요.</p>}</div>}<p className="text-xs leading-5 text-slate-500">현재 입력한 자유 문구를 확인합니다. 시간·비용 계산과 문구 변수는 다음 작업에서 연결하며, 임의의 숫자나 장소를 만들지 않습니다.</p>
+            <p className="whitespace-pre-wrap break-words text-base font-semibold text-violet-700">{tested.text}</p>{testText && <p className="mt-3 break-words text-xs text-slate-500">시험 메모 · {testText}</p>}</> : <p role="status" className="text-sm text-amber-800">입력이 바뀌었습니다. 미리보기를 다시 실행해주세요.</p>}</div>}<p className="text-xs leading-5 text-slate-500">현재 입력한 자유 문구를 확인합니다. 값·수식과 운영조건은 각 설정에서 별도로 검사하며, 이 미리보기는 원본이나 실제 일정을 저장하지 않습니다.</p>
         </Card>
         <Card title="저장 전 확인">
           <Field label="변경 사유 · 필수">
@@ -168,6 +169,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
           </div>}</Card>
       </aside>
     </div>
+    </div><fieldset disabled={!!pendingFields||commands.loading||saved} hidden={editorTab!=='OPERATIONS'} className="m-0 min-w-0 border-0 p-0"><ElementOperationsEditor fields={draft.fields} baseline={initial.fields} type={draft.type} action={draft.action} definition={values.definition} entityId={source?.id??null} version={draft.expectedVersionNumber} contextLabel={source?`${source.code} · v${draft.expectedVersionNumber}`:'새 원본 초안'} onChange={propose}/><div className="mt-5 grid gap-3 rounded-xl border border-slate-200 bg-white p-5"><h2 className="font-semibold">원본 저장 전 확인</h2><Field label="변경 사유 · 필수"><input aria-label="운영조건 변경 사유" className={inputClass} value={draft.reason} maxLength={500} onChange={e=>update({reason:e.target.value})}/></Field><p className="text-sm leading-6 text-slate-600">운영조건과 다른 탭의 미저장 변경을 같은 원본 새 버전에 함께 저장합니다. 오른쪽 시험값·결과는 저장하지 않습니다. 기존 일정·문구·발행본·계약은 자동 변경하지 않습니다.</p>{error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}{commands.message&&<p role="status" className="text-sm">{commands.message}</p>}{commands.preview&&<div className="grid gap-3 rounded-lg bg-violet-50 p-4"><p className="text-sm">{draft.name} · 원본 전체 초안 저장</p>{stamp!==currentStamp&&<p role="alert" className="text-sm text-amber-800">입력이 바뀌었습니다. 저장을 다시 미리보기 해주세요.</p>}<DatasetButton variant="primary" disabled={!!pendingFields||commands.loading||stamp!==currentStamp} onClick={()=>void save()}>운영조건 확인 후 원본 저장</DatasetButton><DatasetButton onClick={commands.discardPreview}>운영조건 저장 확인 취소</DatasetButton></div>}</div></fieldset>
     <footer className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
       <p className="text-sm text-slate-500">원본 1건 · {source ? '같은 ID에 새 내용 버전' : '새 ID로 등록'}</p>
       <DatasetButton variant="primary" disabled={!!pendingFields || saved || commands.loading || !valid.success || Boolean(source && !source.editable)} onClick={() => void prepare()}>{commands.loading ? '처리 중…' : source ? '새 버전 저장 미리보기' : '등록 미리보기'}</DatasetButton>

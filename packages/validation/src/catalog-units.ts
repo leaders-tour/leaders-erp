@@ -1,4 +1,5 @@
 export const CATALOG_UNITS:Record<string,{label:string;dimension:string;factor:number}>={
+ COUNT_PER_PERSON:{label:'개수/명',dimension:'COUNT_PER_PERSON',factor:1},
  L:{label:'L',dimension:'FUEL',factor:1},ONE:{label:'비율',dimension:'SCALAR',factor:1},
  MIN:{label:'분',dimension:'TIME',factor:1},HOUR:{label:'시간',dimension:'TIME',factor:60},
  M:{label:'m',dimension:'DISTANCE',factor:1},KM:{label:'km',dimension:'DISTANCE',factor:1000},

@@ -38,7 +38,9 @@ id: row.id, code: row.code, composition: content.composition, name: content.name
     if (source?.currentVersion?.schemaVersion === 1 && Array.isArray(content.setItems) && content.setItems.length) throw new DomainError('REVIEW_REQUIRED', '이전 구성을 먼저 버전 참조로 이관해주세요.');
     const refs: CatalogReferenceInput[] = source ? await retainedCatalogReferences(this.tx, 'ELEMENT', source.entityId, source.currentVersionNumber!) : [];
     if('elementDefinition'in content){const old=content.elementDefinition as {fields?:unknown};if(old.fields!==undefined&&values.definition.fields===undefined)throw new DomainError('VALIDATION_FAILED','상세 입력을 생략하는 이전 편집기로 덮어쓸 수 없습니다. 새로 조회해주세요.');}
-    const versionIssues=formulaVersionIssues((content.elementDefinition as {fields?:Record<string,unknown>}|undefined)?.fields??{},values.definition.fields??{});if(versionIssues.length)throw new DomainError('VALIDATION_FAILED',versionIssues.join(' · '));
+    const oldFields=(content.elementDefinition as {fields?:Record<string,unknown>}|undefined)?.fields??{},newFields=values.definition.fields??{};
+    const nested=(fields:Record<string,unknown>)=>{const ops=fields.operations as {capacity?:unknown;minimum?:unknown;resources?:Array<{id:string;quantity:unknown}>;costs?:Array<{id:string;quantity:unknown}>}|undefined;return Object.fromEntries([['operationCapacity',ops?.capacity],['operationMinimum',ops?.minimum],...(ops?.resources??[]).map(row=>['resource:'+row.id,row.quantity]),...(ops?.costs??[]).map(row=>['cost:'+row.id,row.quantity])]);};
+    const versionIssues=[...formulaVersionIssues(oldFields,newFields),...formulaVersionIssues(nested(oldFields),nested(newFields))];if(versionIssues.length)throw new DomainError('VALIDATION_FAILED',versionIssues.join(' · '));
     const fields=values.definition.fields??{},start=fields.startLocation as {mode?:string;id?:string}|undefined;
     if(start&&(start.mode==='FIXED'?values.defaultPlaceId!==start.id:values.defaultPlaceId!==null))throw new DomainError('VALIDATION_FAILED','기본 장소와 시작 위치 설정이 다릅니다.');
     const resolved=await resolveElementReferences(this.tx,fields,refs,(content.elementReferenceEvidence??{}) as Record<string,unknown>);

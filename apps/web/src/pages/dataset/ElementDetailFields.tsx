@@ -69,7 +69,7 @@ const rows = options(field, value); return <select aria-label={field.label} clas
   </div>;
   return <div className="grid min-w-0 gap-5 sm:grid-cols-2">
     {query.error&&<p role="alert" className="text-sm text-rose-700 sm:col-span-2">숙소·경로 기준정보를 조회하지 못했습니다.<DatasetButton onClick={()=>void query.refetch()}>다시 조회</DatasetButton></p>}
-    {definitions.filter(field=>!advanced.has(field.key)).map(render)}
+    {definitions.filter(field=>!advanced.has(field.key)&&field.kind!=='operations'&&!(props.fields.operations&&field.key==='resources')).map(render)}
     {definitions.some(field=>advanced.has(field.key))&&<details className="border-t border-slate-100 pt-3 sm:col-span-2"><summary className="cursor-pointer py-2 text-sm font-medium text-slate-600">국가 · 권역 · 시간대 조건</summary><div className="mt-4 grid gap-5 sm:grid-cols-2">{definitions.filter(field=>advanced.has(field.key)).map(render)}</div></details>}
   </div>;
 

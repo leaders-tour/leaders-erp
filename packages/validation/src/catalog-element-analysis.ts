@@ -1,3 +1,4 @@
+import {operationDefinitionIssues,elementOperationsSchema} from './catalog-operations';
 import {catalogElementDefinitionSchema} from './catalog-element-definition';
 import {ELEMENT_FIELDS,applicableElementFields,type ElementField,type ElementFields} from './catalog-element-fields';
 import {evaluateCatalogQuantity,type CatalogValueResult,type ReferenceValue} from './catalog-value';
@@ -38,6 +39,7 @@ function ordinary(field:ElementField,value:unknown,context:ElementValueContext):
   const ref=context.positions?.[field.key];return ref?.exists?out('VALUE','연결한 원본과 근거를 확인했습니다.',{origin:{kind:'PINNED_CATALOG',id:ref.id,version:ref.version}}):out('MISSING_DATA','선택한 참조의 근거가 없습니다.');
  }
  if(field.key==='costMode'&&value==='NONE')return out('NOT_APPLICABLE','원가 없음으로 명시했습니다. 금액 0과는 구분합니다.');
+ if(field.key==='costMode'&&value==='ITEMIZED')return context.costFormulaConfigured?out('REFERENCE_CONFIGURED','원가 항목별 규칙을 확인했습니다.'):out('UNSET','원가 항목별 처리 규칙을 확인해주세요.');
  if(field.key==='costMode'&&value==='FORMULA'&&context.costFormulaConfigured)return out('REFERENCE_CONFIGURED','유효한 원가 수식 규칙입니다. 실제 원가는 배치에서 결정합니다.');
  if(field.key==='costMode'&&(value==='FORMULA'||value==='REFERENCE'))return out('UNSET','원가의 수식·단가 연결 정의가 아직 없습니다.');
  if(['PLACE','REGION','ACCOMMODATION','LINKED','REFERENCE','CONNECTED','MATCH'].includes(String(value)))return out('REFERENCE_CONFIGURED','원본·연결 일정에서 결정할 유효한 규칙입니다.',{origin:{kind:'PLACEMENT_RULE',field:String(value)}});
@@ -50,7 +52,8 @@ export function analyzeElementDefinition(value:unknown,context:ElementValueConte
  const requiredKeys=requiredElementFields(type,action,fields),required=new Set(requiredKeys),active=applicableElementFields(type,action,fields),keys=new Set(active.map(f=>f.key));
  const issues=(parsed.success?[]:parsed.error.issues.map(issue=>({key:String(issue.path[0]==='fields'?issue.path[1]??'definition':'definition'),message:issue.message})));
  const evaluateField=createElementQuantityEvaluator(fields,context,active);
- const cost=evaluateField('fuelCost');context={...context,costFormulaConfigured:keys.has('fuelCost')&&['VALUE','ZERO','REFERENCE_CONFIGURED'].includes(cost.state)};
+ const cost=evaluateField('fuelCost'),ops=elementOperationsSchema.safeParse(fields.operations);const operationIssues=fields.operations===undefined?[]:operationDefinitionIssues(fields.operations,fields,true,{values:Object.fromEntries(active.filter(f=>f.kind==='quantity').map(f=>[f.key,evaluateField(f.key)]))});context={...context,costFormulaConfigured:fields.costMode==='ITEMIZED'?ops.success&&ops.data.costs.length>0&&operationIssues.length===0:keys.has('fuelCost')&&['VALUE','ZERO','REFERENCE_CONFIGURED'].includes(cost.state)};
+ for(const message of operationIssues)issues.push({key:'operations',message});
  const rows:ElementAnalysisRow[]=ELEMENT_FIELDS.filter(field=>keys.has(field.key)&&(field.kind==='quantity'||required.has(field.key)||Object.hasOwn(fields,field.key)||field.kind==='external')).map(field=>{
   const result=field.kind==='quantity'?evaluateField(field.key):ordinary(field,fields[field.key],context);
   if(result.origin?.kind==='DIRECT'&&context.source)result.origin={...result.origin,id:context.source.id,version:context.source.version};

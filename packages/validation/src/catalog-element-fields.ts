@@ -1,3 +1,4 @@
+import {elementOperationsSchema,operationDefinitionIssues} from './catalog-operations';
 import {formulaFieldCycles} from './catalog-formula';
 import { z } from 'zod';
 import {elementQuantitySchema,evaluateCatalogQuantity} from './catalog-value';
@@ -6,7 +7,7 @@ import type { ElementActionType } from './catalog-element-definition';
 export type ElementFields = Record<string, unknown>;
 export interface ElementField {
   key: string; label: string; section: 'location' | 'specific' | 'conditions';
-  kind: 'choice' | 'multi' | 'quantity' | 'position' | 'reference' | 'external' | 'clock' | 'limits' | 'resources';
+  kind: 'choice' | 'multi' | 'quantity' | 'position' | 'reference' | 'external' | 'clock' | 'limits' | 'resources' | 'operations';
   types?: ElementActionType[]; options?: Record<string, string>; units?: Record<string, string>;
   target?: 'PLACE' | 'REGION' | 'ROUTE' | 'ACCOMMODATION' | 'ROOM_OPTION';
   rules?: Record<string, string>; when?: { field: string; values: string[] }; actions?: string[];
@@ -22,6 +23,7 @@ const minute = { MIN: '분', HOUR: '시간' }, distance = { KM: 'km', M: 'm' };
 const transport = { VEHICLE: '차량', TRAIN: '열차', FLIGHT: '항공', VESSEL: '선박' };
 export const POSITION_MODES = { UNSET: '미설정', DEFERRED: '배치 후 결정', FIXED: '고정 장소', PREVIOUS_END: '연결된 이전 일정의 종료 장소', NEXT_START: '연결된 다음 일정의 시작 장소', MOVEMENT_START: '연결 이동의 출발 장소', MOVEMENT_END: '연결 이동의 도착 장소', OVERNIGHT: '연결 숙박의 장소', ROUTE_START: '등록 경로의 출발 장소', ROUTE_END: '등록 경로의 도착 장소', SAME_START: '시작 장소와 같음', REGION: '허용 지역·권역' };
 export const ELEMENT_FIELDS: ElementField[] = [
+  all('operations','운영조건','operations',{section:'conditions'}),
   all('startLocation', '시작 위치', 'position', { section: 'location' }),
   all('endLocation', '종료 위치', 'position', { section: 'location' }),
   choice('countryRule', '국가 기준', undefined, { PLACE: '고정 장소의 국가 참조', REGION: '지역·권역 조건의 국가 참조', DEFERRED: '배치 후 결정' }, { section: 'location' }),
@@ -89,11 +91,11 @@ export const ELEMENT_FIELDS: ElementField[] = [
   all('endClock', '종료 현지시각', 'clock', { types: ['FREE_REST', 'WAITING'], when: { field: 'endMode', values: ['CLOCK'] } }),
   choice('rejoinRequired', '재집결 필요', ['FREE_REST'], yesNo), all('rejoinLocation', '재집결 장소', 'position', { types: ['FREE_REST'], when: { field: 'rejoinRequired', values: ['YES'] } }),
   quantity('delayThreshold', '예상 초과 확인 기준', ['WAITING'], minute),
-  choice('reservationRequired', '예약 필요', ['SIGHTSEEING', 'EXPERIENCE'], yesNo, { section: 'conditions' }),
+  choice('reservationRequired', '예약 필요', undefined, yesNo, { section: 'conditions' }),
   all('resources', '필요 장비·진행 인력·지원 자원', 'resources', { section: 'conditions' }),
   choice('provision', '회사 제공 의무', undefined, { PROVIDED: '회사 제공', NOT_PROVIDED: '회사 미제공', DEFERRED: '배치 후 결정' }, { section: 'conditions' }),
   choice('customerCharge', '고객 비용 포함 처리', undefined, { INCLUDED: '기본 견적 포함', EXTRA: '별도 청구', DIRECT: '고객 직접 결제', NONE: '청구 없음', DEFERRED: '배치 후 결정' }, { section: 'conditions' }),
-  choice('costMode', '원가 결정 방식', undefined, { NONE: '원가 없음', DEFERRED: '미정', REFERENCE: '단가 참조', FORMULA: '계산 규칙' }, { section: 'conditions', hint: '제공 의무·고객 청구와 독립된 원가의 입력 방식입니다. 금액·수식은 비용 규칙에서 별도로 설정합니다.' }),
+  choice('costMode', '원가 결정 방식', undefined, { ITEMIZED:'원가 항목별 처리', NONE: '원가 없음', DEFERRED: '미정', REFERENCE: '단가 참조', FORMULA: '계산 규칙' }, { section: 'conditions', hint: '제공 의무·고객 청구와 독립된 원가의 입력 방식입니다. 금액·수식은 비용 규칙에서 별도로 설정합니다.' }),
 ];
 export function applicableElementFields(type: string, action: string, fields: ElementFields) {
   return ELEMENT_FIELDS.filter(field => (!field.types || field.types.includes(type as ElementActionType)) && (!field.actions || field.actions.includes(action)) && (!field.when || field.key === 'distance' && type === 'MOVEMENT' || field.key === 'routeMode' && type === 'MOVEMENT' || field.when.values.includes(String(fields[field.when.field] ?? ''))));
@@ -130,8 +132,10 @@ export function elementFieldIssues(type: string, action: string, fields: Element
       case 'clock': schema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/); break;
       case 'limits': schema = z.array(limit).max(6); break;
       case 'resources': schema = resources; break;
+      case 'operations': schema=elementOperationsSchema;break;
     }
     const parsed = schema.safeParse(value); if (!parsed.success) { issue(key, `${field.label}의 자료형·선택값을 확인해주세요.`); continue; }
+    if(field.kind==='operations')for(const message of operationDefinitionIssues(value,fields))issue(key,message);
     if (field.kind === 'quantity') {
       const q = value as z.infer<typeof elementQuantitySchema>;
       const evaluated=evaluateCatalogQuantity(q,{units:field.units??{},rules:field.rules,min:field.min,integer:field.integer});

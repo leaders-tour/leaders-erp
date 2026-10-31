@@ -895,6 +895,7 @@ extend type Query {
  catalogElementValueAnalysis(input: JSON!): JSON!
  catalogFormulaUseInputs(input: JSON!): JSON!
  catalogFormulaUses: JSON!
+ catalogOperationPreview(input: JSON!): JSON!
  catalogElementLookups: JSON!
  catalogElementWorkspace: JSON!
  catalogPlaceWorkspace: JSON!

@@ -1,3 +1,4 @@
+import {catalogOperationPreview} from './catalog-operation-preview';
 import {catalogFormulaUseInputs,catalogFormulaUses} from './catalog-formula-inputs';
 import {elementValueAnalysis} from './catalog-element-values';
 import {CatalogElementService} from './catalog-element.service';
@@ -73,6 +74,7 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogOperationPreview:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return catalogOperationPreview(ctx.prisma,args.input);},
     catalogFormulaUses:(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return catalogFormulaUses(ctx.prisma);},
     catalogFormulaUseInputs:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return catalogFormulaUseInputs(ctx.prisma,args.input);},
     catalogTelemetryRawTransferPreview:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();const reader=(ctx as AppContext & {telemetryTransferReader?:TransferReader}).telemetryTransferReader;return previewRawTransfer(ctx.prisma,actor,args.input,reader);},

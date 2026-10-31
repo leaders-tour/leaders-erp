@@ -30,7 +30,7 @@ type Dimension=Record<string,number>;
 type Node={variable:string}|{operator:string;left:Node;right:Node};
 const countUnits=new Set(['PERSON','VEHICLE','ROOM','NIGHT','COUNT']);
 function dimension(name:string):Dimension{
- const special:Record<string,Dimension>={KM:{distance:1},M:{distance:1},MIN:{time:1},HOUR:{time:1},L:{fuel:1},KM_PER_L:{distance:1,fuel:-1},L_PER_100KM:{fuel:1,distance:-1},MNT_PER_L:{MNT:1,fuel:-1},USD_PER_L:{USD:1,fuel:-1},MNT:{MNT:1},USD:{USD:1},KRW:{KRW:1},ONE:{}};
+ const special:Record<string,Dimension>={COUNT_PER_PERSON:{COUNT:1,PERSON:-1},KM:{distance:1},M:{distance:1},MIN:{time:1},HOUR:{time:1},L:{fuel:1},KM_PER_L:{distance:1,fuel:-1},L_PER_100KM:{fuel:1,distance:-1},MNT_PER_L:{MNT:1,fuel:-1},USD_PER_L:{USD:1,fuel:-1},MNT:{MNT:1},USD:{USD:1},KRW:{KRW:1},ONE:{}};
  return special[name]??{[name]:1};
 }
 function same(a:Dimension,b:Dimension){return JSON.stringify(Object.entries(a).filter(([,n])=>n).sort())===JSON.stringify(Object.entries(b).filter(([,n])=>n).sort());}
@@ -48,6 +48,7 @@ function nodeDimension(node:Node,variables:Map<string,FormulaVariable>):Dimensio
  if(node.operator==='+'||node.operator==='-'){if(!same(a,b))throw Error('더하기·빼기의 단위가 호환되지 않습니다.');return a;}
  // Count multipliers apply to the explicitly declared occurrence scope, not a new physical dimension.
  const count=(d:Dimension)=>Object.entries(d).length===1&&Object.values(d)[0]===1&&countUnits.has(Object.keys(d)[0]!);
+ const ratio=(d:Dimension)=>Object.entries(d).some(([key,power])=>countUnits.has(key)&&power<0);if(count(a)&&ratio(b)||count(b)&&ratio(a))return combine(a,b,node.operator==='/'?-1:1);
  if(count(a)&&count(b)&&!same(a,b))throw Error('서로 다른 개수 단위끼리 곱하거나 나눌 수 없습니다.');
  if(count(b))return node.operator==='/'&&count(a)?{}:a;
  if(count(a)&&node.operator==='*')return b;
