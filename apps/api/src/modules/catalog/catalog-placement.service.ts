@@ -192,6 +192,19 @@ export class CatalogPlacementService {
       if (data.kind === 'ELEMENT' && content.composition !== 'SET' && data.placements.length > 0) fail('단일 요소에 하위 구성을 저장할 수 없습니다.');
       if (data.kind === 'BLOCK' && data.placements.some(item => item.role === 'SET_MEMBER' && content.shape !== 'SET'
         || item.role === 'BLOCK_ELEMENT' && content.shape !== 'DAY')) fail('블록 종류와 하위 구성 용도가 일치하지 않습니다.');
+      const retainedRows=await service.prisma.catalogVersionPlacement.findMany({where:{ownerKind:data.kind,ownerEntityId:data.entityId,parentVersionNumber:source.currentVersionNumber!}});
+      for(const item of data.placements){
+        const retained=retainedRows.some(row=>row.placementId===item.placementId&&row.childKind===item.childKind&&row.childEntityId===item.childEntityId&&row.childVersionNumber===item.childVersionNumber);
+        const legacy=source.currentVersion.schemaVersion===1?source.currentVersion.content as Record<string,unknown>:{};
+        const legacyRows=Array.isArray(legacy[item.role==='SET_MEMBER'?'setItems':'placements'])?legacy[item.role==='SET_MEMBER'?'setItems':'placements'] as Array<Record<string,unknown>>:[];
+        const childKey=item.role==='SET_MEMBER'?(data.kind==='ELEMENT'?'memberElementId':'memberBlockId'):item.role==='BLOCK_ELEMENT'?'elementId':item.role==='JOURNEY_BLOCK'?'blockId':null;
+        const retainedLegacy=Boolean(item.placementId&&childKey&&legacyRows.some(row=>row.id===item.placementId&&row[childKey]===item.childEntityId));
+        if(!retained&&!retainedLegacy){
+          const child=await service.prisma.catalogContentSource.findUnique({where:{kind_entityId:{kind:item.childKind,entityId:item.childEntityId}}});
+          if(!child||child.usageStatus!=='ACTIVE')fail('사용 중지된 원본은 새로 선택할 수 없습니다. 기존 고정 배치는 유지됩니다.');
+          if(item.childKind==='ELEMENT'&&child.draftCompleteness!=='READY')fail('사용 준비를 마친 일정요소만 새로 선택할 수 있습니다.');
+        }
+      }
       const normalized = [];
       for (const [orderIndex, item] of data.placements.entries()) {
         const child = await service.childVersion(data.kind, data.entityId, item);

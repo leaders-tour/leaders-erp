@@ -10,6 +10,18 @@ import { retainedCatalogReferences, type CatalogReferenceInput } from './catalog
 
 export class CatalogElementService {
   constructor(private readonly tx: Prisma.TransactionClient) { }
+  async duplicate(payload:Record<string,unknown>){
+    const {entityId,expectedVersionNumber,reason,name}=payload;
+    if(payload.kind!=='ELEMENT'||typeof entityId!=='string'||!Number.isInteger(expectedVersionNumber)||typeof name!=='string'||!name.trim()||name.length>120||typeof reason!=='string'||!reason.trim())throw new DomainError('VALIDATION_FAILED','복제할 원본·기준 버전·새 이름·사유를 확인해주세요.');
+    const source=await new CatalogVersionService(this.tx).getSource('ELEMENT',entityId);
+    if(!source?.currentVersion||source.currentVersionNumber!==expectedVersionNumber)throw new DomainError('CONFLICT','복제 기준 버전이 바뀌었습니다. 다시 조회해주세요.');
+    const content=source.currentVersion.content as Record<string,unknown>;
+    if(content.composition==='SET'||!catalogElementDefinitionSchema.safeParse(content.elementDefinition).success)throw new DomainError('REVIEW_REQUIRED','정형 분류가 있는 단일 요소만 복제할 수 있습니다. 세트 구성 복제는 세트 편집에서 진행해주세요.');
+    const row=await new CatalogService(this.tx).createElement({name:name.trim(),kind:'MIXED',composition:'SINGLE',status:'INACTIVE',customerText:typeof content.customerText==='string'?content.customerText:null});
+    const created=await new CatalogVersionService(this.tx).capture({kind:'ELEMENT',entityId:row.id,expectedVersionNumber:null,reason});
+    const refs=await retainedCatalogReferences(this.tx,'ELEMENT',entityId,source.currentVersionNumber!);
+    return new CatalogPlacementService(this.tx).write({kind:'ELEMENT',entityId:row.id,expectedVersionNumber:created!.currentVersionNumber!,reason,placements:[]},{name:name.trim(),customerText:content.customerText??null,defaultPlaceId:content.defaultPlaceId??null,elementDefinition:content.elementDefinition,elementReferenceEvidence:content.elementReferenceEvidence??{},copiedFrom:{entityId,version:expectedVersionNumber}},'ELEMENT_DUPLICATED',refs);
+  }
   async index() {
     const native = await this.tx.catalogElement.findMany({ orderBy: { id: 'asc' }, include: { contentSource: { include: { currentVersion: true } } } });
     return native.map(row => {

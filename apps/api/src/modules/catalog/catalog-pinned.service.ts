@@ -48,7 +48,7 @@ function manifestRows(rows:Row[]){return rows.map(row=>({placementId:row.placeme
   fromPlacementId:row.fromPlacementId,toPlacementId:row.toPlacementId,fields:row.fields.map(field=>({fieldKey:field.fieldKey,
     adoptionState:field.adoptionState,adoptedVersionNumber:field.adoptedVersionNumber,sourceFieldPath:field.sourceFieldPath,
     adoptedValue:field.adoptedValue,hasOverride:field.hasOverride,overrideValue:field.overrideValue}))}));}
-function verifyRows(version:CatalogContentVersion,rows:Row[]){
+export function verifyPinnedPlacementRows(version:CatalogContentVersion,rows:Row[]){
   if(![1,2].includes(version.schemaVersion))integrity('지원하지 않는 내용 버전 형식입니다.');
   const content=version.content as Record<string,unknown>;
   if(hash(canonical(content))!==version.contentHash)integrity('내용 버전의 해시가 일치하지 않습니다.');
@@ -86,7 +86,7 @@ export class CatalogPinnedService{
     if(version.schemaVersion===1&&['setItems','placements'].some(field=>Array.isArray(content[field])&&(content[field] as unknown[]).length)){
       throw new DomainError('VALIDATION_FAILED','미고정 구성을 먼저 배치 버전으로 전환해주세요.');
     }
-    const rows=await this.rows(kindValue,entityId,number);verifyRows(version,rows);
+    const rows=await this.rows(kindValue,entityId,number);verifyPinnedPlacementRows(version,rows);
     const refs=await retainedCatalogReferences(this.prisma,kindValue,entityId,number);
     if(('referenceManifest'in content||refs.length)&&hash(canonical(content.referenceManifest??[]))!==hash(canonical(refs)))integrity('고정 참조의 내용과 행이 일치하지 않습니다.');
     return {version,rows};
@@ -132,7 +132,7 @@ export class CatalogPinnedService{
       if(!cache.has(cacheKey))cache.set(cacheKey,(async()=>{
         const version=await this.prisma.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:k,sourceEntityId:idValue,number:n}}});
         if(!version)throw new DomainError('NOT_FOUND','고정된 내용 버전을 찾을 수 없습니다.');
-        const rows=await this.rows(k,idValue,n);verifyRows(version,rows);
+        const rows=await this.rows(k,idValue,n);verifyPinnedPlacementRows(version,rows);
         const refs=await retainedCatalogReferences(this.prisma,k,idValue,n);
         const manifest=(version.content as Record<string,unknown>).referenceManifest;
         if((manifest!==undefined||refs.length)&&hash(canonical(manifest??[]))!==hash(canonical(refs)))integrity('고정 참조와 내용 버전의 참조 근거가 일치하지 않습니다.');

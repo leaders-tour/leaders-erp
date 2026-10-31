@@ -2,6 +2,7 @@ import {catalogOperationPreview} from './catalog-operation-preview';
 import {catalogFormulaUseInputs,catalogFormulaUses} from './catalog-formula-inputs';
 import {elementValueAnalysis} from './catalog-element-values';
 import {CatalogElementService} from './catalog-element.service';
+import {elementListContext} from './catalog-element-listing';
 import {previewRawTransfer, type TransferReader} from './catalog-raw-transfer';
 import{fetchLeaderstepsEvidence}from'./catalog-telemetry-adapter';
 import {CatalogTelemetryService} from './catalog-telemetry.service';
@@ -87,6 +88,7 @@ export const catalogResolver = {
     catalogElementValueAnalysis:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return elementValueAnalysis(ctx.prisma,args.input);},
     catalogElementLookups:async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogElementService(ctx.prisma).lookups();},
     catalogElementWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogElementService(ctx.prisma).index();},
+    catalogElementListContext: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return ctx.prisma.$transaction(tx=>elementListContext(tx),{isolationLevel:'RepeatableRead',timeout:15000});},
     catalogPlaceWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);const service=new CatalogPlaceService(ctx.prisma);return {places:await service.index('PLACE'),regions:await service.index('REGION'),accommodations:await ctx.prisma.accommodation.findMany({select:{id:true,name:true,region:true,destination:true}})};},
     catalogParentPlacePreview:(_p:unknown,args:{parentId:string;current:Record<string,unknown>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).parentPreview(args.parentId,args.current);},
     catalogAccommodationEvidence:(_p:unknown,args:{id:string;filters:Record<string,string>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).accommodation(args.id,args.filters);},

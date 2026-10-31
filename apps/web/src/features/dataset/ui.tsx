@@ -9,7 +9,7 @@ interface DatasetPageHeaderProps {
 }
 
 export function DatasetPageShell({ children }: { children: ReactNode }): JSX.Element {
-  return <div className={`-mx-4 -my-4 min-h-[calc(100vh-2rem)] px-4 py-5 md:-mx-6 md:px-6 ${datasetTheme.pageBg}`}>{!(['/dataset/workspace','/dataset/versions','/dataset/places','/dataset/telemetry'].includes(window.location.pathname)||/^\/dataset\/places\/[^/]+\/edit$/.test(window.location.pathname)||window.location.pathname==='/dataset/places/new')?<aside className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">이전 자료 조회 화면입니다. 기존 저장·가져오기는 중지되어 있습니다. <a className="underline" href="/dataset/workspace">버전 작업공간에서 편집하기</a></aside>:null}{children}</div>;
+  return <div className={`-mx-4 -my-4 min-h-[calc(100vh-2rem)] px-4 py-5 md:-mx-6 md:px-6 ${datasetTheme.pageBg}`}>{!((window.location.pathname==='/dataset/elements'||window.location.pathname.startsWith('/dataset/elements/'))||['/dataset/workspace','/dataset/versions','/dataset/places','/dataset/telemetry'].includes(window.location.pathname)||/^\/dataset\/places\/[^/]+\/edit$/.test(window.location.pathname)||window.location.pathname==='/dataset/places/new')?<aside className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">이전 자료 조회 화면입니다. 기존 저장·가져오기는 중지되어 있습니다. <a className="underline" href="/dataset/workspace">버전 작업공간에서 편집하기</a></aside>:null}{children}</div>;
 }
 
 export function DatasetPageHeader({ breadcrumb, title, description, actions }: DatasetPageHeaderProps): JSX.Element {

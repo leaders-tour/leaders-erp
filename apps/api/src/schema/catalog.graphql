@@ -897,7 +897,8 @@ extend type Query {
  catalogFormulaUses: JSON!
  catalogOperationPreview(input: JSON!): JSON!
  catalogElementLookups: JSON!
- catalogElementWorkspace: JSON!
+  catalogElementWorkspace: JSON!
+  catalogElementListContext: JSON!
  catalogPlaceWorkspace: JSON!
  catalogParentPlacePreview(parentId: ID!, current: JSON!): JSON!
  catalogAccommodationEvidence(id: ID!, filters: JSON!): JSON!

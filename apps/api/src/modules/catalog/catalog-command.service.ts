@@ -109,10 +109,10 @@ export class CatalogCommandService {
       const before=await this.state(tx,input.payload);
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
-      const creates=(['ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const creates=(['ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
-      const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
+      const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
       const row=await tx.catalogCommandRequest.create({data:{...receipt,status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
         await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??input.payload.id??input.payload.segmentId??input.payload.routeId??input.payload.placeId??(result as any)?.id??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull((result as any)?._auditBefore??before),afterState:jsonNull((result as any)?._auditAfter??after??result)}});

@@ -1,4 +1,4 @@
-import{useState}from'react';import{Link}from'react-router-dom';import{useAuth}from'../../features/auth/context';
+import{useState}from'react';import{Link,useSearchParams}from'react-router-dom';import{useAuth}from'../../features/auth/context';
 import{useCatalogSourceIndex,useCatalogWorkspaceCommands,type SourceSummary}from'../../features/dataset/catalog-workspace-hooks';
 import{useCatalogVersionPlacements}from'../../features/dataset/catalog-placement-hooks';import type{CatalogSourceKind}from'../../features/dataset/catalog-version-hooks';
 import{DatasetButton,DatasetCard,DatasetPageHeader,DatasetPageShell,datasetControlClass}from'../../features/dataset/ui';
@@ -6,8 +6,8 @@ const kinds:Array<{value:CatalogSourceKind;label:string}>=[{value:'ELEMENT',labe
 type Commands=ReturnType<typeof useCatalogWorkspaceCommands>;
 const labels:Record<string,string>={CREATE_SOURCE:'새 원본 등록',CONTENT:'원본 내용 저장',PLACEMENTS:'구성·적용값 저장',ADOPT_FIELDS:'선택 필드 채택',RESET_FIELDS:'개별값 해제',LATEST:'선택 배치 최신 저장값 반영',LIFECYCLE:'원본 상태 변경',ROOT_CREATE:'사용본 생성',ROOT_SAVE:'사용본 개정',ROOT_CLONE:'사용본 복제',MIGRATION_JOB:'기존 자료 기준 이관'};
 export function DatasetWorkspacePage():JSX.Element{
- const{employee}=useAuth(),commands=useCatalogWorkspaceCommands();const[kind,setKind]=useState<CatalogSourceKind>('ELEMENT');const index=useCatalogSourceIndex(kind);
- const[selected,setSelected]=useState<string|null>(null),[reset,setReset]=useState(0),[reason,setReason]=useState(''),[jobs,setJobs]=useState<string[]>([]),[jobResults,setJobResults]=useState<any[]>([]),[root,setRoot]=useState<any>(null),[review,setReview]=useState<any[]|null>(null);
+ const{employee}=useAuth(),commands=useCatalogWorkspaceCommands(),[params]=useSearchParams();const[kind,setKind]=useState<CatalogSourceKind>(()=>kinds.some(k=>k.value===params.get('kind'))?params.get('kind') as CatalogSourceKind:'ELEMENT');const index=useCatalogSourceIndex(kind);
+ const[selected,setSelected]=useState<string|null>(params.get('entityId')),[reset,setReset]=useState(0),[reason,setReason]=useState(''),[jobs,setJobs]=useState<string[]>([]),[jobResults,setJobResults]=useState<any[]>([]),[root,setRoot]=useState<any>(null),[review,setReview]=useState<any[]|null>(null);
  const source=index.data?.catalogSourceIndex.find(row=>row.entityId===selected)??null;
  async function apply(){const receipt=await commands.apply();if(!receipt||!['SUCCEEDED','UNCHANGED','CONDITION_SKIPPED'].includes(receipt.status))return;
   await index.refetch();const result=receipt.result;
@@ -47,7 +47,7 @@ function SourceCreator({kind,disabled,plan}:{kind:CatalogSourceKind;disabled:boo
 function SourceEditor({source,disabled,plan,admin,onReload}:{source:SourceSummary;disabled:boolean;plan:(op:string,payload:Record<string,unknown>)=>void;admin:boolean;onReload:()=>void}){
  const[name,setName]=useState(String(source.content.name??'')),[duration,setDuration]=useState(String(source.content.durationText??'')),[cost,setCost]=useState(String(source.content.costRuleText??'')),[text,setText]=useState(String(source.content.customerText??''));
  const[baseVersion]=useState(source.currentVersionNumber),[baseRevision]=useState(source.revision);
- const[target,setTarget]=useState(''),[slot,setSlot]=useState(''),[reference,setReference]=useState(1);
+ const[placementParams]=useSearchParams();const[target,setTarget]=useState(''),[slot,setSlot]=useState(placementParams.get('placementId')??''),[reference,setReference]=useState(1);
  const childKind=source.kind==='JOURNEY'?'BLOCK':'ELEMENT';const children=useCatalogSourceIndex(childKind);
  const rows=useCatalogVersionPlacements(source.kind,source.entityId,baseVersion);
  const base={kind:source.kind,entityId:source.entityId,expectedVersionNumber:baseVersion};
@@ -59,7 +59,7 @@ function SourceEditor({source,disabled,plan,admin,onReload}:{source:SourceSummar
   {source.kind==='ELEMENT'?<><label>시간 설명<input aria-label="시간 설명" className={datasetControlClass} value={duration} onChange={event=>setDuration(event.target.value)}/></label><label>비용 설명<input aria-label="비용 설명" className={datasetControlClass} value={cost} onChange={event=>setCost(event.target.value)}/></label></>:null}
   <DatasetButton disabled={disabled} onClick={()=>plan('CONTENT',{...base,values:{name,...(source.kind==='ELEMENT'?{durationText:duration,costRuleText:cost}:{})}})}>기본 내용 미리보기</DatasetButton>
   {source.kind==='ELEMENT'?<><label>고객 문구<textarea aria-label="고객 문구" className={datasetControlClass} value={text} onChange={event=>setText(event.target.value)}/></label><DatasetButton disabled={disabled} onClick={()=>plan('CONTENT',{...base,values:{customerText:text}})}>문구만 미리보기</DatasetButton></>:null}
-  {['ELEMENT','BLOCK','JOURNEY'].includes(source.kind)&&(source.kind!=='ELEMENT'||source.content.composition==='SET')?<><h3 className="font-semibold">구성</h3><select aria-label="추가할 하위 원본" className={datasetControlClass} value={target} onChange={event=>setTarget(event.target.value)}><option value="">하위 원본 선택</option>{children.data?.catalogSourceIndex.map(child=><option key={child.entityId} value={child.entityId}>{String(child.content.name)} · 버전 {child.currentVersionNumber}</option>)}</select>
+  {['ELEMENT','BLOCK','JOURNEY'].includes(source.kind)&&(source.kind!=='ELEMENT'||source.content.composition==='SET')?<><h3 className="font-semibold">구성</h3><select aria-label="추가할 하위 원본" className={datasetControlClass} value={target} onChange={event=>setTarget(event.target.value)}><option value="">하위 원본 선택</option>{children.data?.catalogSourceIndex.filter(row=>row.usageStatus==='ACTIVE'&&(row.kind!=='ELEMENT'||row.draftCompleteness==='READY')).map(child=><option key={child.entityId} value={child.entityId}>{String(child.content.name)} · 버전 {child.currentVersionNumber}</option>)}</select>
    <DatasetButton disabled={disabled||!target||rows.loading} onClick={()=>{const child=children.data!.catalogSourceIndex.find(row=>row.entityId===target)!;plan('PLACEMENTS',{...base,placements:[...inputs(),{clientKey:'new',placementId:null,role:source.kind==='ELEMENT'?'SET_MEMBER':source.kind==='BLOCK'?'BLOCK_ELEMENT':'JOURNEY_BLOCK',childKind,childEntityId:target,childVersionNumber:child.currentVersionNumber,dayOffset:0,fromKey:null,toKey:null,fields:['NAME','CUSTOMER_TEXT','DURATION','COST'].flatMap(key=>{const path=({NAME:'name',CUSTOMER_TEXT:'customerText',DURATION:'durationText',COST:'costRuleText'}as Record<string,string>)[key]!;return Object.hasOwn(child.content,path)?[{fieldKey:key,adoptedVersionNumber:child.currentVersionNumber,sourceFieldPath:path,hasOverride:false}]:[];})}]});}}>구성 추가 미리보기</DatasetButton>
    {list.map(row=><p key={row.placementId}>{row.role} · 하위 버전 {row.childVersionNumber} · {row.placementId}</p>)}
    <select aria-label="필드 작업 배치" className={datasetControlClass} value={slot} onChange={event=>setSlot(event.target.value)}><option value="">배치 선택</option>{list.map(row=><option key={row.placementId} value={row.placementId}>{row.role} · {row.childEntityId}</option>)}</select>
