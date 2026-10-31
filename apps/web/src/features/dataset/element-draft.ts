@@ -22,3 +22,7 @@ export function consumeElementPlaceReturn(token: string, employeeId: string, ele
   const context = readPlaceReturnContext(token, employeeId);
   if (context?.target === 'ELEMENT' && context.returnTo === `/dataset/elements?editor=${encodeURIComponent(elementId)}` && ['startLocation', 'endLocation', 'entrance', 'exit', 'rejoinLocation'].some(field => context.scope === `element:${elementId}:${field}`)) sessionStorage.removeItem('catalog.placeReturn:' + token);
 }
+export function elementDraftContentStamp(draft:ElementEditorDraft){
+ const stable=(value:unknown):unknown=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>[key,stable(item)])):value;
+ return JSON.stringify(stable({name:draft.name,customerText:draft.customerText,type:draft.type,action:draft.action,note:draft.note,defaultPlaceId:draft.defaultPlaceId,fields:draft.fields}));
+}

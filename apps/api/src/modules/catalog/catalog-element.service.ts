@@ -59,7 +59,7 @@ id: row.id, code: row.code, composition: content.composition, name: content.name
     }
     if (!source) {
       // Compatibility header only; the versioned definition is the authoritative action type.
-      const row = await new CatalogService(this.tx).createElement({ name: values.name, kind: 'MIXED', composition: 'SINGLE', customerText: values.customerText });
+      const row = await new CatalogService(this.tx).createElement({ name: values.name, kind: 'MIXED', composition: 'SINGLE',status:'INACTIVE', customerText: values.customerText });
       source = await new CatalogVersionService(this.tx).capture({ kind: 'ELEMENT', entityId: row.id, expectedVersionNumber: null, reason: input.reason });
     }
     const rows = await this.tx.catalogVersionPlacement.findMany({ where: { ownerKind: 'ELEMENT', ownerEntityId: source!.entityId, parentVersionNumber: source!.currentVersionNumber! }, orderBy: { orderIndex: 'asc' }, include: { fields: { orderBy: { fieldKey: 'asc' } } } });

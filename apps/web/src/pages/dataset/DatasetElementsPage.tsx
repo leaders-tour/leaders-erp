@@ -24,7 +24,7 @@ export function DatasetElementsPage() {
     if (source?.composition === 'SET') return <ExistingSet id={source.id} onBack={() => navigate('/dataset/elements')} />;
     return <DatasetPageShell>
       {notice&&<p role="status" className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
-      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onBack={() => {setNotice('');navigate('/dataset/elements');}} onSaved={async id => { await query.refetch(); setNotice('원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.'); setNonce(n => n + 1); navigate(`/dataset/elements/${id}`); }} />
+      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onStatusChanged={()=>query.refetch()} onBack={() => {setNotice('');navigate('/dataset/elements');}} onSaved={async id => { await query.refetch(); setNotice('원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.'); setNonce(n => n + 1); navigate(`/dataset/elements/${id}`); }} />
     </DatasetPageShell>;
   }
   const filtered = rows.filter(row => { const def = elementDefinition(row); return (!search.trim() || [row.content.name, row.code, row.id, row.content.customerText].join(' ').toLowerCase().includes(search.trim().toLowerCase())) && (!type || def?.type === type) && (!status || row.usageStatus === status) && (!review || row.classification === review); });
@@ -79,7 +79,7 @@ const def = elementDefinition(row); return <tr key={row.id} className="border-t 
                 </> : <span className="text-amber-800">분류 검토 필요</span>}</td>
                 <td className="max-w-xs break-words px-5 py-5">{row.content.customerText || '문구 없음'}</td>
                 <td className="whitespace-nowrap px-5 py-5">{row.usageStatus === 'ACTIVE' ? '사용 중' : '사용 안 함'}</td>
-                <td className="px-5 py-5 text-xs text-slate-500">{row.editable ? '초안 설정 중' : '기준 이관 필요'}</td>
+                <td className="px-5 py-5 text-xs text-slate-500">{row.editable ? (row.draftCompleteness==='READY'?'사용 준비 완료':'초안 설정 중') : '기준 이관 필요'}</td>
               </tr>;
 })}</tbody>
           </table>

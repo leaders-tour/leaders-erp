@@ -1,3 +1,4 @@
+import {assertElementReady} from './catalog-element-values';
 import { createHash } from 'node:crypto';
 import type { CatalogContentSource, CatalogSourceKind, Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -167,6 +168,8 @@ export class CatalogVersionService {
         draftCompleteness: data.draftCompleteness ?? source.draftCompleteness,
         temporaryApproval: data.temporaryApproval ?? source.temporaryApproval,
       };
+      if(kind==='ELEMENT'&&data.usageStatus==='ACTIVE'&&next.draftCompleteness!=='READY')throw new DomainError('VALIDATION_FAILED','사용 준비 완료로 검증한 뒤 사용 중으로 전환해주세요.');
+      if(kind==='ELEMENT'&&(data.draftCompleteness==='READY'||data.temporaryApproval==='TEMPORARILY_APPROVED'||data.usageStatus==='ACTIVE'))await assertElementReady(service.prisma,entityId,source.currentVersion.number,source.currentVersion.content as Record<string,unknown>);
       if (next.temporaryApproval === 'TEMPORARILY_APPROVED') {
         if (next.draftCompleteness !== 'READY') throw new DomainError('VALIDATION_FAILED', '초안 완료 상태에서만 임시 승인할 수 있습니다.');
         if ((await service.snapshot(kind, entityId)).contentHash !== (source.currentVersion.nativeContentHash ?? source.currentVersion.contentHash)) {

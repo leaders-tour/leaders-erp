@@ -1,3 +1,4 @@
+import {ElementQuantityControl} from './ElementQuantityControl';
 import { gql, useQuery } from '@apollo/client';
 import { ELEMENT_FIELDS, POSITION_MODES, applicableElementFields, elementFieldIssues, type ElementField, type ElementFields } from '@tour/validation';
 import type { WorkspaceSource } from '../../features/dataset/place-workspace';
@@ -25,13 +26,7 @@ const rows = options(field, value); return <select aria-label={field.label} clas
       <option value="">대상 선택</option>{value && !rows.some(row => row.id === value) && <option value={value}>기존 연결 · 조회 필요</option>}{rows.map(row =>
         <option key={row.id} value={row.id}>{row.label}</option>)}</select>;
 };
-  function quantity(field: ElementField, value: unknown, onChange: (value: unknown) => void, label = field.label) {
-    const q = (value ?? { mode: 'UNSET' }) as { mode: string; amount?: number | null; unit?: string; rule?: string };
-    return <div className="grid gap-2">{choice(label + ' 입력 방식', q.mode, { UNSET: '미설정', DEFERRED: '배치 후 결정', FIXED: '고정 수치', ...(field.rules ? { REFERENCE: '참조 규칙' } : {}) }, mode => onChange({ mode: mode || 'UNSET', ...(mode === 'FIXED' ? { amount: null, unit: Object.keys(field.units ?? {})[0] } : mode === 'REFERENCE' ? { rule: Object.keys(field.rules ?? {})[0] } : {}) }))}
-      {q.mode === 'FIXED' && <div className="grid grid-cols-[minmax(0,1fr)_minmax(70px,auto)] gap-2">
-        <input aria-label={label + ' 수치'} className={control} type="number" min={field.min ?? 0} max={10000000} step={field.integer ? 1 : 'any'} value={q.amount ?? ''} onChange={e => onChange({ ...q, amount: e.target.value === '' ? null : Number(e.target.value) })} />{choice(label + ' 단위', q.unit ?? '', field.units ?? {}, unit => onChange({ ...q, unit }))}</div>}
-      {q.mode === 'REFERENCE' && choice(label + ' 참조 규칙', q.rule ?? '', field.rules ?? {}, rule => onChange({ ...q, rule }))}</div>;
-  }
+  function quantity(field:ElementField,value:unknown,onChange:(value:unknown)=>void,label=field.label){return <ElementQuantityControl field={field} value={value} onChange={onChange} label={label}/>;}
   function input(field: ElementField) {
     const value = props.fields[field.key];
     switch (field.kind) {
@@ -67,7 +62,7 @@ const rows = options(field, value); return <select aria-label={field.label} clas
     }
   }
   const advanced=new Set(['countryRule','regionCondition','parentDestination','timezoneRule']);
-  const render=(field:ElementField)=><div className={'grid min-w-0 content-start gap-2 '+(['multi','limits','resources'].includes(field.kind)?'sm:col-span-2':'')} key={field.key}>
+  const render=(field:ElementField)=><div className={'grid min-w-0 content-start gap-2 '+(['multi','limits','resources'].includes(field.kind)?'sm:col-span-2':'')} key={field.key} id={`element-field-${field.key}`}>
     <span className="text-sm font-medium text-slate-600">{field.label}</span>{input(field)}
     {field.hint&&<p className="text-xs leading-5 text-slate-500">{field.hint}</p>}
     {issues.filter(issue=>issue.key===field.key).map(issue=><p key={issue.message} role="alert" className="text-xs text-rose-700">{issue.message}</p>)}

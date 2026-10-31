@@ -1,3 +1,4 @@
+import {elementValueAnalysis} from './catalog-element-values';
 import {CatalogElementService} from './catalog-element.service';
 import {previewRawTransfer, type TransferReader} from './catalog-raw-transfer';
 import{fetchLeaderstepsEvidence}from'./catalog-telemetry-adapter';
@@ -78,6 +79,7 @@ export const catalogResolver = {
     catalogTelemetryWorkspace:async(_p:unknown,args:{filters:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).workspace(args.filters??{},actor);},
     catalogTelemetryPreview:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).preview(args.input,actor);},
     catalogTelemetryEstimate:async(_p:unknown,args:{routeId:string;filters?:Record<string,string>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).estimate(args.routeId,actor,args.filters??{});},
+    catalogElementValueAnalysis:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return elementValueAnalysis(ctx.prisma,args.input);},
     catalogElementLookups:async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogElementService(ctx.prisma).lookups();},
     catalogElementWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogElementService(ctx.prisma).index();},
     catalogPlaceWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);const service=new CatalogPlaceService(ctx.prisma);return {places:await service.index('PLACE'),regions:await service.index('REGION'),accommodations:await ctx.prisma.accommodation.findMany({select:{id:true,name:true,region:true,destination:true}})};},

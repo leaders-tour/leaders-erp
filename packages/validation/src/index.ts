@@ -41,3 +41,5 @@ export * from './accommodation.schema';
 export * from './catalog.schema';
 export * from './catalog-element-definition';
 export * from './catalog-element-fields';
+export * from './catalog-value';
+export * from './catalog-element-analysis';

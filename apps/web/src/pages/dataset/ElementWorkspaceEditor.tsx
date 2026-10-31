@@ -1,7 +1,8 @@
+import {ElementValuePanel} from './ElementValuePanel';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ElementDetailFields, changedElementFieldLabels, hasSpecificElementFields } from './ElementDetailFields';
-import { elementDraftFields, restoredElementDraft, consumeElementPlaceReturn, type ElementEditorDraft } from '../../features/dataset/element-draft';
+import { elementDraftContentStamp,elementDraftFields, restoredElementDraft, consumeElementPlaceReturn, type ElementEditorDraft } from '../../features/dataset/element-draft';
 import { createPlaceReturnContext } from '../../features/dataset/place-workspace';
 import { pruneElementFields, elementFieldIssues, applicableElementFields, type ElementFields, ELEMENT_ACTION_TYPES, catalogElementSaveSchema, type ElementActionType } from '@tour/validation';
 import { useAuth } from '../../features/auth/context';
@@ -15,7 +16,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
     <h2 className="text-base font-semibold text-slate-900">{title}</h2>{children}</section>;
 }
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid min-w-0 gap-2 text-sm text-slate-600">{label}{children}</label>; }
-export function ElementWorkspaceEditor({ source, onBack, onSaved }: { source: ElementWorkspaceRow | null; onBack: () => void; onSaved: (id: string) => Promise<void> }) {
+export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged }: { source: ElementWorkspaceRow | null; onBack: () => void; onSaved: (id: string) => Promise<void>;onStatusChanged:()=>Promise<unknown> }) {
   const navigate = useNavigate(), location = useLocation(), returnToken = new URLSearchParams(location.search).get('placeReturn');
   const { employee } = useAuth(), commands = useCatalogWorkspaceCommands(), places = usePlaceWorkspace();
   const original = elementDefinition(source), storageKey = `catalog.element.editor.v1:${employee?.id ?? 'unknown'}:${source?.id ?? 'new'}`;
@@ -26,7 +27,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved }: { source: El
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(''), [stamp, setStamp] = useState(''), [testText, setTestText] = useState(''), [tested, setTested] = useState<{ input: string; text: string } | null>(null);
   const values = { name: draft.name, customerText: draft.customerText || null, defaultPlaceId: draft.fields.startLocation ? ((draft.fields.startLocation as { mode: string; id?: string }).mode === 'FIXED' ? (draft.fields.startLocation as { id: string }).id : null) : draft.defaultPlaceId || null, definition: { schemaVersion: 1, type: draft.type, action: draft.action, participation: 'INHERIT', note: draft.note, fields: draft.fields } };
-  const payload = { kind: 'ELEMENT', entityId: source?.id ?? null, expectedVersionNumber: draft.expectedVersionNumber, reason: draft.reason, values }, currentStamp = JSON.stringify(payload);
+  const payload = { kind: 'ELEMENT', entityId: source?.id ?? null, expectedVersionNumber: draft.expectedVersionNumber, reason: draft.reason, values }, currentStamp = JSON.stringify([payload,source?.revision]);
   const valid = catalogElementSaveSchema.safeParse(payload); const actions: Record<string, string> = draft.type ? ELEMENT_ACTION_TYPES[draft.type as ElementActionType].actions : {};
   const update = (patch: Partial<typeof draft>) => { setDraft(old => ({ ...old, ...patch })); setError(''); };
   useEffect(() => { try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch {/* In-memory draft remains available. */ } }, [storageKey, draft]);
@@ -45,6 +46,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved }: { source: El
   const adoptedPlace = source?.content.referenceManifest?.find(ref => ref.fieldPath === 'elementDefinition.fields.startLocation' && ref.referenceEntityId === values.defaultPlaceId);
   const applicableKeys = new Set(applicableElementFields(draft.type, draft.action, draft.fields).map(field => field.key));
   const hiddenFieldIssues = elementFieldIssues(draft.type, draft.action, draft.fields).filter(issue => !applicableKeys.has(issue.key));
+  const dirty=elementDraftContentStamp(draft)!==elementDraftContentStamp(initial);
   const testStamp = JSON.stringify([values, testText]);
   async function prepare() { if (pendingFields) return; if (!valid.success) { setError(valid.error.issues.map(issue => issue.message).join(' · ')); return; } setStamp(currentStamp); commands.discardPreview(); await commands.plan('ELEMENT_SAVE', payload); }
   async function save() {
@@ -98,7 +100,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved }: { source: El
             </Field>
             <div className="grid gap-2 text-sm text-slate-600">
               <span>사용 상태</span>
-              <p className="flex min-h-11 items-center rounded-lg bg-slate-50 px-3">{source?.usageStatus === 'INACTIVE' ? '사용 안 함' : '사용 중'} · 초안 설정 중</p>
+              <p className="flex min-h-11 items-center rounded-lg bg-slate-50 px-3">{source?.usageStatus === 'INACTIVE' ? '사용 안 함' : '사용 중'} · {source?.draftCompleteness==='READY'&&!dirty?'사용 준비 완료':'초안 설정 중'}</p>
             </div>
           </div>
           <p className="text-xs leading-5 text-slate-500">탑승과 하차, 체크인과 체크아웃은 각각 다른 요소입니다. 유형을 바꾸면 세부 행동을 다시 선택합니다.</p>
@@ -139,6 +141,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved }: { source: El
         </details>
       </fieldset>
       <aside className="grid min-w-0 gap-5">
+        <ElementValuePanel source={source} definition={values.definition} dirty={dirty} onChanged={onStatusChanged}/>
         <Card title="적용값 미리보기">
           <span className="w-fit rounded-full bg-violet-50 px-3 py-1 text-xs text-violet-700">테스트 · 저장되지 않음</span>
           <Field label="시험 메모">

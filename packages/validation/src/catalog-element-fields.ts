@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import {elementQuantitySchema,evaluateCatalogQuantity} from './catalog-value';
+export {elementQuantitySchema} from './catalog-value';
 import type { ElementActionType } from './catalog-element-definition';
 export type ElementFields = Record<string, unknown>;
 export interface ElementField {
@@ -104,8 +106,7 @@ export function pruneElementFields(type: string, action: string, fields: Element
   }
   return current;
 }
-const id = z.string().min(1).max(191), mode = z.enum(['UNSET', 'DEFERRED', 'FIXED', 'REFERENCE']);
-export const elementQuantitySchema = z.object({ mode, amount: z.number().finite().nullable().optional(), unit: z.string().max(30).optional(), rule: z.string().max(40).optional() }).strict();
+const id=z.string().min(1).max(191);
 const position = z.object({ mode: z.enum(['UNSET', 'DEFERRED', 'FIXED', 'PREVIOUS_END', 'NEXT_START', 'MOVEMENT_START', 'MOVEMENT_END', 'OVERNIGHT', 'ROUTE_START', 'ROUTE_END', 'SAME_START', 'REGION']), id: id.optional() }).strict().superRefine((v, ctx) => {
   if (['FIXED', 'REGION'].includes(v.mode) ? !v.id : v.id !== undefined) ctx.addIssue({ code: 'custom', path: ['id'], message: '고정 위치·허용 지역의 참조 대상을 확인해주세요.' });
 });
@@ -131,12 +132,10 @@ export function elementFieldIssues(type: string, action: string, fields: Element
     const parsed = schema.safeParse(value); if (!parsed.success) { issue(key, `${field.label}의 자료형·선택값을 확인해주세요.`); continue; }
     if (field.kind === 'quantity') {
       const q = value as z.infer<typeof elementQuantitySchema>;
-      if (q.mode === 'FIXED') {
-        if (!q.unit || !Object.hasOwn(field.units ?? {}, q.unit) || q.rule !== undefined || q.amount === undefined) issue(key, '숫자와 해당 항목의 단위를 확인해주세요.');
-        if (q.amount != null && (q.amount < (field.min ?? 0) || q.amount > 10000000 || field.integer && !Number.isInteger(q.amount))) issue(key, '범위 안의 수치를 입력해주세요.');
-      } else if (q.mode === 'REFERENCE') {
-        if (!q.rule || !Object.hasOwn(field.rules ?? {}, q.rule) || q.amount !== undefined || q.unit !== undefined) issue(key, '참조 규칙을 확인해주세요.');
-      } else if (q.amount !== undefined || q.unit !== undefined || q.rule !== undefined) issue(key, '미설정·배치 후 결정에는 확정 수치를 함께 저장하지 않습니다.');
+      const evaluated=evaluateCatalogQuantity(q,{units:field.units??{},rules:field.rules,min:field.min,integer:field.integer});
+      if(evaluated.state==='CALCULATION_ERROR')issue(key,evaluated.message);
+      if(q.mode==='FIXED'&&q.amount===undefined)issue(key,'고정 수치가 비어 있으면 null로 구분해주세요.');
+      if(q.mode==='FORMULA'&&(!q.unit||!Object.hasOwn(field.units??{},q.unit)||q.amount!==undefined||q.rule!==undefined))issue(key,'수식 출력 단위와 입력 방식을 확인해주세요.');
     }
     if (field.key === 'startLocation' && (value as { mode?: string }).mode === 'SAME_START') issue(key, '시작 위치는 자기 자신을 참조할 수 없습니다.');
     if (field.kind === 'limits') {
@@ -146,7 +145,8 @@ export function elementFieldIssues(type: string, action: string, fields: Element
     }
     if (field.kind === 'resources') {
       const rows = value as z.infer<typeof resources>; if (new Set(rows.map(row => row.kind)).size !== rows.length) issue(key, '같은 자원을 중복 입력할 수 없습니다.');
-      for (const row of rows) { const q = row.quantity; if (q.mode === 'FIXED' ? q.unit !== 'COUNT' || q.rule !== undefined || q.amount === undefined || q.amount !== null && (!Number.isInteger(q.amount) || q.amount < 0 || q.amount > 100000) : q.mode === 'REFERENCE' ? q.rule !== 'PARTICIPANT_COUNT' || q.amount !== undefined || q.unit !== undefined : q.amount !== undefined || q.rule !== undefined || q.unit !== undefined) issue(key, '자원 수량·인원 참조 규칙을 확인해주세요.'); }
+      for(const row of rows){const result=evaluateCatalogQuantity(row.quantity,{units:{COUNT:'개수'},rules:{PARTICIPANT_COUNT:'참여 인원'},integer:true});if(result.state==='CALCULATION_ERROR')issue(key,result.message);if(row.quantity.mode==='FIXED'&&row.quantity.amount!=null&&row.quantity.amount>100000)issue(key,'자원 수량 범위를 초과했습니다.');}
+
     }
   }
   if (fields.lodgingMode === 'LINKED' && type === 'OVERNIGHT') issue('lodgingMode', '숙박 원본은 다른 숙박 원본을 자기 조건으로 참조하지 않습니다.');
