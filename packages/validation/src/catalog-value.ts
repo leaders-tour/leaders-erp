@@ -1,25 +1,16 @@
 import {z} from 'zod';
 export const VALUE_STATE_LABEL={UNSET:'미설정',DEFERRED:'배치 후 결정',REFERENCE_CONFIGURED:'참조 규칙 설정됨',VALUE:'확인된 값',ZERO:'실제 0',NOT_APPLICABLE:'해당 없음',UNINTEGRATED:'미연동',MISSING_DATA:'자료 없음',CALCULATION_ERROR:'계산 오류'} as const;
 export type CatalogValueState=keyof typeof VALUE_STATE_LABEL;
-export const CATALOG_UNITS:Record<string,{label:string;dimension:string;factor:number}>={
- MIN:{label:'분',dimension:'TIME',factor:1},HOUR:{label:'시간',dimension:'TIME',factor:60},
- M:{label:'m',dimension:'DISTANCE',factor:1},KM:{label:'km',dimension:'DISTANCE',factor:1000},
- MNT:{label:'MNT',dimension:'MONEY_MNT',factor:1},USD:{label:'USD',dimension:'MONEY_USD',factor:1},KRW:{label:'KRW',dimension:'MONEY_KRW',factor:1},
- PERSON:{label:'명',dimension:'PERSON',factor:1},VEHICLE:{label:'대',dimension:'VEHICLE',factor:1},ROOM:{label:'객실',dimension:'ROOM',factor:1},NIGHT:{label:'박',dimension:'NIGHT',factor:1},COUNT:{label:'개수',dimension:'COUNT',factor:1},DAY:{label:'일',dimension:'DAY_OFFSET',factor:1},
- KM_PER_L:{label:'km/L',dimension:'EFFICIENCY_KM_PER_L',factor:1},L_PER_100KM:{label:'L/100km',dimension:'EFFICIENCY_L_PER_100KM',factor:1},MNT_PER_L:{label:'MNT/L',dimension:'PRICE_MNT_PER_L',factor:1},USD_PER_L:{label:'USD/L',dimension:'PRICE_USD_PER_L',factor:1},
-};
+import {CATALOG_UNITS,convertCatalogUnit} from './catalog-units';
+export {CATALOG_UNITS,convertCatalogUnit} from './catalog-units';
+import {formulaRuleSchema,evaluateFormula,type FormulaReference} from './catalog-formula';
 export const elementQuantitySchema=z.object({mode:z.enum(['UNSET','DEFERRED','FIXED','REFERENCE','NONE','FORMULA']),amount:z.number().finite().nullable().optional(),unit:z.string().max(30).optional(),rule:z.string().max(40).optional(),
- formula:z.object({ruleId:z.string().min(1).max(100),version:z.number().int().positive()}).strict().nullable().optional(),sourceNote:z.string().max(500).optional()}).strict();
+ formula:formulaRuleSchema.nullable().optional(),sourceNote:z.string().max(500).optional()}).strict();
 export type CatalogQuantity=z.infer<typeof elementQuantitySchema>;
 export interface ValueOrigin {kind:'DIRECT'|'PINNED_CATALOG'|'PLACEMENT_RULE'|'FORMULA';id?:string;version?:number;field?:string;note?:string}
 export interface ReferenceValue {state:'VALUE'|'REFERENCE_CONFIGURED'|'UNINTEGRATED'|'MISSING_DATA'|'CALCULATION_ERROR';amount?:number|null;unit?:string;origin:ValueOrigin;message:string}
-export interface CatalogValueResult {state:CatalogValueState;amount:number|null;unit:string|null;message:string;origin:ValueOrigin|null;conversion:{fromAmount:number;fromUnit:string;toUnit:string}|null}
-export function convertCatalogUnit(amount:number,from:string,to:string){
- const a=CATALOG_UNITS[from],b=CATALOG_UNITS[to];
- if(!Number.isFinite(amount)||!a||!b||a.dimension!==b.dimension)throw Error('차원이 다르거나 등록된 단위 변환이 없습니다.');
- const result=amount*a.factor/b.factor;if(!Number.isFinite(result))throw Error('단위 변환 범위를 초과했습니다.');return result;
-}
-export function evaluateCatalogQuantity(value:unknown,options:{units:Record<string,string>;rules?:Record<string,string>;min?:number;integer?:boolean;reference?:(rule:string)=>ReferenceValue}):CatalogValueResult{
+export interface CatalogValueResult {state:CatalogValueState;amount:number|null;unit:string|null;message:string;origin:ValueOrigin|null;conversion:{fromAmount:number;fromUnit:string;toUnit:string}|null;formulaEvidence?:import('./catalog-formula').FormulaResult}
+export function evaluateCatalogQuantity(value:unknown,options:{units:Record<string,string>;rules?:Record<string,string>;min?:number;integer?:boolean;reference?:(rule:string)=>ReferenceValue;formulaReference?:FormulaReference}):CatalogValueResult{
  const out=(state:CatalogValueState,message:string,extra:Partial<CatalogValueResult>={}):CatalogValueResult=>({state,amount:null,unit:null,message,origin:null,conversion:null,...extra});
  if(value===undefined)return out('UNSET','입력 방식이 설정되지 않았습니다.');
  const parsed=elementQuantitySchema.safeParse(value);if(!parsed.success)return out('CALCULATION_ERROR','값의 자료형·출처 정의를 확인해주세요.');
@@ -30,7 +21,13 @@ export function evaluateCatalogQuantity(value:unknown,options:{units:Record<stri
  }
  if((q.mode==='FORMULA'||q.mode==='REFERENCE')&&q.unit!==undefined&&!Object.hasOwn(options.units,q.unit))return out('CALCULATION_ERROR','기대 단위가 항목과 맞지 않습니다.');
  if(q.mode==='FORMULA'&&(q.amount!==undefined||q.rule!==undefined))return out('CALCULATION_ERROR','수식에 고정값·참조 규칙을 함께 둘 수 없습니다.');
- if(q.mode==='FORMULA')return out(q.formula?'UNINTEGRATED':'UNSET',q.formula?'등록된 수식 원본의 연결을 확인해야 합니다.':'수식 정의가 아직 연결되지 않았습니다.',{unit:q.unit??null,origin:{kind:'FORMULA',...(q.formula?{id:q.formula.ruleId,version:q.formula.version}:{})}});
+ if(q.mode==='FORMULA'){
+  if(!q.formula?.definition)return out(q.formula?'UNINTEGRATED':'UNSET','수식 정의가 아직 연결되지 않았습니다.',{unit:q.unit??null,origin:{kind:'FORMULA'}});
+  if(q.unit!==q.formula.definition.outputUnit)return out('CALCULATION_ERROR','수식 결과와 항목의 단위가 다릅니다.');
+  const result=evaluateFormula(q.formula,{reference:options.formulaReference});
+  if(result.amount!==null&&(result.amount<(options.min??0)||result.amount>10000000||options.integer&&!Number.isInteger(result.amount)))return out('CALCULATION_ERROR','수식 결과의 범위·정수 조건을 확인해주세요.');
+  return out(result.state,result.message,{amount:result.amount,unit:q.unit??null,origin:{kind:'FORMULA',id:q.formula.ruleId,version:q.formula.version},formulaEvidence:result});
+ }
  if(q.mode==='REFERENCE'&&(!q.rule||!Object.hasOwn(options.rules??{},q.rule)))return out('UNSET','참조 규칙을 설정해주세요.');
  let number:number|null|undefined,unit:string|undefined,origin:ValueOrigin,message:string,conversion:CatalogValueResult['conversion']=null;
  if(q.mode==='FIXED'){

@@ -1,7 +1,7 @@
 import {catalogElementDefinitionSchema} from './catalog-element-definition';
 import {ELEMENT_FIELDS,applicableElementFields,type ElementField,type ElementFields} from './catalog-element-fields';
 import {evaluateCatalogQuantity,type CatalogValueResult,type ReferenceValue} from './catalog-value';
-export interface ElementValueContext {reference?:(rule:string)=>ReferenceValue;positions?:Record<string,{exists:boolean;id:string;version?:number}>;source?:{id:string;version:number}}
+export interface ElementValueContext {costFormulaConfigured?:boolean;reference?:(rule:string)=>ReferenceValue;positions?:Record<string,{exists:boolean;id:string;version?:number}>;source?:{id:string;version:number}}
 export interface ElementAnalysisRow extends CatalogValueResult {key:string;label:string;required:boolean;mode:string}
 export interface ElementAnalysis {ready:boolean;issues:Array<{key:string;message:string}>;rows:ElementAnalysisRow[];requiredKeys:string[]}
 const core=['startLocation','endLocation','duration','countryRule','timezoneRule','provision','customerCharge','costMode'];
@@ -9,6 +9,7 @@ export function requiredElementFields(type:string,action:string,fields:ElementFi
  const extra:Record<string,string[]>={MEETING:['counterpartRole'],BOARDING:['transport'],MOVEMENT:['routeMode','distance'],MEAL:['mealStyle','mealExecution'],SIGHTSEEING:action==='GUIDED'?['guideLanguage','guideRole']:[],EXPERIENCE:['locationShape','sessionMode'],LODGING_PROCEDURE:['lodgingMode','procedureTime'],OVERNIGHT:['lodgingMode','billingBasis','nights','rooms','guests','stayBoundary','fatigueAggregation'],FREE_REST:['endMode','rejoinRequired'],WAITING:['endMode']};
  const keys=[...core,...(extra[type]??[])];
  if(type==='EXPERIENCE'&&fields.locationShape==='PATH')keys.push('routeMode','distance');
+ if(fields.costMode==='FORMULA'&&type==='MOVEMENT'&&action==='VEHICLE')keys.push('fuelCost');
  if(fields.routeMode==='REGISTERED')keys.push('routeId');
  if(fields.ticketRequired==='YES')keys.push('ticketType');
  if(fields.sessionMode==='ROTATION')keys.push('capacity','sessionDuration');
@@ -37,6 +38,7 @@ function ordinary(field:ElementField,value:unknown,context:ElementValueContext):
   const ref=context.positions?.[field.key];return ref?.exists?out('VALUE','연결한 원본과 근거를 확인했습니다.',{origin:{kind:'PINNED_CATALOG',id:ref.id,version:ref.version}}):out('MISSING_DATA','선택한 참조의 근거가 없습니다.');
  }
  if(field.key==='costMode'&&value==='NONE')return out('NOT_APPLICABLE','원가 없음으로 명시했습니다. 금액 0과는 구분합니다.');
+ if(field.key==='costMode'&&value==='FORMULA'&&context.costFormulaConfigured)return out('REFERENCE_CONFIGURED','유효한 원가 수식 규칙입니다. 실제 원가는 배치에서 결정합니다.');
  if(field.key==='costMode'&&(value==='FORMULA'||value==='REFERENCE'))return out('UNSET','원가의 수식·단가 연결 정의가 아직 없습니다.');
  if(['PLACE','REGION','ACCOMMODATION','LINKED','REFERENCE','CONNECTED','MATCH'].includes(String(value)))return out('REFERENCE_CONFIGURED','원본·연결 일정에서 결정할 유효한 규칙입니다.',{origin:{kind:'PLACEMENT_RULE',field:String(value)}});
  return out('VALUE','정형 선택·조건을 확인했습니다.',{origin:{kind:'DIRECT',...(context.source?{id:context.source.id,version:context.source.version}:{})}});
@@ -47,8 +49,10 @@ export function analyzeElementDefinition(value:unknown,context:ElementValueConte
  const type=raw.type??'',action=raw.action??'',fields=raw.fields&&typeof raw.fields==='object'&&!Array.isArray(raw.fields)?raw.fields:{};
  const requiredKeys=requiredElementFields(type,action,fields),required=new Set(requiredKeys),active=applicableElementFields(type,action,fields),keys=new Set(active.map(f=>f.key));
  const issues=(parsed.success?[]:parsed.error.issues.map(issue=>({key:String(issue.path[0]==='fields'?issue.path[1]??'definition':'definition'),message:issue.message})));
+ const evaluateField=createElementQuantityEvaluator(fields,context,active);
+ const cost=evaluateField('fuelCost');context={...context,costFormulaConfigured:keys.has('fuelCost')&&['VALUE','ZERO','REFERENCE_CONFIGURED'].includes(cost.state)};
  const rows:ElementAnalysisRow[]=ELEMENT_FIELDS.filter(field=>keys.has(field.key)&&(field.kind==='quantity'||required.has(field.key)||Object.hasOwn(fields,field.key)||field.kind==='external')).map(field=>{
-  const result=field.kind==='quantity'?evaluateCatalogQuantity(fields[field.key],{units:field.units??{},rules:field.rules,min:field.min,integer:field.integer,reference:context.reference}):ordinary(field,fields[field.key],context);
+  const result=field.kind==='quantity'?evaluateField(field.key):ordinary(field,fields[field.key],context);
   if(result.origin?.kind==='DIRECT'&&context.source)result.origin={...result.origin,id:context.source.id,version:context.source.version};
   return {...result,key:field.key,label:field.label,required:required.has(field.key),mode:String((fields[field.key] as {mode?:string}|undefined)?.mode??field.kind)};
  });
@@ -62,4 +66,18 @@ export function analyzeElementDefinition(value:unknown,context:ElementValueConte
   rows.push({...result,key:`resources.${index}`,label:`필요 자원 ${index+1} · ${resource.kind??''}`,required:true,mode:String((resource.quantity as {mode?:string})?.mode??'UNSET')});if(!good.has(result.state))issues.push({key:'resources',message:`자원 ${index+1}: ${result.message}`});
  });
  return {ready:parsed.success&&issues.length===0,issues:issues.filter((issue,i,list)=>list.findIndex(v=>v.key===issue.key&&v.message===issue.message)===i),rows,requiredKeys};
+}
+
+export function createElementQuantityEvaluator(fields:ElementFields,context:ElementValueContext={},active:ElementField[]=ELEMENT_FIELDS){
+ const cache=new Map<string,CatalogValueResult>();
+ const visit=(key:string,path:string[]=[]):CatalogValueResult=>{
+  const field=active.find(f=>f.key===key&&f.kind==='quantity');
+  if(path.includes(key)||path.length>24)return {state:'CALCULATION_ERROR',amount:null,unit:null,message:'수식 순환 참조: '+[...path,key].join(' → '),origin:null,conversion:null};
+  if(!field)return {state:'MISSING_DATA',amount:null,unit:null,message:'현재 유형·조건에 없는 참조 항목입니다.',origin:null,conversion:null};
+  if(cache.has(key))return cache.get(key)!;
+  const result=evaluateCatalogQuantity(fields[key],{units:field.units??{},rules:field.rules,min:field.min,integer:field.integer,reference:context.reference,formulaReference:binding=>{
+   if(binding.target==='PARTICIPANT_COUNT')return context.reference?.('PARTICIPANT_COUNT')??{state:'REFERENCE_CONFIGURED',unit:'PERSON',origin:{kind:'PLACEMENT_RULE',field:'PARTICIPANT_COUNT'},message:'배치 참여 인원 미정'};
+   const value=visit(binding.fieldKey??'',[...path,key]);return {state:value.state==='VALUE'||value.state==='ZERO'?'VALUE':value.state==='DEFERRED'||value.state==='REFERENCE_CONFIGURED'?'REFERENCE_CONFIGURED':value.state==='UNINTEGRATED'?'UNINTEGRATED':value.state==='CALCULATION_ERROR'?'CALCULATION_ERROR':'MISSING_DATA',amount:value.amount,unit:value.unit??undefined,origin:value.origin??{kind:'PLACEMENT_RULE',field:binding.fieldKey},message:value.message};
+  }});if(result.origin?.kind==='DIRECT'&&context.source)result.origin={...result.origin,id:context.source.id,version:context.source.version,field:key};cache.set(key,result);return result;
+ };return (key:string)=>visit(key);
 }

@@ -1,3 +1,4 @@
+import {formulaFieldCycles} from './catalog-formula';
 import { z } from 'zod';
 import {elementQuantitySchema,evaluateCatalogQuantity} from './catalog-value';
 export {elementQuantitySchema} from './catalog-value';
@@ -39,6 +40,7 @@ export const ELEMENT_FIELDS: ElementField[] = [
   quantity('vehicleCount', '차량 수', ['MOVEMENT'], { VEHICLE: '대' }, { integer: true, actions: ['VEHICLE'] }),
   quantity('fuelEfficiency', '연비', ['MOVEMENT'], { KM_PER_L: 'km/L', L_PER_100KM: 'L/100km' }, { actions: ['VEHICLE'] }),
   choice('fuelType', '유종', ['MOVEMENT'], { GASOLINE: '휘발유', DIESEL: '경유', LPG: 'LPG', ELECTRIC: '전기' }, { actions: ['VEHICLE'] }),
+  quantity('fuelCost', '유류비', ['MOVEMENT'], { MNT:'MNT',USD:'USD',KRW:'KRW' }, {actions:['VEHICLE'],when:{field:'costMode',values:['FORMULA']},section:'conditions',hint:'유류비 규칙 예시입니다. 차량 계약에 포함된 원가와 중복 합산하지 않습니다.'}),
   quantity('fuelUnitPrice', '유류 단가', ['MOVEMENT'], { MNT_PER_L: 'MNT/L', USD_PER_L: 'USD/L' }, { actions: ['VEHICLE'], hint: '수식에 필요한 경우만 설정하며 유류비 포함 여부는 별도로 확인합니다.' }),
   external('scheduledService', '운행편 기준', ['MOVEMENT'], { actions: ['TRAIN', 'FLIGHT', 'VESSEL'] }),
   external('serviceClass', '운행편 등급·좌석 조건', ['MOVEMENT'], { actions: ['TRAIN', 'FLIGHT', 'VESSEL'] }),
@@ -91,7 +93,7 @@ export const ELEMENT_FIELDS: ElementField[] = [
   all('resources', '필요 장비·진행 인력·지원 자원', 'resources', { section: 'conditions' }),
   choice('provision', '회사 제공 의무', undefined, { PROVIDED: '회사 제공', NOT_PROVIDED: '회사 미제공', DEFERRED: '배치 후 결정' }, { section: 'conditions' }),
   choice('customerCharge', '고객 비용 포함 처리', undefined, { INCLUDED: '기본 견적 포함', EXTRA: '별도 청구', DIRECT: '고객 직접 결제', NONE: '청구 없음', DEFERRED: '배치 후 결정' }, { section: 'conditions' }),
-  choice('costMode', '원가 결정 방식', undefined, { NONE: '원가 없음', DEFERRED: '미정', REFERENCE: '단가 참조', FORMULA: '계산 규칙 설정 필요' }, { section: 'conditions', hint: '제공 의무·고객 청구와 독립된 원가의 입력 방식입니다. 금액·수식은 비용 규칙에서 별도로 설정합니다.' }),
+  choice('costMode', '원가 결정 방식', undefined, { NONE: '원가 없음', DEFERRED: '미정', REFERENCE: '단가 참조', FORMULA: '계산 규칙' }, { section: 'conditions', hint: '제공 의무·고객 청구와 독립된 원가의 입력 방식입니다. 금액·수식은 비용 규칙에서 별도로 설정합니다.' }),
 ];
 export function applicableElementFields(type: string, action: string, fields: ElementFields) {
   return ELEMENT_FIELDS.filter(field => (!field.types || field.types.includes(type as ElementActionType)) && (!field.actions || field.actions.includes(action)) && (!field.when || field.key === 'distance' && type === 'MOVEMENT' || field.key === 'routeMode' && type === 'MOVEMENT' || field.when.values.includes(String(fields[field.when.field] ?? ''))));
@@ -151,6 +153,7 @@ export function elementFieldIssues(type: string, action: string, fields: Element
   }
   if (fields.lodgingMode === 'LINKED' && type === 'OVERNIGHT') issue('lodgingMode', '숙박 원본은 다른 숙박 원본을 자기 조건으로 참조하지 않습니다.');
   if (fields.lodgingMode === 'CONDITIONS' && type === 'LODGING_PROCEDURE') issue('lodgingMode', '숙소 수속은 고정 숙소·연결 숙박·배치 후 결정 중 선택해주세요.');
+  issues.push(...formulaFieldCycles(fields));
   return issues;
 }
 export function elementReferenceSelections(fields: ElementFields) {

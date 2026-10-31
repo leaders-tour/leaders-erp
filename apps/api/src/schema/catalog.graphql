@@ -893,6 +893,8 @@ extend type Query {
 
 extend type Query {
  catalogElementValueAnalysis(input: JSON!): JSON!
+ catalogFormulaUseInputs(input: JSON!): JSON!
+ catalogFormulaUses: JSON!
  catalogElementLookups: JSON!
  catalogElementWorkspace: JSON!
  catalogPlaceWorkspace: JSON!

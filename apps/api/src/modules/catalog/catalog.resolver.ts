@@ -1,3 +1,4 @@
+import {catalogFormulaUseInputs,catalogFormulaUses} from './catalog-formula-inputs';
 import {elementValueAnalysis} from './catalog-element-values';
 import {CatalogElementService} from './catalog-element.service';
 import {previewRawTransfer, type TransferReader} from './catalog-raw-transfer';
@@ -72,6 +73,8 @@ interface VisitLinkListArgs {
 
 export const catalogResolver = {
   Query: {
+    catalogFormulaUses:(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return catalogFormulaUses(ctx.prisma);},
+    catalogFormulaUseInputs:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return catalogFormulaUseInputs(ctx.prisma,args.input);},
     catalogTelemetryRawTransferPreview:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();const reader=(ctx as AppContext & {telemetryTransferReader?:TransferReader}).telemetryTransferReader;return previewRawTransfer(ctx.prisma,actor,args.input,reader);},
     catalogTelemetrySourcePreview:async(_p:unknown,args:{input:any},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();if(actor.role!=='ADMIN')throw new DomainError('FORBIDDEN','원천 수집은 관리자 권한이 필요합니다.');const snapshot=await fetchLeaderstepsEvidence(args.input.query);const preview=await new CatalogTelemetryService(ctx.prisma).importPreview({source:snapshot,context:args.input.context},actor);return {...preview,sourceFetch:snapshot.fetch};},
     catalogTelemetryHistory:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).history(args.input,actor);},

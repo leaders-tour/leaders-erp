@@ -3,10 +3,11 @@ import {z} from 'zod';
 import {analyzeElementDefinition,elementReferenceSelections,type ElementFields,type ReferenceValue} from '@tour/validation';
 import {DomainError} from '../../lib/errors';
 const schema=z.object({entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),definition:z.unknown()}).strict();
-export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaClient,input:unknown){
+export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaClient,input:unknown,options:{pinned?:boolean}={}){
  const parsed=schema.safeParse(input);if(!parsed.success)throw new DomainError('VALIDATION_FAILED','값 검사 대상·기준 버전을 확인해주세요.');
  const {entityId,expectedVersionNumber,definition}=parsed.data;
- const source=entityId?await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId}},include:{currentVersion:true}}):null;
+ let source=entityId?await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId}},include:{currentVersion:true}}):null;
+ if(options.pinned&&entityId&&expectedVersionNumber){const version=await tx.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:'ELEMENT',sourceEntityId:entityId,number:expectedVersionNumber}}});if(!version)throw new DomainError('NOT_FOUND','사용본의 고정 요소 버전이 없습니다.');if(source)source={...source,currentVersionNumber:expectedVersionNumber,currentVersion:version};}
  if((source?.currentVersionNumber??null)!==expectedVersionNumber||entityId&&!source?.currentVersion)throw new DomainError('CONFLICT','값 검사 기준 버전이 바뀌었습니다. 초안을 유지하고 다시 조회해주세요.');
  const fields=(definition&&typeof definition==='object'?(definition as {fields?:ElementFields}).fields:{})??{};
  const refs=source?await tx.catalogVersionReference.findMany({where:{ownerKind:'ELEMENT',ownerEntityId:entityId!,ownerVersionNumber:expectedVersionNumber!}}):[];

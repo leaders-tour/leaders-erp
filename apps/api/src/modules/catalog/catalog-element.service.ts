@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { catalogElementSaveSchema, catalogElementDefinitionSchema, legacyElementTypeSuggestion } from '@tour/validation';
+import { catalogElementSaveSchema, catalogElementDefinitionSchema, legacyElementTypeSuggestion,formulaVersionIssues } from '@tour/validation';
 import {resolveElementReferences} from './catalog-element-references';
 import { DomainError, createValidationError } from '../../lib/errors';
 import { CatalogVersionService } from './catalog-version.service';
@@ -38,6 +38,7 @@ id: row.id, code: row.code, composition: content.composition, name: content.name
     if (source?.currentVersion?.schemaVersion === 1 && Array.isArray(content.setItems) && content.setItems.length) throw new DomainError('REVIEW_REQUIRED', '이전 구성을 먼저 버전 참조로 이관해주세요.');
     const refs: CatalogReferenceInput[] = source ? await retainedCatalogReferences(this.tx, 'ELEMENT', source.entityId, source.currentVersionNumber!) : [];
     if('elementDefinition'in content){const old=content.elementDefinition as {fields?:unknown};if(old.fields!==undefined&&values.definition.fields===undefined)throw new DomainError('VALIDATION_FAILED','상세 입력을 생략하는 이전 편집기로 덮어쓸 수 없습니다. 새로 조회해주세요.');}
+    const versionIssues=formulaVersionIssues((content.elementDefinition as {fields?:Record<string,unknown>}|undefined)?.fields??{},values.definition.fields??{});if(versionIssues.length)throw new DomainError('VALIDATION_FAILED',versionIssues.join(' · '));
     const fields=values.definition.fields??{},start=fields.startLocation as {mode?:string;id?:string}|undefined;
     if(start&&(start.mode==='FIXED'?values.defaultPlaceId!==start.id:values.defaultPlaceId!==null))throw new DomainError('VALIDATION_FAILED','기본 장소와 시작 위치 설정이 다릅니다.');
     const resolved=await resolveElementReferences(this.tx,fields,refs,(content.elementReferenceEvidence??{}) as Record<string,unknown>);

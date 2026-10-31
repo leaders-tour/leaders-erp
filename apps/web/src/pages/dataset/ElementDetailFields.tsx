@@ -6,7 +6,7 @@ import { DatasetButton, datasetControlClass } from '../../features/dataset/ui';
 const control = datasetControlClass + ' !h-11 !w-full !min-w-0';
 const LOOKUPS = gql`query CatalogElementLookups{catalogElementLookups}`;
 interface Lookups { routes: Array<{ entityId: string; usageStatus: string; currentVersion: { content: { name: string } } | null }>; accommodations: Array<{ id: string; name: string; options: Array<{ id: string; roomType: string; level: string; capacity: number | null }> }> }
-interface Props { type: string; action: string; fields: ElementFields; places: WorkspaceSource[]; regions: WorkspaceSource[]; onChange: (fields: ElementFields) => void; onNewPlace: (key: string) => void; section: ElementField['section'] }
+interface Props { type: string; action: string; fields: ElementFields; places: WorkspaceSource[]; regions: WorkspaceSource[]; onChange: (fields: ElementFields) => void; onNewPlace: (key: string) => void; section: ElementField['section'];contextLabel?:string }
 export function ElementDetailFields(props: Props) {
   const query = useQuery<{ catalogElementLookups: Lookups }>(LOOKUPS, { fetchPolicy: 'network-only' });
   const definitions = applicableElementFields(props.type, props.action, props.fields).filter(field => field.section === props.section), issues = elementFieldIssues(props.type, props.action, props.fields);
@@ -26,7 +26,7 @@ const rows = options(field, value); return <select aria-label={field.label} clas
       <option value="">대상 선택</option>{value && !rows.some(row => row.id === value) && <option value={value}>기존 연결 · 조회 필요</option>}{rows.map(row =>
         <option key={row.id} value={row.id}>{row.label}</option>)}</select>;
 };
-  function quantity(field:ElementField,value:unknown,onChange:(value:unknown)=>void,label=field.label){return <ElementQuantityControl field={field} value={value} onChange={onChange} label={label}/>;}
+  function quantity(field:ElementField,value:unknown,onChange:(value:unknown)=>void,label=field.label){return <ElementQuantityControl field={field} value={value} onChange={onChange} label={label} fields={props.fields} contextLabel={props.contextLabel}/>;}
   function input(field: ElementField) {
     const value = props.fields[field.key];
     switch (field.kind) {

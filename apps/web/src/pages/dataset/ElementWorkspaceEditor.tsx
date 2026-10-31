@@ -42,7 +42,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
     if (pendingFields || commands.loading) return;
     try { const elementId = source?.id ?? 'new'; const token = createPlaceReturnContext({ employeeId: employee?.id ?? 'unknown', target: 'ELEMENT', scope: `element:${elementId}:${key}`, returnTo: `/dataset/elements?editor=${encodeURIComponent(elementId)}`, draft }); navigate(`/dataset/places/new?returnToken=${encodeURIComponent(token)}&scope=element-${encodeURIComponent(elementId)}`); } catch { setError('장소 등록으로 이동하기 전에 초안을 보존하지 못했습니다. 다시 시도해주세요.'); }
   }
-  const detailProps = { type: draft.type, action: draft.action, fields: draft.fields, places: places.data?.catalogPlaceWorkspace.places ?? [], regions: places.data?.catalogPlaceWorkspace.regions ?? [], onChange: propose, onNewPlace: newPlace };
+  const detailProps = { contextLabel:source?`${source.code} · v${draft.expectedVersionNumber}`:'새 원본 초안',type: draft.type, action: draft.action, fields: draft.fields, places: places.data?.catalogPlaceWorkspace.places ?? [], regions: places.data?.catalogPlaceWorkspace.regions ?? [], onChange: propose, onNewPlace: newPlace };
   const adoptedPlace = source?.content.referenceManifest?.find(ref => ref.fieldPath === 'elementDefinition.fields.startLocation' && ref.referenceEntityId === values.defaultPlaceId);
   const applicableKeys = new Set(applicableElementFields(draft.type, draft.action, draft.fields).map(field => field.key));
   const hiddenFieldIssues = elementFieldIssues(draft.type, draft.action, draft.fields).filter(issue => !applicableKeys.has(issue.key));
