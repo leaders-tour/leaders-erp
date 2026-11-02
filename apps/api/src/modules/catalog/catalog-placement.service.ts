@@ -174,7 +174,7 @@ export class CatalogPlacementService {
 
   // Internal command boundary: callers validate own-content values and retain pinned rows.
   async write(data: Omit<SaveCatalogPlacementsInput, 'kind'> & { kind: CatalogSourceKind },
-    ownValues: Record<string, unknown> = {}, action = 'PLACEMENTS_SAVED', references?: CatalogReferenceInput[]) {
+    ownValues: Record<string, unknown> = {}, action = 'PLACEMENTS_SAVED', references?: CatalogReferenceInput[], transferredSelections: Array<{childEntityId:string;childVersionNumber:number}> = []) {
     return this.atomic(async service => {
       if (data.placements.length > (await catalogPolicy(service.prisma)).maxPlacements) fail('배치 정책 한도를 초과했습니다.');
       const where = { kind_entityId: { kind: data.kind, entityId: data.entityId } };
@@ -199,7 +199,7 @@ export class CatalogPlacementService {
         const legacyRows=Array.isArray(legacy[item.role==='SET_MEMBER'?'setItems':'placements'])?legacy[item.role==='SET_MEMBER'?'setItems':'placements'] as Array<Record<string,unknown>>:[];
         const childKey=item.role==='SET_MEMBER'?(data.kind==='ELEMENT'?'memberElementId':'memberBlockId'):item.role==='BLOCK_ELEMENT'?'elementId':item.role==='JOURNEY_BLOCK'?'blockId':null;
         const retainedLegacy=Boolean(item.placementId&&childKey&&legacyRows.some(row=>row.id===item.placementId&&row[childKey]===item.childEntityId));
-        if(!retained&&!retainedLegacy){
+        if(!retained&&!retainedLegacy&&!transferredSelections.some(s=>s.childEntityId===item.childEntityId&&s.childVersionNumber===item.childVersionNumber)){
           const child=await service.prisma.catalogContentSource.findUnique({where:{kind_entityId:{kind:item.childKind,entityId:item.childEntityId}}});
           if(!child||child.usageStatus!=='ACTIVE')fail('사용 중지된 원본은 새로 선택할 수 없습니다. 기존 고정 배치는 유지됩니다.');
           if(item.childKind==='ELEMENT'&&child.draftCompleteness!=='READY')fail('사용 준비를 마친 일정요소만 새로 선택할 수 있습니다.');

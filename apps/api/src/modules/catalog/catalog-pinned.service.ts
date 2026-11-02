@@ -1,3 +1,4 @@
+import {effectiveSetApplications,setPathKey,setSourceMinutes} from '@tour/validation';
 import { catalogReferenceDescriptors, retainedCatalogReferences, type CatalogReferenceInput } from './catalog-reference';
 import { catalogPolicy } from './catalog-policy';
 import type { CatalogContentVersion, CatalogSourceKind, Prisma, PrismaClient } from '@prisma/client';
@@ -126,7 +127,7 @@ export class CatalogPinnedService{
     const root=parse(identity,{kind:kindValue,entityId,number});
     const policy=await catalogPolicy(this.prisma);
     const cache=new Map<string,Promise<{version:CatalogContentVersion;rows:Row[];refs:CatalogReferenceInput[]}>>();
-    const nodes:PinnedNode[]=[];const issues:PinnedIssue[]=[];
+    const nodes:PinnedNode[]=[];let issues:PinnedIssue[]=[];
     const load=(k:CatalogSourceKind,idValue:string,n:number)=>{
       const cacheKey=key(k,idValue,n);
       if(!cache.has(cacheKey))cache.set(cacheKey,(async()=>{
@@ -176,6 +177,22 @@ export class CatalogPinnedService{
       for(const row of rows)await visit(row.childKind,row.childEntityId,row.childVersionNumber,[...path,row.placementId],path,absoluteDayOffset+row.dayOffset,row,next);
     };
     await visit(root.kind,root.entityId,root.number,[],null,0,null,new Set());
+    const applications=effectiveSetApplications(nodes.map(n=>({path:n.placementPath,content:n.content,fields:n.fields})),{});
+    for(const node of nodes){const app=applications[setPathKey(node.placementPath)];if(!app)continue;
+      for(const [property,fieldKey]of [['duration','DURATION'],['cost','COST'],['participants','PARTICIPANTS']]as const){
+        const reset=app.resetFields?.includes(property),overridden=Object.hasOwn(app,property);if(!reset&&!overridden)continue;
+        const definition=node.content.elementDefinition as {fields?:Record<string,unknown>}|undefined;
+        const sourcePath=property==='duration'&&definition?.fields?.duration!==undefined?'elementDefinition.fields.duration':property==='participants'&&node.content.elementDefinition?'elementDefinition.participation':null;
+        const original=property==='duration'?setSourceMinutes({path:node.placementPath,content:node.content}):property==='participants'?{kind:'INHERIT'}:null;
+        const value=overridden?app[property]??null:original;
+        node.fields=node.fields.filter(f=>f.fieldKey!==fieldKey);
+        if(reset&&property==='cost')continue;
+        node.fields.push(effectivePinnedField({fieldKey,adoptionState:sourcePath?'ADOPTED':'UNRESOLVED',hasOverride:overridden,overrideValue:overridden?value:null,adoptedValue:property==='duration'?definition?.fields?.duration??null:original,adoptedVersionNumber:sourcePath?node.versionNumber:null,sourceFieldPath:sourcePath}));
+        // Reset produces the value from this node's pinned version, never its latest head.
+        node.fields[node.fields.length-1]!.value=value;
+        if(value!==null)issues=issues.filter(issue=>!(issue.code==='UNRESOLVED_FIELD'&&setPathKey(issue.placementPath)===setPathKey(node.placementPath)&&issue.fieldPath===fieldKey));
+      }
+    }
     return {kind:root.kind,entityId:root.entityId,versionNumber:root.number,complete:issues.length===0,nodes,issues};
   }
 }

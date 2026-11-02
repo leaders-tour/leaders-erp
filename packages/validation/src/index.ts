@@ -49,3 +49,4 @@ export * from './catalog-formula';
 export * from './catalog-operations';
 
 export * from './catalog-set';
+export * from './catalog-set-values';
