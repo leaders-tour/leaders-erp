@@ -5,7 +5,7 @@ export const blockTimePointSchema=z.discriminatedUnion('mode',[
  z.object({mode:z.literal('FIXED'),day:z.number().int().min(1).max(31),minute:z.number().int().min(0).max(1439).nullable()}).strict(),
  z.object({mode:z.literal('RELATIVE'),anchorExecutionId:z.string().uuid(),edge:z.enum(['START','END']),offsetMinutes:z.number().int().min(-43200).max(43200)}).strict(),
 ]);
-export const blockTimeEventSchema=z.object({placementKey:id,executionId:z.string().uuid(),start:blockTimePointSchema,end:blockTimePointSchema,durationMinutes:z.number().int().min(0).max(43200).nullable()}).strict();
+export const blockTimeEventSchema=z.object({placementKey:id,executionId:z.string().uuid(),start:blockTimePointSchema,end:blockTimePointSchema,durationMinutes:z.number().int().min(0).max(43200).nullable(),previousTiming:z.object({start:blockTimePointSchema,end:blockTimePointSchema,durationMinutes:z.number().int().min(0).max(43200).nullable()}).strict().optional()}).strict();
 const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>{const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;},'달력 날짜를 확인해주세요.');
 export const blockTimeSchema=z.object({schemaVersion:z.literal(1),dayCount:z.number().int().min(1).max(30),timezone:z.string().min(1).max(80).refine(s=>{try{new Intl.DateTimeFormat('en',{timeZone:s});return true;}catch{return false;}},'IANA 시간대를 확인해주세요.'),baseDate:date.nullable(),events:z.array(blockTimeEventSchema).max(200)}).strict().superRefine((v,ctx)=>{
  for(const key of ['placementKey','executionId'] as const)if(new Set(v.events.map(e=>e[key])).size!==v.events.length)ctx.addIssue({code:'custom',path:['events'],message:`${key==='executionId'?'실행':'배치'} 식별자가 중복되었습니다.`});
@@ -43,3 +43,12 @@ export function resolveBlockTime(raw:unknown):BlockTimeResult[]{
 }
 /** Half-open [start,end): adjacent and zero-length events do not overlap. */
 export function blockIntervalsOverlap(a:Pick<BlockTimeResult,'start'|'end'>,b:Pick<BlockTimeResult,'start'|'end'>){return a.start===null||a.end===null||b.start===null||b.end===null?null:a.start<a.end&&b.start<b.end&&a.start<b.end&&b.start<a.end;}
+
+/** Civil position is for display/editing, distinct from elapsed minutes at a basis date. */
+export function blockCivilMinute(definition:BlockTime,value:number){return definition.baseDate?civil(value,definition.timezone)-Date.parse(definition.baseDate+'T00:00:00Z')/60000:value;}
+export function blockInstantAtMinute(definition:BlockTime,minute:number){
+ if(!definition.baseDate)return minute;const day=Math.floor(minute/1440)+1,clock=((minute%1440)+1440)%1440,candidates=fixedInstant(definition.baseDate,{day,minute:clock},definition.timezone);
+ if(candidates.length!==1)throw Error('시간대 전환으로 시각을 확정할 수 없습니다. 정확한 시각을 확인해주세요.');return candidates[0]!;
+}
+export function blockDayIsRegular(definition:BlockTime,day:number){try{return blockInstantAtMinute(definition,day*1440)-blockInstantAtMinute(definition,(day-1)*1440)===1440;}catch{return false;}}
+export function blockSourceClockLocked(content:Record<string,unknown>){const d=content.elementDefinition as {type?:string;action?:string;fields?:Record<string,unknown>}|undefined;return d?.type==='MOVEMENT'&&['TRAIN','FLIGHT','VESSEL'].includes(d.action??'')&&['departureClock','arrivalClock'].some(key=>typeof d.fields?.[key]==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.fields[key])));}

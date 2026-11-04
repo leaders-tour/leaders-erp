@@ -1,13 +1,13 @@
 import {randomUUID} from 'node:crypto';
 import type {Prisma} from '@prisma/client';
 import {z} from 'zod';
-import {blockTimeSchema,resolveBlockTime} from '@tour/validation';
+import {blockTimeSchema,resolveBlockTime,blockSourceClockLocked} from '@tour/validation';
 import {DomainError,createValidationError} from '../../lib/errors';
 import {CatalogService} from './catalog.service';
 import {CatalogVersionService,canonical,hash} from './catalog-version.service';
 import {CatalogPlacementService,catalogPlacementInputSchema} from './catalog-placement.service';
 import {CatalogPinnedService,pinnedPlacementInput} from './catalog-pinned.service';
-const schema=z.object({kind:z.literal('BLOCK'),entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),name:z.string().trim().min(1).max(120),definition:blockTimeSchema,placements:z.array(catalogPlacementInputSchema).max(200),reason:z.string().trim().min(1).max(500)}).strict();
+const schema=z.object({kind:z.literal('BLOCK'),entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),name:z.string().trim().min(1).max(120),definition:blockTimeSchema,placements:z.array(catalogPlacementInputSchema).max(200),reason:z.string().trim().min(1).max(500),removedPlacementIds:z.array(z.string().min(1).max(191)).max(200).optional()}).strict();
 export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown){
  const parsed=schema.safeParse(raw);if(!parsed.success)throw createValidationError('블록 날짜·시간·실행 입력을 확인해주세요.',parsed.error);const d=parsed.data;
  const source=d.entityId?await new CatalogVersionService(tx).getSource('BLOCK',d.entityId):null;
@@ -18,7 +18,7 @@ export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown){
  const old=source?await tx.catalogVersionPlacement.findMany({where:{ownerKind:'BLOCK',ownerEntityId:source.entityId,parentVersionNumber:source.currentVersionNumber!},include:{fields:{orderBy:{fieldKey:'asc'}}},orderBy:{orderIndex:'asc'}}):[];
  const previous=pinnedPlacementInput(old),keys=new Set(d.placements.map(p=>p.clientKey));
  if(keys.size!==d.placements.length||d.definition.events.length!==d.placements.length||d.definition.events.some(e=>!keys.has(e.placementKey)))throw new DomainError('VALIDATION_FAILED','배치와 시간 설정을 하나씩 연결해주세요.');
- if(previous.some(p=>!d.placements.some(n=>n.placementId===p.placementId)))throw new DomainError('VALIDATION_FAILED','시간 편집에서 기존 구성을 제외하지 않습니다. 구성 변경은 별도 작업입니다.');
+ const removed=previous.filter(p=>!d.placements.some(n=>n.placementId===p.placementId)).map(p=>p.placementId!);const consent=d.removedPlacementIds??[];if(new Set(consent).size!==consent.length||hash(canonical([...removed].sort()))!==hash(canonical([...consent].sort())))throw new DomainError('VALIDATION_FAILED','제외할 기존 배치를 미리보기에서 명시적으로 확인해주세요.');
  const results=resolveBlockTime(d.definition);if(results.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'))throw new DomainError('VALIDATION_FAILED',results.flatMap(r=>r.issues).join(' · '));
  const ids=new Map<string,string>();
  for(const p of d.placements){
@@ -29,7 +29,10 @@ export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown){
   const event=d.definition.events.find(e=>e.placementKey===p.clientKey)!;
   if(oldDefinition?.success&&prior){const oldEvent=oldDefinition.data.events.find(e=>e.placementKey===prior.placementId);if(oldEvent&&oldEvent.executionId!==event.executionId)throw new DomainError('VALIDATION_FAILED','시각 수정으로 기존 실행 ID를 바꿀 수 없습니다.');}
   if(!prior){const child=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId:p.childEntityId}}});if(child?.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY')throw new DomainError('VALIDATION_FAILED','새 배치는 사용 준비된 요소를 선택해주세요.');}
-  await new CatalogPinnedService(tx).resolve('ELEMENT',p.childEntityId,p.childVersionNumber);ids.set(p.clientKey,p.placementId??randomUUID());
+  const childTree=await new CatalogPinnedService(tx).resolve('ELEMENT',p.childEntityId,p.childVersionNumber);
+  if(!prior&&childTree.nodes.some(n=>blockSourceClockLocked(n.content))&&(event.start.mode!=='UNSET'||event.end.mode!=='UNSET'))throw new DomainError('VALIDATION_FAILED','운행편 고정 시각은 원본 기준과 연결을 먼저 검토해주세요.');
+  if(prior&&oldDefinition?.success&&childTree.nodes.some(n=>blockSourceClockLocked(n.content))){const oldEvent=oldDefinition.data.events.find(e=>e.placementKey===prior.placementId),timing=(e:typeof event|undefined)=>e?{start:e.start,end:e.end,durationMinutes:e.durationMinutes}:null;if(hash(canonical(timing(oldEvent)))!==hash(canonical(timing(event)))||oldDefinition.data.timezone!==d.definition.timezone||oldDefinition.data.baseDate!==d.definition.baseDate)throw new DomainError('VALIDATION_FAILED','운행편의 고정 시각을 배치 편집으로 덮어쓰지 않습니다. 기준 원본을 검토해주세요.');}
+  ids.set(p.clientKey,p.placementId??randomUUID());
  }
  let owner=source;if(!owner){const native=await new CatalogService(tx).createBlock({name:d.name,dayCount:d.definition.dayCount,status:'INACTIVE'});owner=await new CatalogVersionService(tx).capture({kind:'BLOCK',entityId:native.id,expectedVersionNumber:null,reason:d.reason});}
  for(const p of d.placements)if(!p.placementId)await tx.catalogPlacementIdentity.create({data:{id:ids.get(p.clientKey)!,ownerKind:'BLOCK',ownerEntityId:owner!.entityId,role:'BLOCK_ELEMENT'}});
