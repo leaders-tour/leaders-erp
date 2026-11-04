@@ -1,0 +1,84 @@
+import {blockTimeSchema,resolveBlockTime,blockCivilMinute,blockInstantAtMinute,blockClock,type BlockTime} from './catalog-block-time';
+import {blockParticipationSlices} from './catalog-block-groups';
+import {previewOperations,newOperationTrial,elementOperationsSchema} from './catalog-operations';
+import type {BlockResourcePlan,BlockResourceItem} from './catalog-block-resources-schema';
+export interface BlockResourceCheck{status:'PASS'|'FAIL'|'UNKNOWN';code:string;message:string;resourceIds:string[];executionIds:string[];memberIds:string[];category:'RESOURCE'|'TRAVEL'|'BOOKING'|'OPERATION'}
+export interface BlockResourceUsage{assignmentId:string;resourceId:string;executionId:string|null;start:number|null;end:number|null;members:string[]|null;quantity:number|null;sharingKey:string|null;from:string|null;to:string|null}
+export type BlockOperationContexts=Record<string,{fields:Record<string,unknown>;nested?:boolean}>;
+export function blockResourceUsages(d:BlockTime):BlockResourceUsage[]{
+ const rows=resolveBlockTime(d),slices=blockParticipationSlices(d),all=d.groups?.members.map(m=>m.id)??[];
+ return (d.resources?.assignments??[]).flatMap(a=>{
+  const row=rows.find(r=>r.executionId===a.executionId),location=d.groups?.locations.find(l=>l.executionId===a.executionId),parts=a.scope==='PARTICIPANTS'&&a.executionId?slices.filter(s=>s.executionId===a.executionId):[];
+  const baseStart=a.start===null?row?.start??null:safeInstant(d,a.start),baseEnd=a.end===null?row?.end??null:safeInstant(d,a.end);
+  const make=(start:number|null,end:number|null,members:string[]|null):BlockResourceUsage=>({assignmentId:a.id,resourceId:a.resourceId,executionId:a.executionId,start,end,members:members===null?null:[...new Set([...members,...a.extraStaffIds])],quantity:a.quantity,sharingKey:a.sharingKey,from:location?.startPlaceId??null,to:location?.endPlaceId??null});
+  if((a.start!==null&&baseStart===null)||(a.end!==null&&baseEnd===null))return [make(null,null,a.scope==='MEMBERS'?a.memberIds:parts.length?[...new Set(parts.flatMap(p=>p.memberIds))]:all.length?all:null)];
+  if(a.scope==='PARTICIPANTS'&&parts.length)return parts.flatMap(s=>{const start=safeInstant(d,s.start),end=safeInstant(d,s.end);if(start===null||end===null)return [make(null,null,s.memberIds)];const clippedStart=baseStart===null?start:Math.max(start,baseStart),clippedEnd=baseEnd===null?end:Math.min(end,baseEnd);return clippedEnd<clippedStart?[]:[make(clippedStart,clippedEnd,s.memberIds)];});
+  return [make(baseStart,baseEnd,a.scope==='MEMBERS'?a.memberIds:all.length?all:null)];
+ });
+}
+function safeInstant(d:BlockTime,n:number){try{return blockInstantAtMinute(d,n);}catch{return null;}}
+const overlap=(a:BlockResourceUsage,b:BlockResourceUsage)=>a.start!==null&&a.end!==null&&b.start!==null&&b.end!==null&&a.start<b.end&&b.start<a.end;
+function shared(a:BlockResourceUsage,b:BlockResourceUsage,r:BlockResourceItem){return r.profile.sharing==='SHARED'&&a.sharingKey!==null&&a.sharingKey===b.sharingKey&&a.start===b.start&&a.end===b.end&&a.from!==null&&a.to!==null&&a.from===b.from&&a.to===b.to;}
+export function inspectBlockResources(raw:BlockTime,contexts:BlockOperationContexts={}):BlockResourceCheck[]{
+ const d=blockTimeSchema.parse(raw),plan=d.resources;if(!plan)return [];
+ const checks:BlockResourceCheck[]=[],usages=blockResourceUsages(d),rows=resolveBlockTime(d),participation=blockParticipationSlices(d),members=new Map(d.groups?.members.map(m=>[m.id,m])??[]);
+ const put=(status:BlockResourceCheck['status'],code:string,message:string,resources:string[]=[],executions:string[]=[],people:string[]=[],category:BlockResourceCheck['category']='RESOURCE')=>{if(checks.length<1000)checks.push({status,code,message,resourceIds:resources,executionIds:executions,memberIds:people,category});};
+ for(const a of plan.assignments){const r=plan.items.find(r=>r.id===a.resourceId)!,parts=usages.filter(u=>u.assignmentId===a.id),event=rows.find(e=>e.executionId===a.executionId);
+  if(parts.some(p=>p.start===null||p.end===null))put('UNKNOWN','TIME',`${r.label}: 적용 시작·종료 시각 미확인`,[r.id],a.executionId?[a.executionId]:[]);
+  if(!parts.length)put('FAIL','ASSIGNMENT_RANGE',`${r.label}: 활동과 배정 구간이 만나지 않습니다.`,[r.id],a.executionId?[a.executionId]:[]);
+  const explicitStart=a.start===null?null:safeInstant(d,a.start),explicitEnd=a.end===null?null:safeInstant(d,a.end);
+  if(event&&((explicitStart!==null&&event.start!==null&&explicitStart<event.start)||(explicitEnd!==null&&event.end!==null&&explicitEnd>event.end)||parts.some(p=>p.start!==null&&p.end!==null&&event.start!==null&&event.end!==null&&(p.start<event.start||p.end>event.end))))put('FAIL','ASSIGNMENT_RANGE',`${r.label}: 배정 구간이 활동 경계를 벗어납니다.`,[r.id],[event.executionId]);
+  if(r.kind==='COMMON_COST'){put(r.costReference?'PASS':'UNKNOWN','COMMON_COST_REFERENCE',`${r.label}: 공통비 발생 1건 연결 · ${r.costReference?'금액·배분은 별도 계산':'원가 참조 미확인'}`,[r.id],a.executionId?[a.executionId]:[]);continue;}
+  if(a.quantity===null||r.profile.units===null)put('UNKNOWN','UNITS',`${r.label}: 필요·가용 자원 수량 미확인`,[r.id],a.executionId?[a.executionId]:[]);
+  else if(a.quantity>r.profile.units)put('FAIL','UNITS',`${r.label}: 배정 ${a.quantity}개가 가용 ${r.profile.units}개를 초과합니다.`,[r.id],a.executionId?[a.executionId]:[]);
+  else put('PASS','UNITS',`${r.label}: 배정 ${a.quantity}개 / 가용 ${r.profile.units}개`,[r.id],a.executionId?[a.executionId]:[]);
+  if(a.quantity===0){if(['VEHICLE','SEAT','ROOM'].includes(r.kind)){const count=parts.some(p=>p.members===null)?null:Math.max(0,...parts.map(p=>p.members!.length));put(count===null?'UNKNOWN':count>0?'FAIL':'PASS','CAPACITY',`${r.label}: 배정 0개 · 필요한 참여 인원 ${count??'미정'}명`,[r.id],a.executionId?[a.executionId]:[]);}continue;}
+  if(['GUIDE','DRIVER'].includes(r.kind)&&!r.memberId)put('UNKNOWN','STAFF_ID',`${r.label}: 실제 역할을 가진 직원 슬롯 미연결`,[r.id],a.executionId?[a.executionId]:[]);
+  put(r.profile.booking==='UNAVAILABLE'?'FAIL':r.profile.booking==='CONFIRMED'?'PASS':'UNKNOWN','BOOKING',`${r.label}: ${r.profile.booking==='CONFIRMED'?'예약 확인':r.profile.booking==='UNAVAILABLE'?'사용 불가':r.profile.booking==='REQUESTED'?'예약 요청 중':'예약 미확인'} · 운영조건 충족과 별도`,[r.id],a.executionId?[a.executionId]:[],[],'BOOKING');
+  if(!r.profile.availabilityKnown)put('UNKNOWN','AVAILABILITY',`${r.label}: 가용시간 미확인`,[r.id],a.executionId?[a.executionId]:[]);
+  else for(const u of parts){if(u.start===null||u.end===null)continue;const windows=r.profile.availability.map(w=>({start:safeInstant(d,w.start),end:safeInstant(d,w.end)}));const valid=windows.filter((w):w is {start:number;end:number}=>w.start!==null&&w.end!==null).sort((a,b)=>a.start-b.start),merged:Array<{start:number;end:number}>=[];for(const w of valid){const last=merged.at(-1);if(last&&w.start<=last.end)last.end=Math.max(last.end,w.end);else merged.push({...w});}const ok=merged.some(w=>u.start!>=w.start&&u.end!<=w.end);put(ok?'PASS':windows.some(w=>w.start===null||w.end===null)?'UNKNOWN':'FAIL','AVAILABILITY',`${r.label}: ${ok?'가용 구간 안의 배정':'가용시간 밖이거나 시간대 근거 확인 필요'}`,[r.id],u.executionId?[u.executionId]:[]);}
+  if(['VEHICLE','SEAT','ROOM'].includes(r.kind))for(const u of parts){const people=u.members,customers=people?.filter(id=>members.get(id)?.kind==='TRAVELER').length,staff=people?.length===undefined?undefined:people.length-(customers??0),capacity=r.profile.capacity===null||a.quantity===null?null:r.profile.capacity*a.quantity;
+   put(people===null||capacity===null?'UNKNOWN':people.length>capacity?'FAIL':'PASS','CAPACITY',`${r.label}: 여행자 ${customers??'미정'}명 + 직원 ${staff??'미정'}명 · ${r.kind==='ROOM'?'객실 정원':'좌석'} ${capacity??'미확인'}${people&&capacity!==null&&people.length>capacity?' · 부족':''}`,[r.id],u.executionId?[u.executionId]:[],people??[]);
+  }
+ }
+ const ordered=[...usages].filter(u=>u.quantity!==0).sort((a,b)=>(a.start??Infinity)-(b.start??Infinity));
+ for(let i=0;i<ordered.length;i++)for(let j=i+1;j<ordered.length;j++){const a=ordered[i]!,b=ordered[j]!;if(a.end!==null&&b.start!==null&&b.start>=a.end)break;if(a.assignmentId===b.assignmentId||!overlap(a,b))continue;const r=plan.items.find(r=>r.id===a.resourceId)!,other=plan.items.find(r=>r.id===b.resourceId)!;if(r.kind==='COMMON_COST'||other.kind==='COMMON_COST')continue;
+  const samePerson=r.memberId!==null&&r.memberId===other.memberId;
+  if(a.resourceId!==b.resourceId&&!samePerson)continue;
+  const executions=[...new Set([a.executionId,b.executionId].filter((id):id is string=>id!==null))];
+  if(a.resourceId===b.resourceId&&shared(a,b,r)){const union=a.members===null||b.members===null?null:[...new Set([...a.members,...b.members])];const sharingPeers=[...new Map(ordered.filter(u=>u.resourceId===r.id&&shared(a,u,r)).map(u=>[u.assignmentId,u])).values()];const units=['SEAT','EQUIPMENT'].includes(r.kind)?sharingPeers.reduce<number|null>((sum,u)=>sum===null||u.quantity===null?null:sum+u.quantity,0):a.quantity;const all=sharingPeers.some(p=>p.members===null)?null:[...new Set(sharingPeers.flatMap(p=>p.members??[]))],capacity=r.profile.capacity===null||units===null?null:r.profile.capacity*units;
+   if(units===null||r.profile.units===null)put('UNKNOWN','SHARED_UNITS',`${r.label}: 공동 사용 수량 미확인`,[r.id],executions);else if(units>r.profile.units)put('FAIL','SHARED_UNITS',`${r.label}: 공동 배정 ${units}개 / 가용 ${r.profile.units}개`,[r.id],executions);
+   put(['VEHICLE','SEAT','ROOM'].includes(r.kind)&&(all===null||capacity===null)?'UNKNOWN':['VEHICLE','SEAT','ROOM'].includes(r.kind)&&all!.length>capacity!?'FAIL':'PASS','SHARED_CAPACITY',`${r.label}: 명시한 동일 공동 사용 · 참여자 중복 제거 ${all?.length??'미정'}명 · 정원 ${capacity??'미확인'}`,[r.id],executions,union??[]);continue;}
+  put(r.profile.sharing==='UNKNOWN'&&!samePerson?'UNKNOWN':'FAIL','DOUBLE_USE',`${r.label}: 같은 시간에 서로 다른 실행·조가 같은 ${samePerson?'직원':'자원'}을 사용합니다. 공동 사용은 동일 시각·장소·공유 키 확인이 필요합니다.`,[...new Set([r.id,other.id])],executions,samePerson?[r.memberId!]:[]);
+ }
+ // A route gap is evidence to check, never an implicit movement or a time shift.
+ const pairs=new Map<string,{from:string;to:string;memberIds:Set<string>;resourceIds:Set<string>}>();
+ const addPair=(from:string,to:string,memberId:string|null,resourceId:string|null)=>{const key=from+':'+to,p=pairs.get(key)??{from,to,memberIds:new Set(),resourceIds:new Set()};if(memberId)p.memberIds.add(memberId);if(resourceId)p.resourceIds.add(resourceId);pairs.set(key,p);};
+ for(const m of d.groups?.members??[]){const slices=participation.filter(s=>s.memberIds.includes(m.id)&&s.end>s.start).sort((a,b)=>a.start-b.start);for(let i=1;i<slices.length;i++){const a=slices[i-1]!,b=slices[i]!;if(a.executionId!==b.executionId)addPair(a.executionId,b.executionId,m.id,null);}}
+ for(const r of plan.items.filter(r=>r.kind!=='COMMON_COST')){const own=ordered.filter(u=>u.resourceId===r.id&&u.executionId);for(let i=1;i<own.length;i++)if(own[i-1]!.executionId!==own[i]!.executionId)addPair(own[i-1]!.executionId!,own[i]!.executionId!,null,r.id);}
+ for(const p of pairs.values()){const from=rows.find(r=>r.executionId===p.from)!,to=rows.find(r=>r.executionId===p.to)!,a=d.groups?.locations.find(l=>l.executionId===p.from)?.endPlaceId,b=d.groups?.locations.find(l=>l.executionId===p.to)?.startPlaceId,executions=[p.from,p.to],resourceIds=[...p.resourceIds],people=[...p.memberIds];
+  if(from.end===null||to.start===null){put('UNKNOWN','TRAVEL_TIME','후속 실행과의 시각 관계를 확인해주세요.',resourceIds,executions,people,'TRAVEL');continue;}const gap=to.start-from.end;
+  if(gap<0){put('FAIL','NEXT_TIME','선행 실행 종료보다 다음 일정이 먼저 시작합니다. 고정시각과 수동 시각을 자동으로 밀지 않습니다.',resourceIds,executions,people,'TRAVEL');continue;}
+  if(!a||!b){put('UNKNOWN','LOCATION','연속 실행의 도착·출발 위치 미확인',resourceIds,executions,people,'TRAVEL');continue;}
+  if(a===b){put('PASS','TRAVEL_TIME',`같은 장소에서 연결 · 여유 ${gap}분`,resourceIds,executions,people,'TRAVEL');continue;}
+  const evidence=plan.transfers.find(t=>t.fromExecutionId===p.from&&t.toExecutionId===p.to&&people.every(id=>t.memberIds.includes(id))&&resourceIds.every(id=>t.resourceIds.includes(id)));
+  put(!evidence||evidence.minutes===null?'UNKNOWN':evidence.minutes>gap?'FAIL':'PASS','TRAVEL_TIME',!evidence||evidence.minutes===null?`다른 장소로 이동 필요 · 여유 ${gap}분 · 경로 소요시간 미확인`:`이동 ${evidence.minutes}분 / 여유 ${gap}분 · ${evidence.minutes>gap?'후속 고정·수동 일정과 충돌':'확인한 근거 안에서 가능'}`,resourceIds,executions,people,'TRAVEL');
+ }
+ for(const event of d.events){const context=contexts[event.executionId],row=rows.find(r=>r.executionId===event.executionId)!,participants=[...new Set([...participation.filter(s=>s.executionId===event.executionId).flatMap(s=>s.memberIds),...usages.filter(u=>u.executionId===event.executionId).flatMap(u=>u.members??[])])];
+  if(!context){put('UNKNOWN','OPERATIONS','고정 원본 운영조건을 읽어야 배치 조건을 검사할 수 있습니다.',[],[event.executionId],[],'OPERATION');continue;}
+  if(context.nested){put('UNKNOWN','NESTED_OPERATIONS','세트 하위 실행의 개별 시간·자원 적용 범위를 확인해주세요.',[],[event.executionId],[],'OPERATION');continue;}
+  const ops=elementOperationsSchema.safeParse(context.fields.operations),own=usages.filter(u=>u.executionId===event.executionId),byKind=(kind:string)=>{const matching=own.filter(u=>plan.items.find(r=>r.id===u.resourceId)?.kind===kind);return matching.length?[...new Map(matching.map(u=>[u.assignmentId,u])).values()].reduce<number|null>((sum,u)=>sum===null||u.quantity===null?null:sum+u.quantity,0):null;};
+  const counts=(kind:string)=>d.groups?participants.filter(id=>members.get(id)?.kind===kind).length:null;
+  const local=row.start===null?null:blockCivilMinute(d,row.start),date=d.baseDate&&local!==null?new Date(Date.parse(d.baseDate+'T00:00:00Z')+Math.floor(local/1440)*86400000).toISOString().slice(0,10):null;
+  const trial={...newOperationTrial(),date,start:local===null?null:blockClock(local%1440),durationMinutes:row.durationMinutes,totalCustomers:d.groups?.members.filter(m=>m.kind==='TRAVELER').length??null,customers:counts('TRAVELER'),guides:counts('GUIDE'),drivers:byKind('DRIVER'),vehicles:byKind('VEHICLE'),rooms:byKind('ROOM'),resources:{}};
+  if(ops.success&&ops.data.mode==='CUSTOM'&&ops.data.schedule&&ops.data.schedule.timezone!=='UNSET'&&ops.data.schedule.timezone!==d.timezone){if(!d.baseDate||row.start===null){put('UNKNOWN','OPERATIONS_TIMEZONE','원본 운영시간대가 다릅니다. 실제 기준 날짜를 지정해 현지 시각을 확인해주세요.',[],[event.executionId],[],'OPERATION');trial.date=null;trial.start=null;}else{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:ops.data.schedule.timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(row.start*60000)).map(p=>[p.type,p.value]));trial.date=`${p.year}-${p.month}-${p.day}`;trial.start=`${p.hour}:${p.minute}`;}}
+  for(const requirement of ops.success?ops.data.resources:[]){const assigned=own.filter(u=>{const r=plan.items.find(r=>r.id===u.resourceId)!;return (r.operationKind??r.kind)===requirement.kind;}),count=assigned.length?[...new Map(assigned.map(u=>[u.assignmentId,u])).values()].reduce<number|null>((sum,u)=>sum===null||u.quantity===null?null:sum+u.quantity,0):null;Object.assign(trial.resources,{[requirement.id]:{state:count===null?'UNKNOWN':'ASSIGNED',count,conflict:checks.some(c=>c.code==='DOUBLE_USE'&&c.status==='FAIL'&&c.executionIds.includes(event.executionId))?'CONFLICT':count===null?'UNKNOWN':'CLEAR'}});}
+  const result=previewOperations(context.fields,trial);for(const issue of result.definitionIssues)put('UNKNOWN','OPERATIONS',issue,[],[event.executionId],[],'OPERATION');for(const check of result.checks.filter(c=>c.target!=='costs'))put(check.status,'OPERATIONS_'+check.key,check.message,[],[event.executionId],[], 'OPERATION');
+ }
+ return checks.filter((c,i,all)=>all.findIndex(x=>JSON.stringify(x)===JSON.stringify(c))===i);
+}
+export function blockCommonCostOccurrences(plan:BlockResourcePlan){return plan.items.filter(r=>r.kind==='COMMON_COST').map(r=>({id:r.id,label:r.label,costReference:r.costReference,occurrences:plan.assignments.some(a=>a.resourceId===r.id)?1:0,assignmentIds:plan.assignments.filter(a=>a.resourceId===r.id).map(a=>a.id),executionIds:[...new Set(plan.assignments.filter(a=>a.resourceId===r.id).flatMap(a=>a.executionId?[a.executionId]:[]))]}));}
+export function resourceChecksBlocking(checks:BlockResourceCheck[],template=false){return checks.filter(c=>c.status!=='PASS'&&(!template||c.category!=='BOOKING'));}
+export function blockOperationContextsFromNodes(d:BlockTime,nodes:Array<{placementPath:string[];content:Record<string,unknown>}>,prefix:string[]=[]):BlockOperationContexts{
+ const contexts:BlockOperationContexts={};for(const event of d.events){const path=[...prefix,event.placementKey],node=nodes.find(n=>JSON.stringify(n.placementPath)===JSON.stringify(path));if(!node)continue;const definition=node.content.elementDefinition as {fields?:Record<string,unknown>}|undefined;contexts[event.executionId]={fields:definition?.fields??{},nested:node.content.composition==='SET'||nodes.some(n=>n.placementPath.length>path.length&&path.every((p,i)=>n.placementPath[i]===p))};}return contexts;
+}

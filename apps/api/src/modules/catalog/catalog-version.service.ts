@@ -1,4 +1,4 @@
-import {blockTimeSchema,inspectBlockGroups} from '@tour/validation';
+import {blockTimeSchema,inspectBlockGroups,inspectBlockResources,blockOperationContextsFromNodes,resourceChecksBlocking} from '@tour/validation';
 import {assertElementReady} from './catalog-element-values';
 import { createHash } from 'node:crypto';
 import type { CatalogContentSource, CatalogSourceKind, Prisma, PrismaClient } from '@prisma/client';
@@ -169,7 +169,7 @@ export class CatalogVersionService {
         draftCompleteness: data.draftCompleteness ?? source.draftCompleteness,
         temporaryApproval: data.temporaryApproval ?? source.temporaryApproval,
       };
-      if(kind==='BLOCK'&&(data.draftCompleteness==='READY'||data.temporaryApproval==='TEMPORARILY_APPROVED'||data.usageStatus==='ACTIVE')){const time=blockTimeSchema.safeParse((source.currentVersion.content as Record<string,unknown>).blockTime);if(time.success&&inspectBlockGroups(time.data).length)throw new DomainError('REVIEW_REQUIRED','조 참여·경계·합류 위치 검토를 마친 뒤 사용 준비해주세요.');}
+      if(kind==='BLOCK'&&(data.draftCompleteness==='READY'||data.temporaryApproval==='TEMPORARILY_APPROVED'||data.usageStatus==='ACTIVE')){const time=blockTimeSchema.safeParse((source.currentVersion.content as Record<string,unknown>).blockTime);if(time.success&&time.data.resources){const {CatalogPinnedService}=await import('./catalog-pinned.service');const tree=await new CatalogPinnedService(service.prisma).resolve('BLOCK',entityId,source.currentVersion.number);if(resourceChecksBlocking(inspectBlockResources(time.data,blockOperationContextsFromNodes(time.data,tree.nodes)),true).length)throw new DomainError('REVIEW_REQUIRED','자원·정원·이동·운영조건의 충돌과 미확인을 검토해주세요.');}if(time.success&&inspectBlockGroups(time.data).length)throw new DomainError('REVIEW_REQUIRED','조 참여·경계·합류 위치 검토를 마친 뒤 사용 준비해주세요.');}
       if(kind==='ELEMENT'&&data.usageStatus==='ACTIVE'&&next.draftCompleteness!=='READY')throw new DomainError('VALIDATION_FAILED','사용 준비 완료로 검증한 뒤 사용 중으로 전환해주세요.');
       if(kind==='ELEMENT'&&(data.draftCompleteness==='READY'||data.temporaryApproval==='TEMPORARILY_APPROVED'||data.usageStatus==='ACTIVE'))await assertElementReady(service.prisma,entityId,source.currentVersion.number,source.currentVersion.content as Record<string,unknown>);
       if (next.temporaryApproval === 'TEMPORARILY_APPROVED') {

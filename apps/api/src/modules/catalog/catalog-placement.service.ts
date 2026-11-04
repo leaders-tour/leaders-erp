@@ -1,4 +1,4 @@
-import {assertBlockGroupPlaces} from './catalog-block-groups.service';
+import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
 import {blockTimeSchema,resolveBlockTime} from '@tour/validation';
 import { retainedCatalogReferences, type CatalogReferenceInput } from './catalog-reference';
 import { catalogPolicy } from './catalog-policy';
@@ -234,7 +234,7 @@ export class CatalogPlacementService {
       }
       if(data.kind==='BLOCK'&&content.blockTime!==undefined){
         const time=blockTimeSchema.safeParse(content.blockTime);if(!time.success||time.data.dayCount!==Number(content.dayCount))fail('블록 날짜·시간 설정의 형식을 검토해주세요.');
-        await assertBlockGroupPlaces(service.prisma,time.data);
+        await assertBlockGroupPlaces(service.prisma,time.data);await assertBlockResourceRoutes(service.prisma,time.data);
         const resolved=resolveBlockTime(time.data),eventKeys=new Set(time.data.events.map(e=>e.placementKey));
         if(eventKeys.size!==normalized.length||normalized.some(p=>p.role!=='BLOCK_ELEMENT'||!eventKeys.has(p.placementId)))fail('시간 설정과 고정 배치를 함께 변경해야 합니다.');
         if(resolved.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'||r.startDay!==null&&normalized.find(p=>p.placementId===r.placementKey)?.dayOffset!==r.startDay-1))fail('블록 시각·실행·배치 일차를 함께 검토해주세요.');

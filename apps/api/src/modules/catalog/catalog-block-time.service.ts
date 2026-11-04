@@ -1,4 +1,4 @@
-import {assertBlockGroupPlaces} from './catalog-block-groups.service';
+import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
 import {randomUUID} from 'node:crypto';
 import type {Prisma} from '@prisma/client';
 import {z} from 'zod';
@@ -20,7 +20,7 @@ export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown){
  const previous=pinnedPlacementInput(old),keys=new Set(d.placements.map(p=>p.clientKey));
  if(keys.size!==d.placements.length||d.definition.events.length!==d.placements.length||d.definition.events.some(e=>!keys.has(e.placementKey)))throw new DomainError('VALIDATION_FAILED','배치와 시간 설정을 하나씩 연결해주세요.');
  const removed=previous.filter(p=>!d.placements.some(n=>n.placementId===p.placementId)).map(p=>p.placementId!);const consent=d.removedPlacementIds??[];if(new Set(consent).size!==consent.length||hash(canonical([...removed].sort()))!==hash(canonical([...consent].sort())))throw new DomainError('VALIDATION_FAILED','제외할 기존 배치를 미리보기에서 명시적으로 확인해주세요.');
- await assertBlockGroupPlaces(tx,d.definition);
+ await assertBlockGroupPlaces(tx,d.definition);await assertBlockResourceRoutes(tx,d.definition);
  const results=resolveBlockTime(d.definition);if(results.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'))throw new DomainError('VALIDATION_FAILED',results.flatMap(r=>r.issues).join(' · '));
  const ids=new Map<string,string>();
  for(const p of d.placements){

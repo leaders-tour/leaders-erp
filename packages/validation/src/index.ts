@@ -61,3 +61,5 @@ export * from './catalog-block-time';
 export * from './catalog-block-timeline';
 export * from './catalog-block-groups-schema';
 export * from './catalog-block-groups';
+export * from './catalog-block-resources-schema';
+export * from './catalog-block-resources';
