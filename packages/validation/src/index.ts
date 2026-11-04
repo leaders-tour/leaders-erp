@@ -69,3 +69,5 @@ export * from './catalog-block-movement';
 
 export * from './catalog-block-analysis-schema';
 export * from './catalog-block-analysis';
+
+export * from "./catalog-journey-list";

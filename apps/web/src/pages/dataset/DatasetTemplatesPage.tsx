@@ -1,201 +1,22 @@
-import { Input, Table, Td, Th } from '@tour/ui';
-import { useMemo, useState } from 'react';
-import {
-  useAddCatalogJourneyPlacement,
-  useCatalogBlocks,
-  useCatalogJourneys,
-  useCreateCatalogJourney,
-  useRemoveCatalogJourneyPlacement,
-} from '../../features/dataset/hooks';
-import { DatasetPageFooter, DatasetStubNotice, StatusBadge } from '../../features/dataset/labels';
-import { datasetTheme } from '../../features/dataset/theme';
-import {
-  DatasetButton,
-  DatasetCard,
-  DatasetField,
-  DatasetPageHeader,
-  DatasetPageShell,
-  DatasetTabs,
-  datasetControlClass,
-} from '../../features/dataset/ui';
-
-export function DatasetTemplatesPage(): JSX.Element {
-  const [mode, setMode] = useState<'source' | 'usage'>('source');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [dayCount, setDayCount] = useState(5);
-  const [nightCount, setNightCount] = useState(4);
-  const [blockId, setBlockId] = useState('');
-  const [dayOffset, setDayOffset] = useState(0);
-
-  const journeysQuery = useCatalogJourneys();
-  const blocksQuery = useCatalogBlocks();
-  const [createJourney, createState] = useCreateCatalogJourney();
-  const [addPlacement, addState] = useAddCatalogJourneyPlacement();
-  const [removePlacement] = useRemoveCatalogJourneyPlacement();
-
-  const journeys = journeysQuery.data?.catalogJourneys ?? [];
-  const blocks = blocksQuery.data?.catalogBlocks ?? [];
-  const selected = useMemo(
-    () => (selectedId ? journeys.find((row) => row.id === selectedId) ?? null : null),
-    [journeys, selectedId],
-  );
-
-  return (
-    <DatasetPageShell>
-      <section className="grid gap-5">
-        <DatasetPageHeader
-          breadcrumb="일정 데이터 관리 / 여정 템플릿"
-          title="여정 템플릿"
-          description="블록 사용본을 순서와 일차 오프셋으로 배치합니다. 기존 견적 빌더는 바꾸지 않습니다."
-        />
-
-        <DatasetTabs
-          items={[
-            { id: 'source', label: '원본 관리' },
-            { id: 'usage', label: '사용본 조회' },
-          ]}
-          activeId={mode}
-          onChange={(id) => setMode(id as 'source' | 'usage')}
-        />
-
-        {mode === 'usage' ? (
-          <DatasetStubNotice message="고객 일정 사용본은 빌더 연동 전이라 미연동입니다." />
-        ) : (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
-            <DatasetCard>
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                <h2 className="text-sm font-semibold">여정 목록</h2>
-              </div>
-              <div className="overflow-x-auto">
-                <Table>
-                  <thead>
-                    <tr className="bg-slate-50">
-                      <Th>여정</Th>
-                      <Th>기간</Th>
-                      <Th>구성</Th>
-                      <Th>지표</Th>
-                      <Th>상태</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {journeys.map((row) => (
-                      <tr
-                        key={row.id}
-                        className={`cursor-pointer border-t border-slate-100 hover:bg-[#F8F6FF] ${selectedId === row.id ? 'bg-[#F8F6FF]' : ''}`}
-                        onClick={() => setSelectedId(row.id)}
-                      >
-                        <Td>
-                          <div className="font-medium">{row.name}</div>
-                          <div className="text-xs text-[#9A93C2]">
-                            {row.code} · 수정 회차 {row.version}
-                          </div>
-                        </Td>
-                        <Td>
-                          {row.nightCount}박{row.dayCount}일
-                        </Td>
-                        <Td>블록 {row.placements.length}개</Td>
-                        <Td>미검증 · 계산 결과 없음</Td>
-                        <Td>
-                          <StatusBadge status={row.status} />
-                        </Td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </div>
-              <div className="grid gap-3 border-t border-slate-100 p-4 md:grid-cols-4">
-                <DatasetField label="새 여정 이름">
-                  <Input className={datasetControlClass} value={name} onChange={(event) => setName(event.target.value)} />
-                </DatasetField>
-                <DatasetField label="일수">
-                  <Input
-                    className={datasetControlClass}
-                    type="number"
-                    value={dayCount}
-                    onChange={(event) => setDayCount(Number(event.target.value) || 1)}
-                  />
-                </DatasetField>
-                <DatasetField label="박수">
-                  <Input
-                    className={datasetControlClass}
-                    type="number"
-                    value={nightCount}
-                    onChange={(event) => setNightCount(Number(event.target.value) || 0)}
-                  />
-                </DatasetField>
-                <div className="flex items-end">
-                  <DatasetButton
-                    type="button"
-                    variant="primary"
-                    disabled={!name.trim() || createState.loading}
-                    onClick={() => void createJourney({ variables: { input: { name: name.trim(), dayCount, nightCount } } })}
-                  >
-                    등록
-                  </DatasetButton>
-                </div>
-              </div>
-            </DatasetCard>
-
-            <DatasetCard>
-              <div className="border-b border-slate-100 px-4 py-3">
-                <h2 className="text-sm font-semibold">{selected ? selected.name : '여정을 선택하세요'}</h2>
-                {selected ? (
-                  <p className="mt-1 text-xs text-[#8B83B8]">
-                    {selected.code} · 현재 구성의 비용·시간 지표는 아직 계산되지 않았습니다. 수정 회차는 보관된 불변 버전이 아닙니다.
-                  </p>
-                ) : null}
-              </div>
-              {selected ? (
-                <div className="grid gap-3 p-4">
-                  {selected.placements.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2 text-sm">
-                      <span>
-                        +{item.dayOffset}일 · {item.block.name} ({item.block.dayCount}일)
-                      </span>
-                      <DatasetButton type="button" variant="ghost" onClick={() => void removePlacement({ variables: { id: item.id } })}>
-                        제외
-                      </DatasetButton>
-                    </div>
-                  ))}
-                  <DatasetField label="블록 추가">
-                    <select className={datasetControlClass} value={blockId} onChange={(event) => setBlockId(event.target.value)}>
-                      <option value="">선택</option>
-                      {blocks.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.name}
-                        </option>
-                      ))}
-                    </select>
-                  </DatasetField>
-                  <DatasetField label="일차 오프셋">
-                    <Input
-                      className={datasetControlClass}
-                      type="number"
-                      value={dayOffset}
-                      onChange={(event) => setDayOffset(Number(event.target.value) || 0)}
-                    />
-                  </DatasetField>
-                  <DatasetButton
-                    type="button"
-                    variant="primary"
-                    disabled={!blockId || addState.loading}
-                    onClick={() =>
-                      void addPlacement({ variables: { input: { journeyId: selected.id, blockId, dayOffset } } })
-                    }
-                  >
-                    배치
-                  </DatasetButton>
-                </div>
-              ) : (
-                <p className="px-4 py-8 text-sm text-slate-500">목록에서 여정 이름을 누르면 상세가 열립니다.</p>
-              )}
-            </DatasetCard>
-          </div>
-        )}
-
-        <DatasetPageFooter screenId="T04-01 · 여정 템플릿" />
-      </section>
-    </DatasetPageShell>
-  );
+import {useMemo,useState,useRef} from 'react';
+import {journeyListStateSchema,journeyComparisonSchema,filterJourneyList,type JourneyListState,type JourneyComparison} from '@tour/validation';
+import {useAuth} from '../../features/auth/context';
+import {useEditorSession} from '../../features/dataset/editor-session';
+import {useJourneyWorkspace,type JourneyWorkspaceRow} from '../../features/dataset/journey-workspace';
+import {DatasetButton,DatasetPageHeader,DatasetPageShell,datasetControlClass} from '../../features/dataset/ui';
+import {JourneyListDetail} from './JourneyListDetail';
+import {JourneyDefaultsForm} from './JourneyDefaultsForm';
+const control=datasetControlClass+' !h-11 !w-full !min-w-0';
+const num=(n:number|null,suffix='')=>n===null?'계산 대기':n.toLocaleString('ko-KR',{maximumFractionDigits:2})+suffix;
+export function DatasetTemplatesPage(){
+ const {employee}=useAuth(),key=`catalog.journey.list.v1:${employee?.id??'unknown'}`,[state,setState]=useEditorSession<JourneyListState>(key,journeyListStateSchema,journeyListStateSchema.parse({})),[comparison,setComparison]=useEditorSession<JourneyComparison>(key+':comparison',journeyComparisonSchema,journeyComparisonSchema.parse({})),query=useJourneyWorkspace(comparison),rows=query.data?.catalogJourneyWorkspace.rows??[],[form,setForm]=useState<{source:JourneyWorkspaceRow|null;duplicate:boolean}|null>(null),[notice,setNotice]=useState(''),restored=useRef(false);
+ const filtered=useMemo(()=>filterJourneyList(rows,state),[rows,state]),pages=Math.max(1,Math.ceil(filtered.length/state.size)),page=Math.min(state.page,pages),visible=filtered.slice((page-1)*state.size,page*state.size),selected=rows.find(r=>r.id===state.selected)??null,checked=state.checked.filter(id=>rows.some(r=>r.id===id));
+ const patch=(p:Partial<JourneyListState>)=>setState(s=>({...s,...p})),filter=(p:Partial<JourneyListState>)=>patch({...p,page:1}),fields=(label:string,child:React.ReactNode)=><label className="grid min-w-0 gap-2 text-sm">{label}{child}</label>;
+ const options=Array.from(new Map(rows.flatMap(r=>r.includes).filter(i=>!state.includeKind||i.kind===state.includeKind).map(i=>[i.kind+':'+i.id,i])).values());
+ async function saved(id:string){await query.refetch();setForm(null);patch({selected:id});setNotice('여정을 저장했습니다. 하위 원본과 기존 사용본은 유지됩니다.');}
+ return <DatasetPageShell><div className="grid min-w-0 gap-5"><DatasetPageHeader breadcrumb="일정 데이터 관리 / 여정 템플릿" title="여정 템플릿" description="블록을 조합한 여정 원본을 비교하고, 구성과 저장된 고객 표기를 함께 확인합니다." actions={<DatasetButton variant="primary" onClick={()=>setForm({source:null,duplicate:false})}>+ 여정 등록</DatasetButton>}/>{notice&&<p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm">{notice}</p>}<section aria-label="여정 검색과 비교 조건" className="grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-5"><div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-6">{fields('이름·ID 검색',<input aria-label="여정 검색" className={control} value={state.search} maxLength={500} onChange={e=>filter({search:e.target.value})}/>)}{fields('국가',<select aria-label="여정 국가 필터" className={control} value={state.country} onChange={e=>filter({country:e.target.value})}><option value="">전체</option>{[...new Set(rows.flatMap(r=>r.countries))].map(c=><option key={c}>{c}</option>)}</select>)}{fields('권역',<select aria-label="여정 권역 필터" className={control} value={state.region} onChange={e=>filter({region:e.target.value})}><option value="">전체</option>{[...new Map(rows.flatMap(r=>r.regions).map(r=>[r.id,r])).values()].map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select>)}{fields('표시 기간 · 최소 일수',<input aria-label="여정 최소 일수" className={control} type="number" min={1} max={60} value={state.minDays} onChange={e=>filter({minDays:e.target.value})}/>)}{fields('표시 기간 · 최대 일수',<input aria-label="여정 최대 일수" className={control} type="number" min={1} max={60} value={state.maxDays} onChange={e=>filter({maxDays:e.target.value})}/>)}{fields('사용 상태',<select aria-label="여정 상태 필터" className={control} value={state.status} onChange={e=>filter({status:e.target.value})}><option value="">전체</option><option value="ACTIVE">사용 중</option><option value="INACTIVE">사용 중지</option><option value="INCOMPLETE">작성 중</option></select>)}</div><details><summary className="cursor-pointer py-2 text-sm font-semibold text-violet-700">상세 조건 · 포함 관계·운영·지표</summary><div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">{fields('포함 원본 종류',<select aria-label="포함 원본 종류" className={control} value={state.includeKind} onChange={e=>filter({includeKind:e.target.value as JourneyListState['includeKind'],includeId:''})}><option value="">전체</option><option value="BLOCK">블록</option><option value="ELEMENT">요소·세트</option><option value="PLACE">장소</option></select>)}{fields('포함 원본',<select aria-label="여정 포함 원본" className={control} value={state.includeId} onChange={e=>filter({includeId:e.target.value})}><option value="">전체</option>{options.map(i=><option key={i.kind+':'+i.id} value={i.id}>{i.name} · {i.kind}</option>)}</select>)}{fields('포함 관계',<select aria-label="여정 포함 관계" className={control} value={state.relation} onChange={e=>filter({relation:e.target.value as JourneyListState['relation']})}><option value="ANY">직접·하위 모두</option><option value="DIRECT">직접 포함</option><option value="NESTED">하위 구성을 통해 포함</option></select>)}{fields('조건',<select aria-label="여정 상세 조건" className={control} value={state.condition} onChange={e=>filter({condition:e.target.value as JourneyListState['condition']})}><option value="">전체</option><option value="GROUPS">조별 구간 있음</option><option value="RESERVATION">예약 필요 요소 포함</option><option value="OVERRIDES">개별 조정값 있음</option><option value="DIFFERENCE">최신 참조 버전 차이</option><option value="TEMPORARY">현재 임시 검토 원본 포함</option><option value="PENDING">계산·기준 확인 필요</option></select>)}{fields('전체 평균 포화도 · 최소 %',<input aria-label="평균 포화도 최소" type="number" min={0} className={control} value={state.minSaturation} onChange={e=>filter({minSaturation:e.target.value})}/>)}{fields('전체 평균 포화도 · 최대 %',<input aria-label="평균 포화도 최대" type="number" min={0} className={control} value={state.maxSaturation} onChange={e=>filter({maxSaturation:e.target.value})}/>)}<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={state.dayExcess} onChange={e=>filter({dayExcess:e.target.checked})}/>100% 초과 일차 있음</label></div></details><div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3"><p className="mr-auto text-xs leading-5 text-slate-500">원본의 고정 버전·저장 조건으로 조회합니다. 표시는 견적 가격·예약 가능 여부를 보증하지 않습니다.</p><DatasetButton onClick={()=>setState(s=>({...journeyListStateSchema.parse({}),selected:s.selected,checked:s.checked}))}>필터 초기화</DatasetButton><DatasetButton onClick={()=>void query.refetch()} disabled={query.loading}>다시 조회</DatasetButton></div><details><summary className="cursor-pointer py-2 text-sm font-semibold">계산 기준 · 전체 평균 집계</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{fields('포화도 집계 방식',<select aria-label="여정 포화도 집계 방식" className={control} value={comparison.saturation} onChange={e=>setComparison(c=>({...c,saturation:e.target.value as typeof c.saturation}))}><option value="UNSET">집계 방식 미설정</option><option value="NEEDED_OVER_AVAILABLE">필요시간 합계 ÷ 가용시간 합계</option><option value="DAILY_MEAN">일차별 값 동일 가중 평균</option></select>)}{fields('피로도 집계 방식',<select aria-label="여정 피로도 집계 방식" className={control} value={comparison.fatigue} onChange={e=>setComparison(c=>({...c,fatigue:e.target.value as typeof c.fatigue}))}><option value="UNSET">집계 방식 미설정</option><option value="DAILY_MEAN">같은 모델의 일차별 동일 가중 평균</option></select>)}</div><p className="mt-3 text-xs leading-5 text-slate-500">조회용 비교 설정입니다. 블록의 시험 여행자 슬롯 평균을 사용하며 실제 고객 ID는 연결하지 않습니다. 가용시간·피로도 공식은 저장된 블록 기준입니다. 일부 일차·모델이 미정이면 전체 평균을 표시하지 않습니다. 같은 날짜에 여러 블록이 놓인 경우는 통합 근거 검토 전까지 계산 대기입니다.</p></details></section>
+ {form&&<JourneyDefaultsForm key={(form.source?.id??'new')+':'+form.duplicate} {...form} onClose={()=>setForm(null)} onSaved={saved}/>}
+ {query.error&&<p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm">여정과 고정 구성을 불러오지 못했습니다. 직전 결과를 최신으로 사용하지 말고 다시 조회해주세요.</p>}{query.loading&&<p role="status" className="text-sm text-violet-700">고정 구성·계산 근거 조회 중…</p>}{query.data?.catalogJourneyWorkspace.truncated&&<p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm">최신 500건의 조회 범위입니다. 검색·선택 전체는 현재 불러온 범위에 적용됩니다.</p>}
+ <div className={'grid min-w-0 items-start gap-5 '+(selected?'xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.7fr)]':'')}><section aria-label="여정 원본 목록" className="grid min-w-0 content-start gap-4 rounded-xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto font-semibold">여정 목록 · {filtered.length}건</h2><DatasetButton aria-pressed={state.view==='COMPOSITION'} onClick={()=>patch({view:'COMPOSITION'})}>구성·분석</DatasetButton><DatasetButton aria-pressed={state.view==='USAGE'} onClick={()=>patch({view:'USAGE'})}>사용·성과</DatasetButton></div><div className="flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 p-3 text-sm"><span className="mr-auto font-semibold text-violet-700">{checked.length}건 선택 · 현재 결과 밖 {checked.filter(id=>!filtered.some(r=>r.id===id)).length}건</span><DatasetButton onClick={()=>patch({checked:[...new Set([...checked,...visible.map(r=>r.id)])]})}>현재 페이지 선택</DatasetButton><DatasetButton onClick={()=>patch({checked:[]})}>선택 해제</DatasetButton><DatasetButton disabled={checked.length!==1} onClick={()=>setForm({source:rows.find(r=>r.id===checked[0])!,duplicate:false})}>선택 기본값 수정</DatasetButton></div><div className="grid grid-cols-2 gap-3">{fields('정렬',<select aria-label="여정 정렬" className={control} value={state.sort} onChange={e=>filter({sort:e.target.value as JourneyListState['sort']})}>{[['updated','최근 수정'],['name','명칭'],['code','코드'],['days','기간'],['saturation','평균 포화도'],['fatigue','평균 피로도'],['uses','저장 사용본 수']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>)}<label className="flex items-center gap-2 self-end py-3 text-sm"><input type="checkbox" checked={state.descending} onChange={e=>filter({descending:e.target.checked})}/>내림차순</label></div><div ref={el=>{if(el&&!restored.current){el.scrollTop=state.scroll;restored.current=true;}}} onScroll={e=>patch({scroll:e.currentTarget.scrollTop})} className="grid max-h-[820px] gap-3 overflow-y-auto">{visible.map(r=><article key={r.id} className={'grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-3 rounded-xl border p-4 '+(selected?.id===r.id?'border-violet-400 bg-violet-50':'border-slate-200')}><input aria-label={`${r.name} 여정 선택`} type="checkbox" className="mt-2" checked={checked.includes(r.id)} onChange={e=>patch({checked:e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id)})}/><button type="button" aria-label={`${r.name} 여정 상세`} className="grid min-h-20 min-w-0 gap-3 text-left" onClick={()=>patch({selected:r.id,day:0,node:null})}><span className="break-words font-semibold text-violet-700">{r.name}</span><span className="text-xs text-slate-500">{r.code} · {r.version?`v${r.version}`:'기준 미기록'} · {r.nightCount}박{r.dayCount}일 · 블록 {r.includes.filter(i=>i.kind==='BLOCK'&&i.depth===1).length}개</span>{state.view==='COMPOSITION'?<span className="grid grid-cols-2 gap-3"><span className="grid gap-1"><span className="text-xs text-slate-500">전체 평균 포화도</span><strong>{num(r.summary.saturation,'%')}</strong><span className="text-xs text-amber-800">{r.summary.excess.map(d=>`${d.day}일차 ${num(d.value,'%')}`).join(' / ')}</span></span><span className="grid gap-1"><span className="text-xs text-slate-500">전체 평균 피로도</span><strong>{num(r.summary.fatigue)}</strong></span></span>:<span className="text-sm">저장 사용본 {r.uses}건 · 계약/출발 성과 미연동</span>}<span className="text-xs text-slate-500">{r.usageStatus==='ACTIVE'?'사용 중':'사용 중지'} · {r.draftCompleteness==='READY'?'사용 준비':'작성 중'} · {r.updatedAt.slice(0,10)}</span></button></article>)}{!filtered.length&&!query.loading&&<div className="grid gap-3 rounded-lg bg-slate-50 p-5"><p>조건에 맞는 여정이 없습니다.</p><p className="text-sm text-slate-500">검색어·기간·포함 원본 조건을 줄이거나 새 여정을 등록하세요.</p><DatasetButton onClick={()=>setState(s=>({...journeyListStateSchema.parse({}),selected:s.selected,checked:s.checked}))}>검색 조건 해제</DatasetButton></div>}</div><div className="flex flex-wrap items-center gap-2"><DatasetButton disabled={page<=1} onClick={()=>patch({page:page-1})}>이전</DatasetButton><span className="text-sm">{page} / {pages}</span><DatasetButton disabled={page>=pages} onClick={()=>patch({page:page+1})}>다음</DatasetButton><select aria-label="여정 페이지 크기" className={datasetControlClass+' !h-11'} value={state.size} onChange={e=>filter({size:Number(e.target.value) as 20|50|100})}>{[20,50,100].map(n=><option key={n} value={n}>{n}개씩</option>)}</select></div><p className="text-xs text-slate-500">체크 선택과 상세 조회는 별도입니다. 하위 구성은 여정 목록 건수에 더하지 않습니다.</p></section>
+ {selected?<JourneyListDetail key={selected.id} row={selected} state={state} comparison={comparison} outside={!filtered.some(r=>r.id===selected.id)} onState={patch} onClose={()=>patch({selected:null})} onEdit={()=>setForm({source:selected,duplicate:false})} onDuplicate={()=>setForm({source:selected,duplicate:true})}/>:<div className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-sm text-slate-500">여정 이름을 누르면 같은 화면에서 구성·고객 표기가 열립니다.</div>}</div><p className="text-xs leading-5 text-slate-500">{query.data?.catalogJourneyWorkspace.notice}</p></div></DatasetPageShell>;
 }

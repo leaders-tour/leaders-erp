@@ -282,7 +282,7 @@ const baseNavItems: NavItem[] = [
   },
   {
     path: '/dataset/templates',
-    label: '여행 템플릿 (준비중)',
+    label: '여정 템플릿',
     icon: ItineraryIcon,
     section: '일정 데이터 관리',
     sectionBadge: '신규',

@@ -1,3 +1,4 @@
+import {journeyWorkspace} from './catalog-journey-workspace.service';
 import {previewLegacyBlock} from './catalog-block-legacy.service';
 import {blockAnalysis} from './catalog-block-analysis.service';
 import {blockMovementOptions} from './catalog-block-movement.service';
@@ -88,6 +89,7 @@ export const catalogResolver = {
     catalogTelemetryWorkspace:async(_p:unknown,args:{filters:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).workspace(args.filters??{},actor);},
     catalogTelemetryPreview:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).preview(args.input,actor);},
     catalogBlockLegacyPreview:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return previewLegacyBlock(ctx.prisma,args.input);},
+    catalogJourneyWorkspace:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return journeyWorkspace(ctx.prisma,args.input);},
     catalogBlockAnalysis:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return blockAnalysis(ctx.prisma,args.input);},
     catalogBlockMovementOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return blockMovementOptions(ctx.prisma,args.input,actor);},
     catalogTelemetryEstimate:async(_p:unknown,args:{routeId:string;filters?:Record<string,string>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).estimate(args.routeId,actor,args.filters??{});},

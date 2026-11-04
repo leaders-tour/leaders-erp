@@ -111,7 +111,7 @@ export class CatalogCommandService {
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
       const metadata=result as {id?:string;_auditBefore?:unknown;_auditAfter?:unknown;_followup?:{kind:string;payload:unknown};_followups?:Array<{kind:string;payload:unknown}>}|null;
-      const creates=(['BLOCK_TIME_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&!input.payload.entityId)||['BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const creates=(['JOURNEY_DEFAULTS_SAVE','BLOCK_TIME_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&(!input.payload.entityId||input.operation==='JOURNEY_DEFAULTS_SAVE'&&input.payload.duplicate===true))||['BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
       const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));

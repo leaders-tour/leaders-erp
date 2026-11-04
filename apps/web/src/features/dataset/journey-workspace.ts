@@ -1,0 +1,6 @@
+import {gql,useQuery} from '@apollo/client';
+import type {BlockTime,calculateBlock,JourneyComparison,JourneyDayValue,JourneyListRow} from '@tour/validation';
+import type {CatalogPinnedNode} from './catalog-pinned-hooks';
+export interface JourneyWorkspaceRow extends JourneyListRow {revision:number|null;days:JourneyDayValue[];blocks:Array<{path:string[];entityId:string;version:number;offset:number;dayCount:number;customerOverride:string|null;definition:BlockTime|null;report:ReturnType<typeof calculateBlock>|null}>;nodes:Array<CatalogPinnedNode&{latestVersion:number}>;customer:Array<ReturnType<typeof calculateBlock>['events'][number]&{path:string[];offset:number;journeyStartDay:number|null;journeyEndDay:number|null}>;issues:string[];metricsScope:string;movement:number|null;costs:ReturnType<typeof calculateBlock>['summary']|null}
+const QUERY=gql`query CatalogJourneyWorkspace($input:JSON!){catalogJourneyWorkspace(input:$input)}`;
+export function useJourneyWorkspace(comparison:JourneyComparison){return useQuery<{catalogJourneyWorkspace:{rows:JourneyWorkspaceRow[];truncated:boolean;notice:string}}>(QUERY,{variables:{input:{comparison}},fetchPolicy:'network-only',notifyOnNetworkStatusChange:true});}
