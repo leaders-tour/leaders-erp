@@ -17,7 +17,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
     <h2 className="text-base font-semibold text-slate-900">{title}</h2>{children}</section>;
 }
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid min-w-0 gap-2 text-sm text-slate-600">{label}{children}</label>; }
-export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged,backLabel='목록으로 · 초안 유지' }: { source: ElementWorkspaceRow | null; onBack: () => void; onSaved: (id: string) => Promise<void>;onStatusChanged:()=>Promise<unknown>;backLabel?:string }) {
+export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged,onRules,backLabel='목록으로 · 초안 유지' }: { source: ElementWorkspaceRow | null; onBack: () => void; onSaved: (id: string) => Promise<void>;onStatusChanged:()=>Promise<unknown>;backLabel?:string;onRules?:()=>void }) {
   const navigate = useNavigate(), location = useLocation(), returnToken = new URLSearchParams(location.search).get('placeReturn');
   const { employee } = useAuth(), commands = useCatalogWorkspaceCommands(), places = usePlaceWorkspace();
   const original = elementDefinition(source), storageKey = `catalog.element.editor.v1:${employee?.id ?? 'unknown'}:${source?.id ?? 'new'}`;
@@ -68,6 +68,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
     </header>
     <div className="flex flex-wrap items-center gap-3">
       <DatasetButton variant={editorTab==='BASIC'?'primary':'outline'} aria-pressed={editorTab==='BASIC'} onClick={()=>setEditorTab('BASIC')}>기본 설정</DatasetButton><DatasetButton variant={editorTab==='OPERATIONS'?'primary':'outline'} aria-pressed={editorTab==='OPERATIONS'} onClick={()=>setEditorTab('OPERATIONS')}>운영조건</DatasetButton>
+          {onRules&&<DatasetButton disabled={commands.loading} onClick={()=>{sessionStorage.setItem(storageKey,JSON.stringify(draft));onRules();}}>문구 조건 · 초안 유지</DatasetButton>}
       <span className="text-sm text-slate-500">단일 요소 · 참여 대상은 상위 일정에서 상속</span>
     </div>
     {source && !source.editable && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">기존 구성과 기준 버전을 먼저 검토·이관해야 저장할 수 있습니다. 입력 초안은 유지됩니다.</p>}

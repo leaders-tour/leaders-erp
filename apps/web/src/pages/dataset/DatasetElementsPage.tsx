@@ -1,3 +1,4 @@
+import {PhraseRulesEditor} from './PhraseRulesEditor';
 import { useState } from 'react';
 import { useNavigate, useParams,useSearchParams } from 'react-router-dom';
 import { ElementListView } from './ElementListView';
@@ -22,13 +23,14 @@ export function DatasetElementsPage() {
       </div>
     </DatasetPageShell>;
     const back=()=>{setNotice('');navigate(params.get('returnSet')?`/dataset/elements/${encodeURIComponent(params.get('returnSet')!)}`:'/dataset/elements');};
-    const saved=async(id:string)=>{await query.refetch();setNotice(params.get('view')==='display'?'고객 표시를 저장했습니다. 내부 구성은 유지됩니다.':'원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.');setNonce(n=>n+1);const q=new URLSearchParams(params);q.delete('seed');navigate(`/dataset/elements/${id}${q.toString()?'?'+q:''}`);};
+    const saved=async(id:string)=>{await query.refetch();setNotice(params.get('view')==='rules'?'문구 조건을 저장했습니다. 기존 고객 표시는 유지됩니다.':params.get('view')==='display'?'고객 표시를 저장했습니다. 내부 구성은 유지됩니다.':'원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.');setNonce(n=>n+1);const q=new URLSearchParams(params);q.delete('seed');navigate(`/dataset/elements/${id}${q.toString()?'?'+q:''}`);};
     const view=(display:boolean)=>{const q=new URLSearchParams(params);if(display)q.set('view','display');else q.delete('view');navigate(`/dataset/elements/${elementId}${q.toString()?'?'+q:''}`);};
+    if(source?.currentVersionNumber&&source.editable&&params.get('view')==='rules')return <DatasetPageShell><PhraseRulesEditor key={`${elementId}:${nonce}:rules`} source={source} onBack={()=>view(false)} onSaved={saved}/></DatasetPageShell>;
     if(source?.composition==='SET'&&source.currentVersionNumber&&source.editable&&params.get('view')==='display')return <DatasetPageShell><CustomerDisplayEditor key={`${elementId}:${nonce}:display`} source={source} onBack={()=>view(false)} onSaved={saved}/></DatasetPageShell>;
     if(elementId==='new-set'||source?.composition==='SET')return <DatasetPageShell><ElementSetEditor key={`${elementId}:${nonce}`} source={source} rows={rows} onDisplay={source?.currentVersionNumber&&source.editable?()=>view(true):undefined} onBack={back} onSaved={saved} backLabel={params.get('returnSet')?'상위 세트로 · 초안 유지':undefined}/></DatasetPageShell>;
     return <DatasetPageShell>
       {notice&&<p role="status" className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
-      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onStatusChanged={()=>query.refetch()} onBack={back} onSaved={saved} backLabel={params.get('returnSet')?'세트로 · 초안 유지':undefined} />
+      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onRules={source?.currentVersionNumber&&source.editable?()=>{const q=new URLSearchParams(params);q.set('view','rules');navigate(`/dataset/elements/${elementId}?${q}`);}:undefined} onStatusChanged={()=>query.refetch()} onBack={back} onSaved={saved} backLabel={params.get('returnSet')?'세트로 · 초안 유지':undefined} />
     </DatasetPageShell>;
   }
   return <DatasetPageShell><ElementListView rows={rows} loading={query.loading} error={!!query.error} refetch={()=>query.refetch()}/></DatasetPageShell>;

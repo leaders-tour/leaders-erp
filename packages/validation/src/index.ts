@@ -51,3 +51,5 @@ export * from './catalog-operations';
 export * from './catalog-set';
 export * from './catalog-set-values';
 export * from './catalog-display';
+
+export * from "./catalog-phrase-rules";
