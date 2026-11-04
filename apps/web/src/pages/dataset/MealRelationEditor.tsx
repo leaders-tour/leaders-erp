@@ -1,5 +1,7 @@
+import {z} from 'zod';
+import {useEditorSession} from '../../features/dataset/editor-session';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {emptyMealRelations,mealRelationsSchema,mealRelationsDraftSchema,mealRelationProblem,evaluateMealRelation,MEAL_RELATION_MODES,setPathKey,type MealRelation,type MealRelationTrial} from '@tour/validation';
+import {emptyMealRelations,mealRelationTrialSchema,mealRelationsSchema,mealRelationsDraftSchema,mealRelationProblem,evaluateMealRelation,MEAL_RELATION_MODES,setPathKey,type MealRelation,type MealRelationTrial} from '@tour/validation';
 import {useAuth} from '../../features/auth/context';
 import {useCatalogWorkspaceCommands} from '../../features/dataset/catalog-workspace-hooks';
 import type {CatalogPinnedNode} from '../../features/dataset/catalog-pinned-hooks';
@@ -12,8 +14,8 @@ export function MealRelationEditor({source,nodes,onBack,onSaved,onTrial}:{source
  const {employee}=useAuth(),commands=useCatalogWorkspaceCommands(),content=source.content as Record<string,unknown>,key=`catalog.meal-relations.v1:${employee?.id??'unknown'}:${source.id}`;
  const stored=content.mealRelations===undefined?{success:true as const,data:emptyMealRelations()}:mealRelationsSchema.safeParse(content.mealRelations);
  const [initial]=useState(()=>{const d={version:source.currentVersionNumber!,relations:stored.success?stored.data:emptyMealRelations(),reason:''};try{const raw=JSON.parse(sessionStorage.getItem(key)??'null');if(raw&&Number.isInteger(raw.version)&&mealRelationsDraftSchema.safeParse(raw.relations).success&&typeof raw.reason==='string')return raw as typeof d;}catch{/* Keep original source. */}return d;});
- const [draft,setDraft]=useState(initial),[selected,setSelected]=useState<string|null>(initial.relations.links[0]?.id??null),[error,setError]=useState(''),[planned,setPlanned]=useState(''),[saved,setSaved]=useState(false),[confirm,setConfirm]=useState<{type:'REMOVE';id:string}|{type:'RESET'}|null>(null);
- const [trial,setTrial]=useState<MealRelationTrial>({kind:'TRIAL',bindings:[]}),[tested,setTested]=useState<{stamp:string;value:ReturnType<typeof evaluateMealRelation>}|null>(null),[sample,setSample]=useState('SAME');
+ const [draft,setDraft]=useState(initial),[selected,setSelected]=useEditorSession(key+':selected',z.string().max(191).nullable(),initial.relations.links[0]?.id??null),[error,setError]=useState(''),[planned,setPlanned]=useState(''),[saved,setSaved]=useState(false),[confirm,setConfirm]=useState<{type:'REMOVE';id:string}|{type:'RESET'}|null>(null);
+ const [trial,setTrial]=useEditorSession<MealRelationTrial>(key+':trial',mealRelationTrialSchema.refine(t=>t.kind==='TRIAL'),{kind:'TRIAL',bindings:[]}),[tested,setTested]=useState<{stamp:string;value:ReturnType<typeof evaluateMealRelation>}|null>(null),[sample,setSample]=useEditorSession(key+':sample',z.enum(['SAME','PARTIAL','OTHER','MISSING']),'SAME');
  const confirmation=useRef<HTMLElement>(null);useEffect(()=>{if(confirm)confirmation.current?.focus();},[confirm]);
  const alert=useRef<HTMLParagraphElement>(null);useEffect(()=>{if(error)alert.current?.focus();},[error]);
  useEffect(()=>{try{sessionStorage.setItem(key,JSON.stringify(draft));}catch{/* Keep draft in memory. */}},[draft,key]);

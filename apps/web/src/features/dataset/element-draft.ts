@@ -1,3 +1,4 @@
+import {validElementPlaceReturn} from './element-navigation';
 import { z } from 'zod';
 import { ELEMENT_ACTION_TYPES, type CatalogElementDefinition } from '@tour/validation';
 import { readPlaceReturnContext } from './place-workspace';
@@ -9,7 +10,7 @@ export function restoredElementDraft(key: string, initial: ElementEditorDraft, r
   try { const raw=JSON.parse(sessionStorage.getItem(key)??'null');const stored=elementDraftSchema.safeParse(raw);if(stored.success)draft={...stored.data,fields:raw.fields===undefined?elementDraftFields(null,stored.data.defaultPlaceId):stored.data.fields}; } catch {/* Retain source when browser storage is unavailable. */ }
   if (!returnToken) return draft;
   const context = readPlaceReturnContext(returnToken, employeeId);
-  if (!context || context.target !== 'ELEMENT' || context.returnTo !== `/dataset/elements?editor=${encodeURIComponent(elementId)}`) return draft;
+  if (!context || context.target !== 'ELEMENT' || !validElementPlaceReturn(context.returnTo,elementId)) return draft;
   const field = context.scope.replace(`element:${elementId}:`, '');
   if (context.scope !== `element:${elementId}:${field}` || !['startLocation', 'endLocation', 'entrance', 'exit', 'rejoinLocation'].includes(field)) return draft;
   const saved = elementDraftSchema.safeParse(context.draft); if (!saved.success) return draft;
@@ -20,7 +21,7 @@ export function restoredElementDraft(key: string, initial: ElementEditorDraft, r
 
 export function consumeElementPlaceReturn(token: string, employeeId: string, elementId: string) {
   const context = readPlaceReturnContext(token, employeeId);
-  if (context?.target === 'ELEMENT' && context.returnTo === `/dataset/elements?editor=${encodeURIComponent(elementId)}` && ['startLocation', 'endLocation', 'entrance', 'exit', 'rejoinLocation'].some(field => context.scope === `element:${elementId}:${field}`)) sessionStorage.removeItem('catalog.placeReturn:' + token);
+  if (context?.target === 'ELEMENT' && validElementPlaceReturn(context.returnTo,elementId) && ['startLocation', 'endLocation', 'entrance', 'exit', 'rejoinLocation'].some(field => context.scope === `element:${elementId}:${field}`)) sessionStorage.removeItem('catalog.placeReturn:' + token);
 }
 export function elementDraftContentStamp(draft:ElementEditorDraft){
  const stable=(value:unknown):unknown=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>[key,stable(item)])):value;

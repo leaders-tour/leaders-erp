@@ -1,3 +1,7 @@
+import {z} from 'zod';
+import {useLocation} from 'react-router-dom';
+import {useAuth} from '../../features/auth/context';
+import {useEditorSession} from '../../features/dataset/editor-session';
 import {gql,useLazyQuery} from '@apollo/client';
 import {useEffect,useRef,useState} from 'react';
 import {CATALOG_UNITS,FORMULA_FIELD_LABELS,VALUE_STATE_LABEL,evaluateFormula,fuelFormulaExample,newFormulaRule,validateFormula,createElementQuantityEvaluator,type FormulaRule,type FormulaDefinition,type FormulaToken,type FormulaVariable,type FormulaSample,type FormulaResult,type ElementFields} from '@tour/validation';
@@ -9,8 +13,9 @@ const QUERY=gql`query CatalogFormulaUseInputs($input:JSON!){catalogFormulaUseInp
 function Label({text,children}:{text:string;children:React.ReactNode}){return <label className="grid min-w-0 gap-2 text-sm text-slate-600">{text}{children}</label>;}
 const number=(text:string)=>text===''?null:Number(text);
 export function ElementFormulaEditor({rule,onChange,fields,fieldKey}:{rule:FormulaRule;onChange:(rule:FormulaRule)=>void;fields:ElementFields;fieldKey:string}){
+ const {employee}=useAuth(),location=useLocation(),sessionKey=`catalog.formula.trial:${employee?.id??'unknown'}:${location.pathname}:${new URLSearchParams(location.search).get('editor')??''}:${fieldKey}`;
  const d=rule.definition??newFormulaRule('MIN').definition!;
- const [samples,setSamples]=useState<Record<string,FormulaSample>>({}),[result,setResult]=useState<{stamp:string;value:FormulaResult}|null>(null),[selected,setSelected]=useState<number|null>(null),[undo,setUndo]=useState<FormulaRule[]>([]),[notice,setNotice]=useState(''),[useContext,setUseContext]=useState({kind:'BLOCK',entityId:'',number:'',path:''}),[loading,setLoading]=useState(false);
+ const [samples,setSamples]=useEditorSession<Record<string,FormulaSample>>(sessionKey,z.record(z.object({amount:z.number().finite().nullable(),unit:z.string().max(40),origin:z.string().max(2000)}).strict()),{}),[result,setResult]=useState<{stamp:string;value:FormulaResult}|null>(null),[selected,setSelected]=useState<number|null>(null),[undo,setUndo]=useState<FormulaRule[]>([]),[notice,setNotice]=useState(''),[useContext,setUseContext]=useEditorSession(sessionKey+':source',z.object({kind:z.string().max(30),entityId:z.string().max(191),number:z.string().max(15),path:z.string().max(4000)}).strict(),{kind:'BLOCK',entityId:'',number:'',path:''}),[loading,setLoading]=useState(false);
  const [fetchInputs]=useLazyQuery<{catalogFormulaUseInputs:{samples:Record<string,FormulaSample>;message:string}}>(QUERY,{fetchPolicy:'no-cache'});
  const [fetchUses,{data:uses,loading:usesLoading,error:usesError}]=useLazyQuery<{catalogFormulaUses:FormulaUse[]}>(USES,{fetchPolicy:'network-only'});
  const request=useRef(0),ruleStamp=JSON.stringify(rule),sampleStamp=JSON.stringify(samples),stamp=JSON.stringify([rule,samples,useContext]),contextStamp=JSON.stringify(useContext);

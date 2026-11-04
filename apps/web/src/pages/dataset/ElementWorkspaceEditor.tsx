@@ -1,3 +1,6 @@
+import {z} from 'zod';
+import {useEditorSession} from '../../features/dataset/editor-session';
+import {elementPlaceReturn,elementPath,elementTrail} from '../../features/dataset/element-navigation';
 import {ElementOperationsEditor} from './ElementOperationsEditor';
 import {ElementValuePanel} from './ElementValuePanel';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -24,9 +27,9 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
   const initial: ElementEditorDraft = { name: source?.content.name ?? '', customerText: source?.content.customerText ?? '', type: original?.type ?? '', action: original?.action ?? '', note: original?.note ?? '', defaultPlaceId: source?.content.defaultPlaceId ?? '', reason: '', expectedVersionNumber: source?.currentVersionNumber ?? null, fields: elementDraftFields(original, source?.content.defaultPlaceId) };
   const [draft, setDraft] = useState(() => restoredElementDraft(storageKey, initial, returnToken, employee?.id ?? 'unknown', source?.id ?? 'new'));
   const [pendingFields, setPendingFields] = useState<{ fields: ElementFields; type: string; action: string; removed: string[] } | null>(null);
-  useEffect(() => { if (returnToken) { try { consumeElementPlaceReturn(returnToken, employee?.id ?? 'unknown', source?.id ?? 'new'); } catch {/* Draft is already restored in memory. */ } navigate(`/dataset/elements/${source?.id ?? 'new'}`, { replace: true }); } }, [returnToken, navigate, source?.id, employee?.id]);
-  const [saved, setSaved] = useState(false);const [editorTab,setEditorTab]=useState<'BASIC'|'OPERATIONS'>('BASIC');
-  const [error, setError] = useState(''), [stamp, setStamp] = useState(''), [testText, setTestText] = useState(''), [tested, setTested] = useState<{ input: string; text: string } | null>(null);
+  useEffect(() => { if (returnToken) { try { consumeElementPlaceReturn(returnToken, employee?.id ?? 'unknown', source?.id ?? 'new'); } catch {/* Draft is already restored in memory. */ } navigate(elementPath(source?.id??'new',elementTrail(new URLSearchParams(location.search))), { replace: true }); } }, [returnToken, navigate, source?.id, employee?.id,location.search]);
+  const [saved, setSaved] = useState(false);const [editorTab,setEditorTab]=useEditorSession(storageKey+':tab',z.enum(['BASIC','OPERATIONS']),'BASIC');
+  const [error, setError] = useState(''), [stamp, setStamp] = useState(''), [testText, setTestText] = useEditorSession(storageKey+':test',z.string().max(2000),''), [tested, setTested] = useState<{ input: string; text: string } | null>(null);
   const values = { name: draft.name, customerText: draft.customerText || null, defaultPlaceId: draft.fields.startLocation ? ((draft.fields.startLocation as { mode: string; id?: string }).mode === 'FIXED' ? (draft.fields.startLocation as { id: string }).id : null) : draft.defaultPlaceId || null, definition: { schemaVersion: 1, type: draft.type, action: draft.action, participation: 'INHERIT', note: draft.note, fields: draft.fields } };
   const payload = { kind: 'ELEMENT', entityId: source?.id ?? null, expectedVersionNumber: draft.expectedVersionNumber, reason: draft.reason, values }, currentStamp = JSON.stringify([payload,source?.revision]);
   const valid = catalogElementSaveSchema.safeParse(payload); const actions: Record<string, string> = draft.type ? ELEMENT_ACTION_TYPES[draft.type as ElementActionType].actions : {};
@@ -41,7 +44,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
   }
   function newPlace(key: string) {
     if (pendingFields || commands.loading) return;
-    try { const elementId = source?.id ?? 'new'; const token = createPlaceReturnContext({ employeeId: employee?.id ?? 'unknown', target: 'ELEMENT', scope: `element:${elementId}:${key}`, returnTo: `/dataset/elements?editor=${encodeURIComponent(elementId)}`, draft }); navigate(`/dataset/places/new?returnToken=${encodeURIComponent(token)}&scope=element-${encodeURIComponent(elementId)}`); } catch { setError('장소 등록으로 이동하기 전에 초안을 보존하지 못했습니다. 다시 시도해주세요.'); }
+    try { const elementId = source?.id ?? 'new'; const token = createPlaceReturnContext({ employeeId: employee?.id ?? 'unknown', target: 'ELEMENT', scope: `element:${elementId}:${key}`, returnTo: elementPlaceReturn(elementId,new URLSearchParams(location.search)), draft }); navigate(`/dataset/places/new?returnToken=${encodeURIComponent(token)}&scope=element-${encodeURIComponent(elementId)}`); } catch { setError('장소 등록으로 이동하기 전에 초안을 보존하지 못했습니다. 다시 시도해주세요.'); }
   }
   const detailProps = { contextLabel:source?`${source.code} · v${draft.expectedVersionNumber}`:'새 원본 초안',type: draft.type, action: draft.action, fields: draft.fields, places: places.data?.catalogPlaceWorkspace.places ?? [], regions: places.data?.catalogPlaceWorkspace.regions ?? [], onChange: propose, onNewPlace: newPlace };
   const adoptedPlace = source?.content.referenceManifest?.find(ref => ref.fieldPath === 'elementDefinition.fields.startLocation' && ref.referenceEntityId === values.defaultPlaceId);
