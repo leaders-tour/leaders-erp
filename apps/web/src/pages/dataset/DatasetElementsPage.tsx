@@ -1,5 +1,5 @@
 import {LegacyElementReview} from './LegacyElementReview';
-import {elementTrail,parentElementPath} from '../../features/dataset/element-navigation';
+import {elementTrail,parentElementPath,elementBlockReturn} from '../../features/dataset/element-navigation';
 import {PhraseRulesEditor} from './PhraseRulesEditor';
 import { useState } from 'react';
 import { useNavigate, useParams,useSearchParams } from 'react-router-dom';
@@ -30,10 +30,10 @@ export function DatasetElementsPage() {
     const view=(display:boolean)=>{const q=new URLSearchParams(params);if(display)q.set('view','display');else q.delete('view');navigate(`/dataset/elements/${elementId}${q.toString()?'?'+q:''}`);};
     if(source?.currentVersionNumber&&source.editable&&params.get('view')==='rules')return <DatasetPageShell><PhraseRulesEditor key={`${elementId}:${nonce}:rules`} source={source} onBack={()=>view(false)} onSaved={saved}/></DatasetPageShell>;
     if(source?.composition==='SET'&&source.currentVersionNumber&&source.editable&&params.get('view')==='display')return <DatasetPageShell><CustomerDisplayEditor key={`${elementId}:${nonce}:display`} source={source} onBack={()=>view(false)} onSaved={saved}/></DatasetPageShell>;
-    if(elementId==='new-set'||source?.composition==='SET')return <DatasetPageShell><ElementSetEditor key={`${elementId}:${nonce}`} source={source} rows={rows} onDisplay={source?.currentVersionNumber&&source.editable?()=>view(true):undefined} onBack={back} onSaved={saved} backLabel={elementTrail(params).length?'상위 세트로 · 초안 유지':undefined}/></DatasetPageShell>;
+    if(elementId==='new-set'||source?.composition==='SET')return <DatasetPageShell><ElementSetEditor key={`${elementId}:${nonce}`} source={source} rows={rows} onDisplay={source?.currentVersionNumber&&source.editable?()=>view(true):undefined} onBack={back} onSaved={saved} backLabel={elementTrail(params).length?'상위 세트로 · 초안 유지':elementBlockReturn(params)?'블록으로 · 초안 유지':undefined}/></DatasetPageShell>;
     return <DatasetPageShell>
       {notice&&<p role="status" className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
-      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onRules={source?.currentVersionNumber&&source.editable?()=>{const q=new URLSearchParams(params);q.set('view','rules');navigate(`/dataset/elements/${elementId}?${q}`);}:undefined} onStatusChanged={()=>query.refetch()} onBack={back} onSaved={saved} backLabel={elementTrail(params).length?'세트로 · 초안 유지':undefined} />
+      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onRules={source?.currentVersionNumber&&source.editable?()=>{const q=new URLSearchParams(params);q.set('view','rules');navigate(`/dataset/elements/${elementId}?${q}`);}:undefined} onStatusChanged={()=>query.refetch()} onBack={back} onSaved={saved} backLabel={elementTrail(params).length?'세트로 · 초안 유지':elementBlockReturn(params)?'블록으로 · 초안 유지':undefined} />
     </DatasetPageShell>;
   }
   return <DatasetPageShell><ElementListView rows={rows} loading={query.loading} error={!!query.error} refetch={()=>query.refetch()}/></DatasetPageShell>;

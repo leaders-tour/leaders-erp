@@ -10,8 +10,8 @@ import {CatalogService} from './catalog.service';
 import {CatalogVersionService,canonical,hash} from './catalog-version.service';
 import {CatalogPlacementService,catalogPlacementInputSchema} from './catalog-placement.service';
 import {CatalogPinnedService,pinnedPlacementInput} from './catalog-pinned.service';
-const schema=z.object({kind:z.literal('BLOCK'),entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),name:z.string().trim().min(1).max(120),definition:blockTimeSchema,placements:z.array(catalogPlacementInputSchema).max(200),reason:z.string().trim().min(1).max(500),removedPlacementIds:z.array(z.string().min(1).max(191)).max(200).optional()}).strict();
-export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown,actor?:CatalogResolvedActor){
+const schema=z.object({kind:z.literal('BLOCK'),entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),name:z.string().trim().min(1).max(120),definition:blockTimeSchema,placements:z.array(catalogPlacementInputSchema).max(200),reason:z.string().trim().min(1).max(500),editedPlacementIds:z.array(z.string().min(1).max(191)).max(200).optional(),removedPlacementIds:z.array(z.string().min(1).max(191)).max(200).optional()}).strict();
+export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown,actor?:CatalogResolvedActor,conversion?:{origin:Record<string,unknown>;reference:{fieldPath:string;referenceKind:'BLOCK';referenceEntityId:string;referenceVersionNumber:number}}){
  const parsed=schema.safeParse(raw);if(!parsed.success)throw createValidationError('블록 날짜·시간·실행 입력을 확인해주세요.',parsed.error);const d=parsed.data;
  const source=d.entityId?await new CatalogVersionService(tx).getSource('BLOCK',d.entityId):null;
  if(d.entityId&&(!source?.currentVersion||source.currentVersionNumber!==d.expectedVersionNumber)||!d.entityId&&d.expectedVersionNumber!==null)throw new DomainError('CONFLICT','블록 기준 버전이 변경되었습니다. 초안을 유지하고 비교해주세요.');
@@ -25,22 +25,27 @@ export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown,acto
  await assertBlockGroupPlaces(tx,d.definition);await assertBlockResourceRoutes(tx,d.definition);
  await assertBlockMovements(tx,d.definition,oldDefinition?.success?oldDefinition.data:null,actor,d.placements);
  const results=resolveBlockTime(d.definition);if(results.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'))throw new DomainError('VALIDATION_FAILED',results.flatMap(r=>r.issues).join(' · '));
+ const changed=previous.filter(p=>d.placements.some(n=>n.placementId===p.placementId&&(n.childEntityId!==p.childEntityId||n.childVersionNumber!==p.childVersionNumber||hash(canonical(n.fields))!==hash(canonical(p.fields))))).map(p=>p.placementId!);
+ const edits=d.editedPlacementIds??[];
+ if(new Set(edits).size!==edits.length||hash(canonical([...changed].sort()))!==hash(canonical([...edits].sort())))throw new DomainError('VALIDATION_FAILED','교체·적용값을 변경할 기존 배치를 명시적으로 확인해주세요.');
  const ids=new Map<string,string>();
  for(const p of d.placements){
   if(p.role!=='BLOCK_ELEMENT'||p.childKind!=='ELEMENT'||p.fromKey!==null||p.toKey!==null)throw new DomainError('VALIDATION_FAILED','단일 블록에는 고정된 요소·요소 세트만 연결합니다.');
   const prior=previous.find(v=>v.placementId===p.placementId&&p.placementId!==null);
-  if(p.placementId&&!prior||prior&&(prior.childEntityId!==p.childEntityId||prior.childVersionNumber!==p.childVersionNumber||hash(canonical(prior.fields))!==hash(canonical(p.fields))))throw new DomainError('VALIDATION_FAILED','다른 배치·원본 버전·기존 개별값을 시간 편집으로 덮어쓰지 않습니다.');
-  if(!prior&&p.fields.length)throw new DomainError('VALIDATION_FAILED','새 시간 배치에 검토하지 않은 개별값을 넣을 수 없습니다.');
+  if(p.placementId&&!prior)throw new DomainError('VALIDATION_FAILED','다른 블록의 배치를 편집할 수 없습니다.');
+  await new CatalogPlacementService(tx).previewFields(p);
+  const replaced=!!prior&&(prior.childEntityId!==p.childEntityId||prior.childVersionNumber!==p.childVersionNumber);
+  if(replaced&&oldDefinition?.success){const oldTree=await new CatalogPinnedService(tx).resolve('ELEMENT',prior!.childEntityId,prior!.childVersionNumber);if(oldTree.nodes.some(n=>blockSourceClockLocked(n.content)))throw new DomainError('VALIDATION_FAILED','고정 운행편은 교체 전에 기준 원본을 검토해주세요.');}
   const event=d.definition.events.find(e=>e.placementKey===p.clientKey)!;
   if(oldDefinition?.success&&prior){const oldEvent=oldDefinition.data.events.find(e=>e.placementKey===prior.placementId);if(oldEvent&&oldEvent.executionId!==event.executionId)throw new DomainError('VALIDATION_FAILED','시각 수정으로 기존 실행 ID를 바꿀 수 없습니다.');}
-  if(!prior){const child=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId:p.childEntityId}}});if(child?.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY')throw new DomainError('VALIDATION_FAILED','새 배치는 사용 준비된 요소를 선택해주세요.');}
+  if((!prior||replaced)&&!conversion){const child=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId:p.childEntityId}}});if(child?.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY')throw new DomainError('VALIDATION_FAILED','새 배치는 사용 준비된 요소를 선택해주세요.');}
   const childTree=await new CatalogPinnedService(tx).resolve('ELEMENT',p.childEntityId,p.childVersionNumber);
-  if(!prior&&childTree.nodes.some(n=>blockSourceClockLocked(n.content))&&(event.start.mode!=='UNSET'||event.end.mode!=='UNSET'))throw new DomainError('VALIDATION_FAILED','운행편 고정 시각은 원본 기준과 연결을 먼저 검토해주세요.');
+  if((!prior||replaced)&&childTree.nodes.some(n=>blockSourceClockLocked(n.content))&&(event.start.mode!=='UNSET'||event.end.mode!=='UNSET'))throw new DomainError('VALIDATION_FAILED','운행편 고정 시각은 원본 기준과 연결을 먼저 검토해주세요.');
   if(prior&&oldDefinition?.success&&childTree.nodes.some(n=>blockSourceClockLocked(n.content))){const oldEvent=oldDefinition.data.events.find(e=>e.placementKey===prior.placementId),timing=(e:typeof event|undefined)=>e?{start:e.start,end:e.end,durationMinutes:e.durationMinutes}:null;if(hash(canonical(timing(oldEvent)))!==hash(canonical(timing(event)))||oldDefinition.data.timezone!==d.definition.timezone||oldDefinition.data.baseDate!==d.definition.baseDate)throw new DomainError('VALIDATION_FAILED','운행편의 고정 시각을 배치 편집으로 덮어쓰지 않습니다. 기준 원본을 검토해주세요.');}
   ids.set(p.clientKey,p.placementId??randomUUID());
  }
  let owner=source;if(!owner){const native=await new CatalogService(tx).createBlock({name:d.name,dayCount:d.definition.dayCount,status:'INACTIVE'});owner=await new CatalogVersionService(tx).capture({kind:'BLOCK',entityId:native.id,expectedVersionNumber:null,reason:d.reason});}
  for(const p of d.placements)if(!p.placementId)await tx.catalogPlacementIdentity.create({data:{id:ids.get(p.clientKey)!,ownerKind:'BLOCK',ownerEntityId:owner!.entityId,role:'BLOCK_ELEMENT'}});
  const definition={...d.definition,events:d.definition.events.map(e=>({...e,placementKey:ids.get(e.placementKey)!}))};
- return new CatalogPlacementService(tx).write({kind:'BLOCK',entityId:owner!.entityId,expectedVersionNumber:owner!.currentVersionNumber!,reason:d.reason,placements:d.placements.map(p=>{const result=results.find(r=>r.placementKey===p.clientKey)!;return {...p,placementId:ids.get(p.clientKey)!,dayOffset:result.startDay!==null?result.startDay-1:p.dayOffset};})},{name:d.name,dayCount:definition.dayCount,blockTime:definition},'BLOCK_TIME_SAVED');
+ return new CatalogPlacementService(tx).write({kind:'BLOCK',entityId:owner!.entityId,expectedVersionNumber:owner!.currentVersionNumber!,reason:d.reason,placements:d.placements.map(p=>{const result=results.find(r=>r.placementKey===p.clientKey)!;return {...p,placementId:ids.get(p.clientKey)!,dayOffset:result.startDay!==null?result.startDay-1:p.dayOffset};})},{name:d.name,dayCount:definition.dayCount,blockTime:definition,...(conversion?{legacyConversion:conversion.origin}:{})},conversion?'BLOCK_LEGACY_CONVERTED':'BLOCK_TIME_SAVED',conversion?[conversion.reference]:undefined,conversion?d.placements.map(p=>({childEntityId:p.childEntityId,childVersionNumber:p.childVersionNumber})):[]);
 }

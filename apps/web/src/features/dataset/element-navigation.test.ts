@@ -14,3 +14,5 @@ it('bounds invalid and oversized trails, retaining legacy returnSet support',()=
  expect(elementTrail(new URLSearchParams({returnSet:'A'}))).toEqual(['A']);for(const value of ['oops',JSON.stringify(['https://evil.test']),JSON.stringify(Array(21).fill('A'))])expect(elementTrail(new URLSearchParams({returnTrail:value}))).toEqual([]);
  expect(()=>childElementPath('C','B',new URLSearchParams({returnTrail:JSON.stringify(Array(20).fill('A'))}))).toThrow();
 });
+
+it('preserves a bounded block return across nested elements and place round trips',()=>{const p=new URLSearchParams({returnBlock:'block_123'}),child=childElementPath('C','B',p);expect(parentElementPath(query(child))).toBe('/dataset/elements/B?returnBlock=block_123');expect(parentElementPath(p)).toBe('/dataset/blocks?editor=block_123');const place=elementPlaceReturn('C',query(child));expect(validElementPlaceReturn(place,'C')).toBe(true);expect(query(place).get('returnBlock')).toBe('block_123');expect(parentElementPath(new URLSearchParams({returnBlock:'https://evil.test'}))).toBe('/dataset/elements');});
