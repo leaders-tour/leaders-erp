@@ -1,0 +1,7 @@
+import {z} from 'zod';
+import {formulaRuleSchema} from './catalog-formula';
+import {mealRelationsSchema} from './catalog-meal-relations';
+const uuid=z.string().uuid(),id=z.string().min(1).max(191);
+export const blockAnalysisSchema=z.object({schemaVersion:z.literal(1),available:z.array(z.object({day:z.number().int().min(1).max(30),minutes:z.number().finite().min(0).max(1440).nullable()}).strict()).max(30),includedExecutionIds:z.array(uuid).max(200).nullable(),fatigue:formulaRuleSchema.nullable(),commonCosts:z.array(z.object({resourceId:id,executionId:uuid,costId:id}).strict()).max(100),relations:mealRelationsSchema,customer:z.array(z.object({executionId:uuid,text:z.string().max(4000),origin:z.enum(['MANUAL','PROPOSAL']),basis:z.string().max(20000).nullable()}).strict()).max(200)}).strict().superRefine((v,ctx)=>{for(const list of [v.available.map(a=>String(a.day)),v.includedExecutionIds??[],v.commonCosts.map(c=>c.resourceId),v.customer.map(c=>c.executionId)])if(new Set(list).size!==list.length)ctx.addIssue({code:'custom',message:'계산·표시 설정의 항목이 중복됐습니다.'});if(v.fatigue?.definition&&v.fatigue.definition.outputUnit!=='ONE')ctx.addIssue({code:'custom',message:'피로도 공식의 출력 단위는 비율(ONE)로 설정해주세요.'});});
+export type BlockAnalysisConfig=z.infer<typeof blockAnalysisSchema>;
+export const newBlockAnalysis=():BlockAnalysisConfig=>({schemaVersion:1,available:[],includedExecutionIds:null,fatigue:null,commonCosts:[],relations:{schemaVersion:1,links:[]},customer:[]});

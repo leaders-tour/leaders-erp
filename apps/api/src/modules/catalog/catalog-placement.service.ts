@@ -1,3 +1,4 @@
+import {formulaVersionIssues} from '@tour/validation';
 import {assertBlockMovements} from './catalog-block-movement.service';
 import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
 import {blockTimeSchema,resolveBlockTime} from '@tour/validation';
@@ -78,6 +79,13 @@ function lifecycle(source: { currentVersionNumber: number | null; usageStatus: s
 
 export class CatalogPlacementService {
   constructor(private readonly prisma: PrismaClient | Prisma.TransactionClient) {}
+
+  /** Resolve draft field adoptions with the save rules, without changing a placement. */
+  async previewFields(raw: unknown) {
+    const item = catalogPlacementInputSchema.parse(raw);
+    if (new Set(item.fields.map(f => f.fieldKey)).size !== item.fields.length) fail('배치 적용값 항목이 중복됐습니다.');
+    return Promise.all(item.fields.map(value => this.field(item, value)));
+  }
   private async atomic<T>(operation: (service: CatalogPlacementService) => Promise<T>): Promise<T> {
     const run = async (tx: Prisma.TransactionClient) => {
       await tx.catalogWriteState.update({ where: { key: 'catalog' }, data: { value: { increment: 0 } } });
@@ -240,6 +248,7 @@ export class CatalogPlacementService {
         if(eventKeys.size!==normalized.length||normalized.some(p=>p.role!=='BLOCK_ELEMENT'||!eventKeys.has(p.placementId)))fail('시간 설정과 고정 배치를 함께 변경해야 합니다.');
         if(resolved.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'||r.startDay!==null&&normalized.find(p=>p.placementId===r.placementKey)?.dayOffset!==r.startDay-1))fail('블록 시각·실행·배치 일차를 함께 검토해주세요.');
         const previousTime=blockTimeSchema.safeParse((source.currentVersion.content as Record<string,unknown>).blockTime);
+        const formulaIssues=formulaVersionIssues({fatigue:{formula:previousTime.success?previousTime.data.analysis?.fatigue:undefined}},{fatigue:{formula:time.data.analysis?.fatigue}});if(formulaIssues.length)fail(formulaIssues.join(' · '));
         await assertBlockMovements(service.prisma,time.data,previousTime.success?previousTime.data:null,undefined,normalized.map(p=>({clientKey:p.placementId,childEntityId:p.childEntityId,childVersionNumber:p.childVersionNumber})));
         if(previousTime.success&&time.data.events.some(e=>{const prior=previousTime.data.events.find(p=>p.placementKey===e.placementKey);return prior&&prior.executionId!==e.executionId;}))fail('기존 배치의 실행 식별자는 시각 수정으로 바꾸지 않습니다.');
       }
