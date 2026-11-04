@@ -1,0 +1,5 @@
+import {displayPreview,type CatalogDisplay,type DisplayLeaf} from '@tour/validation';
+export function CustomerDisplayPreview({display,leaves,selectedId}:{display:CatalogDisplay;leaves:DisplayLeaf[];selectedId?:string|null}){
+ const groups=displayPreview(display,leaves,selectedId);
+ return <article aria-label="고객 본문 미리보기" className="grid gap-6 rounded-xl border border-slate-200 bg-white p-5 text-slate-800"><p className="border-b border-slate-100 pb-4 text-sm text-slate-500">일정 안내</p>{groups.map(g=><section key={g.id} className="grid gap-3 border-b border-slate-100 pb-5 last:border-0">{g.format!=='INDIVIDUAL'&&<h3 className="whitespace-pre-wrap break-words text-lg font-semibold">{g.title||'고객 문구 미설정'}</h3>}{g.format==='TITLE_ITEMS'?<ul className="list-disc space-y-2 pl-5">{g.items.map((text,i)=><li key={i} className="whitespace-pre-wrap break-words text-sm leading-6">{text||'고객 문구 미설정'}</li>)}</ul>:g.items.map((text,i)=><p key={i} className="whitespace-pre-wrap break-words text-sm leading-6">{text||'고객 문구 미설정'}</p>)}</section>)}{!groups.length&&<p className="text-sm leading-6 text-slate-500">현재 범위에 표시할 문구가 없습니다. 생략 상태와 표시 연결을 확인해주세요.</p>}</article>;
+}
