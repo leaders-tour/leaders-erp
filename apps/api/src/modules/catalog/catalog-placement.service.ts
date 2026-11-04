@@ -1,3 +1,4 @@
+import {journeyTimeSchema,projectJourneyTime,blockSourceClockLocked} from '@tour/validation';
 import {formulaVersionIssues} from '@tour/validation';
 import {assertBlockMovements} from './catalog-block-movement.service';
 import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
@@ -219,7 +220,7 @@ export class CatalogPlacementService {
       const normalized: Array<Omit<Placement,'clientKey'|'placementId'|'fromKey'|'toKey'|'fields'> & {placementId:string;orderIndex:number;fromPlacementId:string|null;toPlacementId:string|null;fields:Awaited<ReturnType<typeof service.field>>[]}> = [];
       for (const [orderIndex, item] of data.placements.entries()) {
         const child = await service.childVersion(data.kind, data.entityId, item);
-        const parentDays = data.kind === 'ELEMENT' ? 1 : Number(content.dayCount);
+        const parentDays = data.kind === 'ELEMENT' ? 1 : data.kind==='JOURNEY'&&content.journeyTime?journeyTimeSchema.parse(content.journeyTime).totalDays:Number(content.dayCount);
         const childDays = item.childKind === 'BLOCK' ? Number((child.content as Record<string, unknown>).dayCount) : 1;
         if (!Number.isInteger(parentDays) || !Number.isInteger(childDays) || item.dayOffset + childDays > parentDays) fail('배치 일차가 부모 버전의 일수 범위를 벗어납니다.');
         if (new Set(item.fields.map(field => field.fieldKey)).size !== item.fields.length) fail('같은 배치 필드가 중복되었습니다.');
@@ -240,6 +241,16 @@ export class CatalogPlacementService {
         if (!fromRow || !toRow || from === undefined || to === undefined || from >= to || fromRow.role === 'CONNECTION_ROUTE' || toRow.role === 'CONNECTION_ROUTE') fail('연결 이동은 같은 부모의 서로 다른 선후 배치를 가리켜야 합니다.');
         normalized[index]!.fromPlacementId = fromRow.placementId;
         normalized[index]!.toPlacementId = toRow.placementId;
+      }
+      if(data.kind==='JOURNEY'&&content.journeyTime!==undefined){
+        const time=journeyTimeSchema.parse(content.journeyTime),aliases=new Map<string,string>();
+        data.placements.forEach((p,i)=>{aliases.set(p.clientKey,normalized[i]!.placementId);if(p.placementId)aliases.set(p.placementId,normalized[i]!.placementId);});
+        time.entries=time.entries.map(e=>({...e,placementKey:aliases.get(e.placementKey)??e.placementKey,anchorKey:e.anchorKey?(aliases.get(e.anchorKey)??e.anchorKey):null}));
+        const {CatalogPinnedService}=await import('./catalog-pinned.service');const blocks=[];
+        for(const p of normalized.filter(p=>p.role==='JOURNEY_BLOCK')){const tree=await new CatalogPinnedService(service.prisma).resolve('BLOCK',p.childEntityId,p.childVersionNumber),root=tree.nodes.find(n=>!n.placementPath.length)!,parsed=blockTimeSchema.safeParse(root.content.blockTime);blocks.push({key:p.placementId,name:String(root.content.name),dayOffset:p.dayOffset,dayCount:Number(root.content.dayCount),definition:parsed.success?parsed.data:null,clockLocked:tree.nodes.some(n=>blockSourceClockLocked(n.content))});}
+        const result=projectJourneyTime(time,blocks);if(result.errors.length)fail(result.errors.join(' · '));
+        if(result.rows.some(r=>r.dayOffset!==normalized.find(p=>p.placementId===r.key)!.dayOffset))fail('상대 연결의 날짜 배치를 함께 재계산해주세요.');
+        content.journeyTime=time;
       }
       if(data.kind==='BLOCK'&&content.blockTime!==undefined){
         const time=blockTimeSchema.safeParse(content.blockTime);if(!time.success||time.data.dayCount!==Number(content.dayCount))fail('블록 날짜·시간 설정의 형식을 검토해주세요.');

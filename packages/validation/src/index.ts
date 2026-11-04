@@ -71,3 +71,5 @@ export * from './catalog-block-analysis-schema';
 export * from './catalog-block-analysis';
 
 export * from "./catalog-journey-list";
+
+export * from "./catalog-journey-time";
