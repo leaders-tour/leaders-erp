@@ -258,7 +258,7 @@ export class CatalogPlacementService {
       }
       for(const ref of refs)await service.prisma.catalogVersionReference.create({data:{ownerKind:data.kind,ownerEntityId:data.entityId,ownerVersionNumber:number,...ref}});
       const updated = await service.prisma.catalogContentSource.update({ where, data: {
-        currentVersionNumber: number, draftCompleteness: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED'].includes(action)?source.draftCompleteness:'INCOMPLETE', temporaryApproval: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED'].includes(action)?source.temporaryApproval:'UNREVIEWED', revision: { increment: 1 },
+        currentVersionNumber: number, draftCompleteness: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED','MEAL_RELATIONS_SAVED'].includes(action)?source.draftCompleteness:'INCOMPLETE', temporaryApproval: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED','MEAL_RELATIONS_SAVED'].includes(action)?source.temporaryApproval:'UNREVIEWED', revision: { increment: 1 },
       } });
       await service.prisma.catalogSourceLifecycleEvent.create({ data: { sourceKind: data.kind, sourceEntityId: data.entityId,
         versionNumber: number, revision: updated.revision, action, beforeState: lifecycle(source),

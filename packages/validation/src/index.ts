@@ -53,3 +53,5 @@ export * from './catalog-set-values';
 export * from './catalog-display';
 
 export * from "./catalog-phrase-rules";
+
+export * from "./catalog-meal-relations";

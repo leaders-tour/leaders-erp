@@ -33,9 +33,10 @@ export function phraseCondition(c:PhraseCondition,context:PhraseContext):{state:
  switch(c.op){case'EXISTS':match=true;break;case'EQ':match=value===v;break;case'IN':match=Array.isArray(v)&&v.includes(value as never);break;case'GT':match=Number(value)>Number(v);break;case'GTE':match=Number(value)>=Number(v);break;case'LT':match=Number(value)<Number(v);break;case'LTE':match=Number(value)<=Number(v);break;case'BETWEEN':match=Array.isArray(v)&&Number(value)>=Number(v[0])&&Number(value)<=Number(v[1]);}
  return {state:match?'MATCH':'NO_MATCH',details:[`${PHRASE_FIELDS[c.field]}: ${value} → ${match?'충족':'불충족'}`]};
 }
-export function testPhraseRules(raw:unknown,context:PhraseContext,fallback:string,scope:string|null=null){
+export function testPhraseRules(raw:unknown,context:PhraseContext,fallback:string,scope:string|null=null,evidenceIssues:string[]=[]){
  const input=z.object({relation:z.enum(['AFTER','DURING','INDEPENDENT']).nullable().optional(),participants:z.enum(['SAME','PARTIAL','DIFFERENT']).nullable().optional(),destination:z.string().max(500).nullable().optional(),meal:z.string().max(100).nullable().optional(),duration:z.number().finite().min(0).max(100000).nullable().optional(),arrival:z.number().finite().min(0).max(100000).nullable().optional(),start:z.number().finite().min(0).max(100000).nullable().optional(),end:z.number().finite().min(0).max(100000).nullable().optional()}).strict().safeParse(context);
  if(!input.success)return {status:'ERROR' as const,candidate:null,selected:null,results:[],issues:['시험 입력의 자료형·관계 코드·시각 범위를 확인해주세요.']};
+ if(evidenceIssues.length)return {status:'UNKNOWN' as const,candidate:null,selected:null,results:[],issues:evidenceIssues};
  const parsed=phraseRulesSchema.safeParse(raw);if(!parsed.success)return {status:'ERROR' as const,candidate:null,selected:null,results:[],issues:parsed.error.issues.map(i=>i.message)};
  const conflict:string[]=[];
  if(context.relation==='AFTER'&&typeof context.arrival==='number'&&typeof context.start==='number'&&context.start<context.arrival)conflict.push('도착 후 관계와 식사 시작 시각이 충돌합니다.');
