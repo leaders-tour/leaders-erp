@@ -109,6 +109,7 @@ export const catalogResolver = {
     catalogMigrationReview: (_p:unknown,_a:unknown,ctx:AppContext) => {
       requireStaffOrAbove(ctx);return ctx.prisma.catalogMigrationRecord.findMany({orderBy:{updatedAt:'desc'},take:1000});
     },
+    catalogJourneyUses:async(_p:unknown,args:{journeyId:string},ctx:AppContext)=>{const commands=new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}),actor=await commands.resolvedActor();const roots=await ctx.prisma.catalogRootUse.findMany({where:{sourceKind:'JOURNEY',sourceEntityId:args.journeyId,...(actor.role==='ADMIN'?{}:{ownerEmployeeId:actor.employeeId!})},orderBy:{createdAt:'desc'},take:100});return Promise.all(roots.map(async r=>{const use=await new CatalogUseService(ctx.prisma).get(r.id,undefined,actor),input=(use.revision.snapshot as {input:{basisDate?:string;mode?:string}}).input;return {id:r.id,revision:use.currentRevisionNumber,basisDate:input.basisDate,mode:input.mode};}));},
     catalogRootUse: async (_p:unknown,args:{id:string;number?:number},ctx:AppContext) => {
       const commands=new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id});
       return new CatalogUseService(ctx.prisma).get(args.id,args.number,await commands.resolvedActor());

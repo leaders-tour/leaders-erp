@@ -908,6 +908,7 @@ extend type Query {
  catalogTelemetryWorkspace(filters: JSON!): JSON!
  catalogTelemetryPreview(input: JSON!): JSON!
  catalogBlockLegacyPreview(input:JSON!): JSON!
+ catalogJourneyUses(journeyId:ID!): JSON!
  catalogJourneyTimePreview(input:JSON!): JSON!
  catalogJourneyWorkspace(input:JSON!): JSON!
  catalogBlockAnalysis(input:JSON!): JSON!

@@ -123,7 +123,7 @@ export class CatalogPinnedService{
       return new CatalogPlacementService(service.prisma).write({...data,placements:inputs},{},'LATEST_PLACEMENTS_ADOPTED');
     });
   }
-  async resolve(kindValue:CatalogSourceKind,entityId:string,number:number){
+  async resolve(kindValue:CatalogSourceKind,entityId:string,number:number):Promise<{kind:CatalogSourceKind;entityId:string;versionNumber:number;complete:boolean;nodes:PinnedNode[];issues:PinnedIssue[]}>{
     const root=parse(identity,{kind:kindValue,entityId,number});
     const policy=await catalogPolicy(this.prisma);
     const cache=new Map<string,Promise<{version:CatalogContentVersion;rows:Row[];refs:CatalogReferenceInput[]}>>();
@@ -193,6 +193,8 @@ export class CatalogPinnedService{
         if(value!==null)issues=issues.filter(issue=>!(issue.code==='UNRESOLVED_FIELD'&&setPathKey(issue.placementPath)===setPathKey(node.placementPath)&&issue.fieldPath===fieldKey));
       }
     }
-    return {kind:root.kind,entityId:root.entityId,versionNumber:root.number,complete:issues.length===0,nodes,issues};
+    const tree={kind:root.kind,entityId:root.entityId,versionNumber:root.number,complete:issues.length===0,nodes,issues};
+    if(root.kind==='JOURNEY'&&nodes[0]?.content.journeyBlockEdits){const {applyJourneyEdits}=await import('./catalog-journey-edit.service');return applyJourneyEdits(this.prisma as Prisma.TransactionClient,tree,nodes[0].content.journeyBlockEdits);}
+    return tree;
   }
 }

@@ -1,4 +1,4 @@
-import {journeyTimeSchema,projectJourneyTime,blockSourceClockLocked} from '@tour/validation';
+import {journeyTimeSchema,projectJourneyTime,blockSourceClockLocked,journeyBlockEditsSchema} from '@tour/validation';
 import {formulaVersionIssues} from '@tour/validation';
 import {assertBlockMovements} from './catalog-block-movement.service';
 import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
@@ -221,7 +221,8 @@ export class CatalogPlacementService {
       for (const [orderIndex, item] of data.placements.entries()) {
         const child = await service.childVersion(data.kind, data.entityId, item);
         const parentDays = data.kind === 'ELEMENT' ? 1 : data.kind==='JOURNEY'&&content.journeyTime?journeyTimeSchema.parse(content.journeyTime).totalDays:Number(content.dayCount);
-        const childDays = item.childKind === 'BLOCK' ? Number((child.content as Record<string, unknown>).dayCount) : 1;
+        const localEdit=data.kind==='JOURNEY'&&content.journeyBlockEdits?journeyBlockEditsSchema.parse(content.journeyBlockEdits).find(e=>e.placementKey===item.clientKey||e.placementKey===item.placementId):null;
+        const childDays = localEdit?.definition.dayCount??(item.childKind === 'BLOCK' ? Number((child.content as Record<string, unknown>).dayCount) : 1);
         if (!Number.isInteger(parentDays) || !Number.isInteger(childDays) || item.dayOffset + childDays > parentDays) fail('배치 일차가 부모 버전의 일수 범위를 벗어납니다.');
         if (new Set(item.fields.map(field => field.fieldKey)).size !== item.fields.length) fail('같은 배치 필드가 중복되었습니다.');
         const fields = [];
@@ -246,8 +247,9 @@ export class CatalogPlacementService {
         const time=journeyTimeSchema.parse(content.journeyTime),aliases=new Map<string,string>();
         data.placements.forEach((p,i)=>{aliases.set(p.clientKey,normalized[i]!.placementId);if(p.placementId)aliases.set(p.placementId,normalized[i]!.placementId);});
         time.entries=time.entries.map(e=>({...e,placementKey:aliases.get(e.placementKey)??e.placementKey,anchorKey:e.anchorKey?(aliases.get(e.anchorKey)??e.anchorKey):null}));
+        if(content.journeyBlockEdits){const edits=journeyBlockEditsSchema.parse(content.journeyBlockEdits);content.journeyBlockEdits=edits.map(e=>({...e,placementKey:aliases.get(e.placementKey)??e.placementKey}));if((content.journeyBlockEdits as typeof edits).some(e=>!normalized.some(p=>p.placementId===e.placementKey&&p.childVersionNumber===e.baseVersionNumber&&p.childEntityId===e.baseEntityId)))fail('내부 편집과 블록 배치 기준을 함께 유지해주세요.');}
         const {CatalogPinnedService}=await import('./catalog-pinned.service');const blocks=[];
-        for(const p of normalized.filter(p=>p.role==='JOURNEY_BLOCK')){const tree=await new CatalogPinnedService(service.prisma).resolve('BLOCK',p.childEntityId,p.childVersionNumber),root=tree.nodes.find(n=>!n.placementPath.length)!,parsed=blockTimeSchema.safeParse(root.content.blockTime);blocks.push({key:p.placementId,name:String(root.content.name),dayOffset:p.dayOffset,dayCount:Number(root.content.dayCount),definition:parsed.success?parsed.data:null,clockLocked:tree.nodes.some(n=>blockSourceClockLocked(n.content))});}
+        for(const p of normalized.filter(p=>p.role==='JOURNEY_BLOCK')){const tree=await new CatalogPinnedService(service.prisma).resolve('BLOCK',p.childEntityId,p.childVersionNumber),root=tree.nodes.find(n=>!n.placementPath.length)!,edit=content.journeyBlockEdits?journeyBlockEditsSchema.parse(content.journeyBlockEdits).find(e=>e.placementKey===p.placementId):null,parsed=blockTimeSchema.safeParse(edit?.definition??root.content.blockTime);blocks.push({key:p.placementId,name:String(root.content.name),dayOffset:p.dayOffset,dayCount:edit?.definition.dayCount??Number(root.content.dayCount),definition:parsed.success?parsed.data:null,clockLocked:tree.nodes.some(n=>blockSourceClockLocked(n.content))});}
         const result=projectJourneyTime(time,blocks);if(result.errors.length)fail(result.errors.join(' · '));
         if(result.rows.some(r=>r.dayOffset!==normalized.find(p=>p.placementId===r.key)!.dayOffset))fail('상대 연결의 날짜 배치를 함께 재계산해주세요.');
         content.journeyTime=time;
@@ -263,7 +265,8 @@ export class CatalogPlacementService {
         await assertBlockMovements(service.prisma,time.data,previousTime.success?previousTime.data:null,undefined,normalized.map(p=>({clientKey:p.placementId,childEntityId:p.childEntityId,childVersionNumber:p.childVersionNumber})));
         if(previousTime.success&&time.data.events.some(e=>{const prior=previousTime.data.events.find(p=>p.placementKey===e.placementKey);return prior&&prior.executionId!==e.executionId;}))fail('기존 배치의 실행 식별자는 시각 수정으로 바꾸지 않습니다.');
       }
-      const refs = [...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number)).filter(r=>!r.fieldPath.startsWith('blockTime.movement.')),...blockMovementReferences(content)].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
+      const editReferences=data.kind==='JOURNEY'&&content.journeyBlockEdits?journeyBlockEditsSchema.parse(content.journeyBlockEdits).flatMap(e=>e.placeFacts.map(f=>({fieldPath:`journeyBlockEdits.${e.placementKey}.place.${f.id}`,referenceKind:'PLACE' as const,referenceEntityId:f.id,referenceVersionNumber:f.version}))):[];
+      const refs = [...editReferences,...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number)).filter(r=>!r.fieldPath.startsWith('blockTime.movement.')&&!r.fieldPath.startsWith('journeyBlockEdits.')),...blockMovementReferences(content)].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
       if(new Set(refs.map(ref=>ref.fieldPath)).size!==refs.length)fail('참조 경로가 중복되었습니다.');
       for(const ref of refs){
         if(ref.referenceKind===data.kind&&ref.referenceEntityId===data.entityId)fail('자기 자신을 참조할 수 없습니다.');

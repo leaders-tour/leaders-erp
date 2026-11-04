@@ -20,7 +20,7 @@ const blockPlan=z.object({placementPath:z.array(id).max(32),definition:blockTime
 const resource=z.object({id,label:z.string().min(1).max(120),kind:z.string().min(1).max(40),quantity:z.number().int().min(0).max(10000),profile:blockResourceProfileSchema.optional(),memberId:id.nullable().optional()}).strict();
 const reference=z.object({key:z.string().min(1).max(100),value:z.unknown(),unit:z.string().min(1).max(80),source:z.string().min(1).max(200),sourceVersion:z.string().min(1).max(191),observedAt:z.string().datetime({offset:true}).transform(value=>new Date(value).toISOString())}).strict();
 const override=z.object({placementPath:z.array(id).min(1).max(32),startAt:z.string().datetime({offset:true}).transform(value=>new Date(value).toISOString()).nullable().optional(),memberIds:z.array(id).optional(),resourceIds:z.array(id).optional(),customerText:z.string().max(2000).nullable().optional()}).strict();
-const values=z.object({baseVersionNumber:z.number().int().positive(),basisDate:date,timeZone:zone,mode:z.enum(['REVIEW','LIVE']),draftState:z.enum(['DRAFT','READY']),members:z.array(member).max(200),resources:z.array(resource).max(100),externalReferences:z.array(reference).max(100),overrides:z.array(override).max(1000),blockPlans:z.array(blockPlan).max(100).optional()}).strict();
+const values=z.object({baseVersionNumber:z.number().int().positive(),basisDate:date,timeZone:zone,mode:z.enum(['REVIEW','LIVE']),draftState:z.enum(['DRAFT','READY']),members:z.array(member).max(200),resources:z.array(resource).max(100),externalReferences:z.array(reference).max(100),overrides:z.array(override).max(1000),journeyDraft:z.unknown().optional(),blockPlans:z.array(blockPlan).max(100).optional()}).strict();
 const create=values.extend({journeyId:id.optional(),blockId:id.optional(),reason:z.string().trim().min(1).max(500)}).strict().refine(v=>!!v.journeyId!==!!v.blockId,'블록 또는 여정 원본 하나를 선택해주세요.');
 const save=values.extend({useId:id,expectedRevision:z.number().int().positive(),reason:z.string().trim().min(1).max(500)}).strict();
 const clone=z.object({useId:id,expectedRevision:z.number().int().positive(),reason:z.string().trim().min(1).max(500)}).strict();
@@ -37,9 +37,11 @@ export class CatalogUseService {
   if(hash(canonical(revision.snapshot))!==revision.contentHash)throw new DomainError('INTEGRITY_ERROR','사용본 스냅샷 해시가 일치하지 않습니다.');
   return {...root,revision};
  }
- private async build(journeyId:string,input:z.infer<typeof values>,useId:string,sourceKind:'JOURNEY'|'BLOCK'='JOURNEY'){
+ private async build(journeyId:string,input:z.infer<typeof values>,useId:string,sourceKind:'JOURNEY'|'BLOCK'='JOURNEY',previousTree?:Awaited<ReturnType<CatalogPinnedService['resolve']>>){
   unique(input.members.map(row=>row.id),'멤버');unique(input.resources.map(row=>row.id),'자원');unique(input.externalReferences.map(row=>row.key),'외부 근거');unique(input.overrides.map(row=>JSON.stringify(row.placementPath)),'배치 경로');
-  const tree=await new CatalogPinnedService(this.db).resolve(sourceKind,journeyId,input.baseVersionNumber);
+  let tree=await new CatalogPinnedService(this.db).resolve(sourceKind,journeyId,input.baseVersionNumber);
+  if(input.journeyDraft!==undefined){if(sourceKind!=='JOURNEY')throw new DomainError('VALIDATION_FAILED','여정 내부 편집은 여정 사용본에서만 적용합니다.');const {journeyDraftTree}=await import('./catalog-journey-edit.service');const applied=await journeyDraftTree(this.db as Prisma.TransactionClient,journeyId,input.baseVersionNumber,input.journeyDraft,previousTree);tree=applied.tree;input={...input,journeyDraft:applied.draft};}
+
   const members=new Set(input.members.map(row=>row.id)),resources=new Set(input.resources.map(row=>row.id));
   const paths=new Set(tree.nodes.filter(node=>node.placementId).map(node=>JSON.stringify(node.placementPath)));
   for(const row of input.overrides){if(!paths.has(JSON.stringify(row.placementPath)))throw new DomainError('VALIDATION_FAILED','사용본 개별값의 배치 경로가 기준 여정에 없습니다.');
@@ -83,13 +85,13 @@ export class CatalogUseService {
    const data=parse(clone,payload);const old=await this.get(data.useId,undefined,actor);
    if(old.currentRevisionNumber!==data.expectedRevision)throw new DomainError('CONFLICT','사용본이 변경되었습니다.');
    const input=(old.revision.snapshot as {input:unknown}).input;const useId=randomUUID();
-   const checked=parse(values,input);const built=await this.build(old.sourceEntityId,checked,useId,old.sourceKind==='BLOCK'?'BLOCK':'JOURNEY');
+   const checked=parse(values,input);const built=await this.build(old.sourceEntityId,checked,useId,old.sourceKind==='BLOCK'?'BLOCK':'JOURNEY',(old.revision.snapshot as unknown as {tree:Awaited<ReturnType<CatalogPinnedService['resolve']>>}).tree);
    await this.db.catalogRootUse.create({data:{id:useId,ownerEmployeeId:actor.employeeId,sourceKind:old.sourceKind,sourceEntityId:old.sourceEntityId}});
    await this.persist(useId,old.sourceEntityId,1,checked.baseVersionNumber,built,old.sourceKind==='BLOCK'?'BLOCK':'JOURNEY');return this.get(useId,1,actor);
   }
   const data=parse(save,payload);const old=await this.get(data.useId,undefined,actor);
   if(old.currentRevisionNumber!==data.expectedRevision)throw new DomainError('CONFLICT','사용본 기준 개정이 바뀌었습니다.');
-  const {useId,expectedRevision,reason,...input}=data;const built=await this.build(old.sourceEntityId,input,useId,old.sourceKind==='BLOCK'?'BLOCK':'JOURNEY');
+  const {useId,expectedRevision,reason,...input}=data;const built=await this.build(old.sourceEntityId,input,useId,old.sourceKind==='BLOCK'?'BLOCK':'JOURNEY',(old.revision.snapshot as unknown as {tree:Awaited<ReturnType<CatalogPinnedService['resolve']>>}).tree);
   if(built.contentHash===old.revision.contentHash)return old;
   const number=expectedRevision+1;await this.persist(useId,old.sourceEntityId,number,input.baseVersionNumber,built,old.sourceKind==='BLOCK'?'BLOCK':'JOURNEY');return this.get(useId,number,actor);
  }
