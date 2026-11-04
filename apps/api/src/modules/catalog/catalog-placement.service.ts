@@ -1,3 +1,4 @@
+import {blockTimeSchema,resolveBlockTime} from '@tour/validation';
 import { retainedCatalogReferences, type CatalogReferenceInput } from './catalog-reference';
 import { catalogPolicy } from './catalog-policy';
 import { randomUUID } from 'node:crypto';
@@ -205,7 +206,7 @@ export class CatalogPlacementService {
           if(item.childKind==='ELEMENT'&&child.draftCompleteness!=='READY')fail('사용 준비를 마친 일정요소만 새로 선택할 수 있습니다.');
         }
       }
-      const normalized = [];
+      const normalized: Array<Omit<Placement,'clientKey'|'placementId'|'fromKey'|'toKey'|'fields'> & {placementId:string;orderIndex:number;fromPlacementId:string|null;toPlacementId:string|null;fields:Awaited<ReturnType<typeof service.field>>[]}> = [];
       for (const [orderIndex, item] of data.placements.entries()) {
         const child = await service.childVersion(data.kind, data.entityId, item);
         const parentDays = data.kind === 'ELEMENT' ? 1 : Number(content.dayCount);
@@ -229,6 +230,14 @@ export class CatalogPlacementService {
         if (!fromRow || !toRow || from === undefined || to === undefined || from >= to || fromRow.role === 'CONNECTION_ROUTE' || toRow.role === 'CONNECTION_ROUTE') fail('연결 이동은 같은 부모의 서로 다른 선후 배치를 가리켜야 합니다.');
         normalized[index]!.fromPlacementId = fromRow.placementId;
         normalized[index]!.toPlacementId = toRow.placementId;
+      }
+      if(data.kind==='BLOCK'&&content.blockTime!==undefined){
+        const time=blockTimeSchema.safeParse(content.blockTime);if(!time.success||time.data.dayCount!==Number(content.dayCount))fail('블록 날짜·시간 설정의 형식을 검토해주세요.');
+        const resolved=resolveBlockTime(time.data),eventKeys=new Set(time.data.events.map(e=>e.placementKey));
+        if(eventKeys.size!==normalized.length||normalized.some(p=>p.role!=='BLOCK_ELEMENT'||!eventKeys.has(p.placementId)))fail('시간 설정과 고정 배치를 함께 변경해야 합니다.');
+        if(resolved.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'||r.startDay!==null&&normalized.find(p=>p.placementId===r.placementKey)?.dayOffset!==r.startDay-1))fail('블록 시각·실행·배치 일차를 함께 검토해주세요.');
+        const previousTime=blockTimeSchema.safeParse((source.currentVersion.content as Record<string,unknown>).blockTime);
+        if(previousTime.success&&time.data.events.some(e=>{const prior=previousTime.data.events.find(p=>p.placementKey===e.placementKey);return prior&&prior.executionId!==e.executionId;}))fail('기존 배치의 실행 식별자는 시각 수정으로 바꾸지 않습니다.');
       }
       const refs = [...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number))].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
       if(new Set(refs.map(ref=>ref.fieldPath)).size!==refs.length)fail('참조 경로가 중복되었습니다.');

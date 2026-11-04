@@ -1,0 +1,4 @@
+import {it,expect} from 'vitest';
+import {addBlockElement,newBlockDraft,blockDraftSchema,hydrateBlockTime} from './block-time';
+it('같은 요소의 반복도 다른 실행으로 만들고 미정 시각과 빈 날짜를 유지한다',()=>{let d=newBlockDraft();d.definition.dayCount=3;d=addBlockElement(d,'same',2);d=addBlockElement(d,'same',2);expect(d.items[0]!.childEntityId).toBe(d.items[1]!.childEntityId);expect(d.definition.events[0]!.executionId).not.toBe(d.definition.events[1]!.executionId);expect(d.definition.events[0]).toMatchObject({start:{mode:'UNSET'},end:{mode:'UNSET'},durationMinutes:null});expect(blockDraftSchema.parse(JSON.parse(JSON.stringify(d)))).toEqual(d);expect(d.definition.dayCount).toBe(3);expect(addBlockElement(newBlockDraft(),'zero',1,0).definition.events[0]!.durationMinutes).toBe(0);});
+it('지원하지 않는 시간 설정을 버리지 않고 중단한다',()=>{expect(()=>hydrateBlockTime({blockTime:{schemaVersion:9}},[])).toThrow();expect(hydrateBlockTime({dayCount:2},[]).events).toEqual([]);});

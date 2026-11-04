@@ -55,3 +55,5 @@ export * from './catalog-display';
 export * from "./catalog-phrase-rules";
 
 export * from "./catalog-meal-relations";
+
+export * from './catalog-block-time';
