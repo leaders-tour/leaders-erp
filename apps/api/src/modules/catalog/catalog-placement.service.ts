@@ -1,6 +1,7 @@
+import {assertBlockMovements} from './catalog-block-movement.service';
 import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
 import {blockTimeSchema,resolveBlockTime} from '@tour/validation';
-import { retainedCatalogReferences, type CatalogReferenceInput } from './catalog-reference';
+import { retainedCatalogReferences,blockMovementReferences, type CatalogReferenceInput } from './catalog-reference';
 import { catalogPolicy } from './catalog-policy';
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient, type CatalogSourceKind } from '@prisma/client';
@@ -239,15 +240,16 @@ export class CatalogPlacementService {
         if(eventKeys.size!==normalized.length||normalized.some(p=>p.role!=='BLOCK_ELEMENT'||!eventKeys.has(p.placementId)))fail('시간 설정과 고정 배치를 함께 변경해야 합니다.');
         if(resolved.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'||r.startDay!==null&&normalized.find(p=>p.placementId===r.placementKey)?.dayOffset!==r.startDay-1))fail('블록 시각·실행·배치 일차를 함께 검토해주세요.');
         const previousTime=blockTimeSchema.safeParse((source.currentVersion.content as Record<string,unknown>).blockTime);
+        await assertBlockMovements(service.prisma,time.data,previousTime.success?previousTime.data:null,undefined,normalized.map(p=>({clientKey:p.placementId,childEntityId:p.childEntityId,childVersionNumber:p.childVersionNumber})));
         if(previousTime.success&&time.data.events.some(e=>{const prior=previousTime.data.events.find(p=>p.placementKey===e.placementKey);return prior&&prior.executionId!==e.executionId;}))fail('기존 배치의 실행 식별자는 시각 수정으로 바꾸지 않습니다.');
       }
-      const refs = [...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number))].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
+      const refs = [...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number)).filter(r=>!r.fieldPath.startsWith('blockTime.movement.')),...blockMovementReferences(content)].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
       if(new Set(refs.map(ref=>ref.fieldPath)).size!==refs.length)fail('참조 경로가 중복되었습니다.');
       for(const ref of refs){
         if(ref.referenceKind===data.kind&&ref.referenceEntityId===data.entityId)fail('자기 자신을 참조할 수 없습니다.');
         if(!await service.prisma.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:ref.referenceKind,sourceEntityId:ref.referenceEntityId,number:ref.referenceVersionNumber}}}))fail('고정 참조 버전이 없습니다.');
       }
-      const nextContent = canonical({ ...content, ...(references!==undefined || 'referenceManifest' in content ? {referenceManifest:refs}:{}), placementManifest: { schemaVersion: 1, placements: normalized } });
+      const nextContent = canonical({ ...content, ...(refs.length>0 || references!==undefined || 'referenceManifest' in content ? {referenceManifest:refs}:{}), placementManifest: { schemaVersion: 1, placements: normalized } });
       const contentHash = hash(nextContent);
       if (source.currentVersion.contentHash === contentHash) return new CatalogVersionService(service.prisma).getSource(data.kind, data.entityId);
       const number = source.currentVersion.number + 1;

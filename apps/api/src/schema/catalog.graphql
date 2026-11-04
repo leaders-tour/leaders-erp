@@ -907,6 +907,7 @@ extend type Query {
 extend type Query {
  catalogTelemetryWorkspace(filters: JSON!): JSON!
  catalogTelemetryPreview(input: JSON!): JSON!
+ catalogBlockMovementOptions(input:JSON!): JSON!
  catalogTelemetryEstimate(routeId: ID!, filters:JSON): JSON!
 }
 

@@ -1,4 +1,4 @@
-import {elementReferenceSelections,catalogSetDefinitionSchema} from '@tour/validation';
+import {elementReferenceSelections,catalogSetDefinitionSchema,blockTimeSchema} from '@tour/validation';
 import type { CatalogSourceKind, Prisma } from '@prisma/client';
 export interface CatalogReferenceInput {fieldPath:string;referenceKind:CatalogSourceKind;referenceEntityId:string;referenceVersionNumber:number;}
 export function catalogReferenceDescriptors(content:Record<string,unknown>){
@@ -18,3 +18,5 @@ export function setApplicationReferences(content:Record<string,unknown>):Catalog
  const parsed=catalogSetDefinitionSchema.safeParse(content.setDefinition);if(!parsed.success)return [];
  return Object.entries(parsed.data.applications??{}).sort(([a],[b])=>a.localeCompare(b)).flatMap(([,app],index)=>(['startPlace','endPlace']as const).flatMap(field=>app[field]?[{fieldPath:`setDefinition.applicationPlaces.${index}.${field}`,referenceKind:'PLACE' as const,referenceEntityId:app[field]!.entityId,referenceVersionNumber:app[field]!.version}]:[]));
 }
+
+export function blockMovementReferences(content:Record<string,unknown>):CatalogReferenceInput[]{const time=blockTimeSchema.safeParse(content.blockTime);return time.success?(time.data.movement?.links??[]).map((l,index)=>({fieldPath:`blockTime.movement.links.${index}.estimate.routeId`,referenceKind:'ROUTE' as const,referenceEntityId:l.estimate.routeId,referenceVersionNumber:l.estimate.routeVersion})):[];}

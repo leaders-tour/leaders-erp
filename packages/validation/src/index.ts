@@ -63,3 +63,6 @@ export * from './catalog-block-groups-schema';
 export * from './catalog-block-groups';
 export * from './catalog-block-resources-schema';
 export * from './catalog-block-resources';
+
+export * from './catalog-block-movement-schema';
+export * from './catalog-block-movement';

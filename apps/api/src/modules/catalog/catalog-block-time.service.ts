@@ -1,3 +1,5 @@
+import {assertBlockMovements} from './catalog-block-movement.service';
+import type {CatalogResolvedActor} from './catalog-command.types';
 import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
 import {randomUUID} from 'node:crypto';
 import type {Prisma} from '@prisma/client';
@@ -9,7 +11,7 @@ import {CatalogVersionService,canonical,hash} from './catalog-version.service';
 import {CatalogPlacementService,catalogPlacementInputSchema} from './catalog-placement.service';
 import {CatalogPinnedService,pinnedPlacementInput} from './catalog-pinned.service';
 const schema=z.object({kind:z.literal('BLOCK'),entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),name:z.string().trim().min(1).max(120),definition:blockTimeSchema,placements:z.array(catalogPlacementInputSchema).max(200),reason:z.string().trim().min(1).max(500),removedPlacementIds:z.array(z.string().min(1).max(191)).max(200).optional()}).strict();
-export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown){
+export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown,actor?:CatalogResolvedActor){
  const parsed=schema.safeParse(raw);if(!parsed.success)throw createValidationError('블록 날짜·시간·실행 입력을 확인해주세요.',parsed.error);const d=parsed.data;
  const source=d.entityId?await new CatalogVersionService(tx).getSource('BLOCK',d.entityId):null;
  if(d.entityId&&(!source?.currentVersion||source.currentVersionNumber!==d.expectedVersionNumber)||!d.entityId&&d.expectedVersionNumber!==null)throw new DomainError('CONFLICT','블록 기준 버전이 변경되었습니다. 초안을 유지하고 비교해주세요.');
@@ -21,6 +23,7 @@ export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown){
  if(keys.size!==d.placements.length||d.definition.events.length!==d.placements.length||d.definition.events.some(e=>!keys.has(e.placementKey)))throw new DomainError('VALIDATION_FAILED','배치와 시간 설정을 하나씩 연결해주세요.');
  const removed=previous.filter(p=>!d.placements.some(n=>n.placementId===p.placementId)).map(p=>p.placementId!);const consent=d.removedPlacementIds??[];if(new Set(consent).size!==consent.length||hash(canonical([...removed].sort()))!==hash(canonical([...consent].sort())))throw new DomainError('VALIDATION_FAILED','제외할 기존 배치를 미리보기에서 명시적으로 확인해주세요.');
  await assertBlockGroupPlaces(tx,d.definition);await assertBlockResourceRoutes(tx,d.definition);
+ await assertBlockMovements(tx,d.definition,oldDefinition?.success?oldDefinition.data:null,actor,d.placements);
  const results=resolveBlockTime(d.definition);if(results.some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'))throw new DomainError('VALIDATION_FAILED',results.flatMap(r=>r.issues).join(' · '));
  const ids=new Map<string,string>();
  for(const p of d.placements){

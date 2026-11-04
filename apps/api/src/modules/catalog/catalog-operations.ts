@@ -24,7 +24,7 @@ export const catalogOperations = ['BLOCK_TIME_SAVE','MEAL_RELATIONS_SAVE','PHRAS
 export async function catalogOperation(tx: Prisma.TransactionClient, operation: string, payload: Record<string, unknown>, _actor: CatalogResolvedActor): Promise<unknown> {
   if(operation.startsWith('GPS_'))return new CatalogTelemetryService(tx).command(operation,payload,_actor);
   switch (operation) {
-    case 'BLOCK_TIME_SAVE':return saveBlockTime(tx,payload);
+    case 'BLOCK_TIME_SAVE':return saveBlockTime(tx,payload,_actor);
     case 'PLACE_SAVE':case 'REGION_SAVE':return new CatalogPlaceService(tx).save(operation,payload);
     case 'MEAL_RELATIONS_SAVE': return saveMealRelations(tx,payload);
     case 'PHRASE_RULES_SAVE': return savePhraseRules(tx,payload);
