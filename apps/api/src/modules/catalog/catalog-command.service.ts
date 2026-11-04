@@ -56,6 +56,7 @@ export class CatalogCommandService {
       for(const [k,i] of [['kind','entityId'],['childKind','childEntityId']] as const)if(typeof row[k]==='string'&&typeof row[i]==='string')identities.set(JSON.stringify([row[k],row[i]]),{kind:row[k] as string,entityId:row[i] as string});
       for(const item of Object.values(row))collect(item,depth+1);
     };collect(payload);
+    for(const [field,kind]of [['journeyId','JOURNEY'],['blockId','BLOCK']]as const)if(typeof payload[field]==='string')identities.set(field,{kind,entityId:payload[field] as string});
     const values=payload.values as Record<string,unknown>|undefined;
     if(values){for(const [field,kind]of [['defaultPlaceId','PLACE'],['parentPlaceId','PLACE'],['parentRegionId','REGION']]as const)if(typeof values[field]==='string')identities.set(field,{kind,entityId:values[field] as string});if(Array.isArray(values.regionIds))for(const id of values.regionIds)identities.set('REGION:'+id,{kind:'REGION',entityId:String(id)});}
     const accommodation=values&&typeof values.accommodationId==='string'?await tx.accommodation.findUnique({where:{id:values.accommodationId},select:{id:true,name:true,updatedAt:true,options:{select:{id:true,roomType:true,level:true,priceOffSeason:true,pricePeakSeason:true,priceCurrencyCode:true,paymentMethod:true,capacity:true,updatedAt:true},orderBy:{id:'asc'}}}}):null;

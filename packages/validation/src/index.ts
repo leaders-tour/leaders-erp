@@ -59,3 +59,5 @@ export * from "./catalog-meal-relations";
 export * from './catalog-block-time';
 
 export * from './catalog-block-timeline';
+export * from './catalog-block-groups-schema';
+export * from './catalog-block-groups';

@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {blockGroupsSchema} from './catalog-block-groups-schema';
 const id=z.string().min(1).max(191);
 export const blockTimePointSchema=z.discriminatedUnion('mode',[
  z.object({mode:z.literal('UNSET')}).strict(),
@@ -7,8 +8,9 @@ export const blockTimePointSchema=z.discriminatedUnion('mode',[
 ]);
 export const blockTimeEventSchema=z.object({placementKey:id,executionId:z.string().uuid(),start:blockTimePointSchema,end:blockTimePointSchema,durationMinutes:z.number().int().min(0).max(43200).nullable(),previousTiming:z.object({start:blockTimePointSchema,end:blockTimePointSchema,durationMinutes:z.number().int().min(0).max(43200).nullable()}).strict().optional()}).strict();
 const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>{const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;},'달력 날짜를 확인해주세요.');
-export const blockTimeSchema=z.object({schemaVersion:z.literal(1),dayCount:z.number().int().min(1).max(30),timezone:z.string().min(1).max(80).refine(s=>{try{new Intl.DateTimeFormat('en',{timeZone:s});return true;}catch{return false;}},'IANA 시간대를 확인해주세요.'),baseDate:date.nullable(),events:z.array(blockTimeEventSchema).max(200)}).strict().superRefine((v,ctx)=>{
+export const blockTimeSchema=z.object({schemaVersion:z.literal(1),dayCount:z.number().int().min(1).max(30),timezone:z.string().min(1).max(80).refine(s=>{try{new Intl.DateTimeFormat('en',{timeZone:s});return true;}catch{return false;}},'IANA 시간대를 확인해주세요.'),baseDate:date.nullable(),events:z.array(blockTimeEventSchema).max(200),groups:blockGroupsSchema.optional()}).strict().superRefine((v,ctx)=>{
  for(const key of ['placementKey','executionId'] as const)if(new Set(v.events.map(e=>e[key])).size!==v.events.length)ctx.addIssue({code:'custom',path:['events'],message:`${key==='executionId'?'실행':'배치'} 식별자가 중복되었습니다.`});
+ if(v.groups){const ids=new Set(v.events.map(e=>e.executionId));if([...v.groups.targets,...v.groups.nonParticipants,...v.groups.locations].some(t=>!ids.has(t.executionId)))ctx.addIssue({code:'custom',path:['groups'],message:'참여 설정이 없는 실행을 참조합니다.'});if(v.groups.segments.some(s=>s.end>v.dayCount*1440))ctx.addIssue({code:'custom',path:['groups'],message:'조 구간이 블록 날짜 범위를 벗어났습니다.'});}
  const ids=new Set(v.events.map(e=>e.executionId));for(const [i,e]of v.events.entries())for(const edge of ['start','end']as const){const p=e[edge];if(p.mode==='RELATIVE'&&!ids.has(p.anchorExecutionId))ctx.addIssue({code:'custom',path:['events',i,edge],message:'같은 블록에 없는 기준 실행입니다.'});if(p.mode==='FIXED'&&(p.day>v.dayCount+(edge==='end'?1:0)||p.day===v.dayCount+1&&p.minute!==0))ctx.addIssue({code:'custom',path:['events',i,edge],message:'블록 날짜 범위를 벗어난 시각입니다.'});}
 });
 export type BlockTimePoint=z.infer<typeof blockTimePointSchema>;
