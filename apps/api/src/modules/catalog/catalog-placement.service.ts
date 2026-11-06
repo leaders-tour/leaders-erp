@@ -1,4 +1,4 @@
-import {journeyTimeSchema,projectJourneyTime,blockSourceClockLocked,journeyBlockEditsSchema} from '@tour/validation';
+import {journeyTimeSchema,projectJourneyTime,blockSourceClockLocked,journeyBlockEditsSchema,journeyAnalysisSchema} from '@tour/validation';
 import {formulaVersionIssues} from '@tour/validation';
 import {assertBlockMovements} from './catalog-block-movement.service';
 import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
@@ -247,6 +247,7 @@ export class CatalogPlacementService {
         const time=journeyTimeSchema.parse(content.journeyTime),aliases=new Map<string,string>();
         data.placements.forEach((p,i)=>{aliases.set(p.clientKey,normalized[i]!.placementId);if(p.placementId)aliases.set(p.placementId,normalized[i]!.placementId);});
         time.entries=time.entries.map(e=>({...e,placementKey:aliases.get(e.placementKey)??e.placementKey,anchorKey:e.anchorKey?(aliases.get(e.anchorKey)??e.anchorKey):null}));
+        if(content.journeyAnalysis){const a=journeyAnalysisSchema.parse(content.journeyAnalysis),path=(p:string[])=>[aliases.get(p[0]!)??p[0]!,...p.slice(1)];content.journeyAnalysis={...a,customer:a.customer.map(c=>({...c,path:path(c.path)})),commonCosts:a.commonCosts.map(c=>({...c,rows:c.rows.map(r=>({...r,path:path(r.path)}))}))};}
         if(content.journeyBlockEdits){const edits=journeyBlockEditsSchema.parse(content.journeyBlockEdits);content.journeyBlockEdits=edits.map(e=>({...e,placementKey:aliases.get(e.placementKey)??e.placementKey}));if((content.journeyBlockEdits as typeof edits).some(e=>!normalized.some(p=>p.placementId===e.placementKey&&p.childVersionNumber===e.baseVersionNumber&&p.childEntityId===e.baseEntityId)))fail('내부 편집과 블록 배치 기준을 함께 유지해주세요.');}
         const {CatalogPinnedService}=await import('./catalog-pinned.service');const blocks=[];
         for(const p of normalized.filter(p=>p.role==='JOURNEY_BLOCK')){const tree=await new CatalogPinnedService(service.prisma).resolve('BLOCK',p.childEntityId,p.childVersionNumber),root=tree.nodes.find(n=>!n.placementPath.length)!,edit=content.journeyBlockEdits?journeyBlockEditsSchema.parse(content.journeyBlockEdits).find(e=>e.placementKey===p.placementId):null,parsed=blockTimeSchema.safeParse(edit?.definition??root.content.blockTime);blocks.push({key:p.placementId,name:String(root.content.name),dayOffset:p.dayOffset,dayCount:edit?.definition.dayCount??Number(root.content.dayCount),definition:parsed.success?parsed.data:null,clockLocked:tree.nodes.some(n=>blockSourceClockLocked(n.content))});}

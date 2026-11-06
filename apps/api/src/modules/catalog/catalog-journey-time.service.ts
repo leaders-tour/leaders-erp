@@ -1,11 +1,11 @@
 import {z} from 'zod';
 import type {Prisma} from '@prisma/client';
-import {journeyTimeSchema,projectJourneyTime,blockTimeSchema,blockSourceClockLocked,journeyBlockEditsSchema,type JourneyBlockEdit} from '@tour/validation';
+import {journeyTimeSchema,projectJourneyTime,blockTimeSchema,blockSourceClockLocked,journeyBlockEditsSchema,journeyAnalysisSchema,newJourneyAnalysis,type JourneyBlockEdit} from '@tour/validation';
 import {catalogPlacementInputSchema,CatalogPlacementService} from './catalog-placement.service';
 import {CatalogPinnedService,pinnedPlacementInput} from './catalog-pinned.service';
 import {CatalogVersionService,canonical,hash} from './catalog-version.service';
 import {DomainError} from '../../lib/errors';
-const schema=z.object({kind:z.literal('JOURNEY'),entityId:z.string().min(1).max(191),expectedVersionNumber:z.number().int().positive(),name:z.string().trim().min(1).max(120),dayCount:z.number().int().min(1).max(60),nightCount:z.number().int().min(0).max(60),definition:journeyTimeSchema,blockEdits:journeyBlockEditsSchema.optional(),placements:z.array(catalogPlacementInputSchema).max(200),excludedPlacementIds:z.array(z.string().min(1).max(191)).max(200).default([]),replacedPlacementIds:z.array(z.string().min(1).max(191)).max(200).default([]),reason:z.string().trim().min(1).max(500)}).strict();
+const schema=z.object({kind:z.literal('JOURNEY'),entityId:z.string().min(1).max(191),expectedVersionNumber:z.number().int().positive(),name:z.string().trim().min(1).max(120),dayCount:z.number().int().min(1).max(60),nightCount:z.number().int().min(0).max(60),definition:journeyTimeSchema,blockEdits:journeyBlockEditsSchema.optional(),analysis:journeyAnalysisSchema.optional(),placements:z.array(catalogPlacementInputSchema).max(200),excludedPlacementIds:z.array(z.string().min(1).max(191)).max(200).default([]),replacedPlacementIds:z.array(z.string().min(1).max(191)).max(200).default([]),reason:z.string().trim().min(1).max(500)}).strict();
 export const journeyDraftSchema=schema.omit({kind:true,entityId:true,expectedVersionNumber:true,reason:true});
 export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown,options:{pinned?:boolean;previousTree?:Awaited<ReturnType<CatalogPinnedService['resolve']>>}={}){
  const d=schema.parse(raw),source=await new CatalogVersionService(tx).getSource('JOURNEY',d.entityId);
@@ -17,6 +17,7 @@ export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown
  if(old.some(p=>p.role!=='JOURNEY_BLOCK')||d.placements.some(p=>p.role!=='JOURNEY_BLOCK'||p.childKind!=='BLOCK'))throw new DomainError('REVIEW_REQUIRED','연결 이동 등 기존 별도 구성은 해당 편집 단계에서 검토해주세요.');
  if(old.some(p=>!d.placements.some(n=>n.placementId===p.placementId)&&!d.excludedPlacementIds.includes(p.placementId)))throw new DomainError('REVIEW_REQUIRED','제외할 배치를 명시적으로 확인해주세요.');
  if(d.placements.some(p=>p.placementId&&!old.some(o=>o.placementId===p.placementId)&&!options.previousTree?.nodes.some(n=>n.placementPath.length===1&&n.placementId===p.placementId)))throw new DomainError('VALIDATION_FAILED','다른 여정의 배치 ID를 사용할 수 없습니다.');
+ if(d.analysis===undefined)d.analysis=journeyAnalysisSchema.parse(baseTree.nodes[0]?.content.journeyAnalysis??newJourneyAnalysis());
  const blocks=[];
  for(const p of d.placements){
   const previous=old.find(o=>o.placementId===p.placementId),replaced=previous&&(previous.childEntityId!==p.childEntityId||previous.childVersionNumber!==p.childVersionNumber);
@@ -46,6 +47,7 @@ export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown
 export async function saveJourneyTime(tx:Prisma.TransactionClient,raw:unknown){
  const {data:d,report}=await previewJourneyTime(tx,raw);
  if(report.errors.length)throw new DomainError('VALIDATION_FAILED',report.errors.join(' · '));
+ if(d.analysis?.customer.length||d.analysis?.commonCosts.length){const {journeyDraftTree}=await import('./catalog-journey-edit.service');const {kind:_kind,entityId:_id,expectedVersionNumber:_v,reason:_r,...draft}=d;await journeyDraftTree(tx,d.entityId,d.expectedVersionNumber,draft);}
  const placements=d.placements.map(p=>({...p,dayOffset:report.rows.find(r=>r.key===p.clientKey)!.dayOffset}));
- return new CatalogPlacementService(tx).write({...d,placements},{name:d.name,nightCount:d.nightCount,dayCount:d.dayCount,journeyTime:d.definition,journeyBlockEdits:d.blockEdits??[]},'JOURNEY_TIME_SAVED');
+ return new CatalogPlacementService(tx).write({...d,placements},{name:d.name,nightCount:d.nightCount,dayCount:d.dayCount,journeyTime:d.definition,journeyBlockEdits:d.blockEdits??[],journeyAnalysis:d.analysis},'JOURNEY_TIME_SAVED');
 }

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {db} from './p02-test-client.mjs';
+import {CatalogCommandService} from '../../apps/api/src/modules/catalog/catalog-command.service';
+import {CatalogUseService} from '../../apps/api/src/modules/catalog/catalog-use.service';
+import {previewJourneyAnalysis} from '../../apps/api/src/modules/catalog/catalog-journey-analysis.service';
+if(process.env.P04_SCREEN_PREVIEW!=='enabled'||process.env.P02_TEST_DATABASE!=='leaders_validation_p04_preview')throw Error('Isolated preview only');
+try{
+ const f=JSON.parse(fs.readFileSync(new URL('../../tmp/artifacts/validation-db/p08-4-screen-fixtures.json',import.meta.url),'utf8')),employee=await db.employee.findFirstOrThrow({where:{name:'P04 synthetic admin',role:'ADMIN'}}),actor=await new CatalogCommandService(db,{employeeId:employee.id}).resolvedActor();
+ const counts={versions:await db.catalogContentVersion.count(),revisions:await db.catalogUseRevision.count()},root=await new CatalogUseService(db).get(f.useId,undefined,actor),snapshot=root.revision.snapshot as any;
+ assert.equal(root.currentRevisionNumber,4);assert.equal(snapshot.journeyAnalysis.state,'READY');assert.equal(snapshot.journeyAnalysis.representatives.saturation,10);assert.equal(snapshot.journeyAnalysis.representatives.fatigue,.1);assert.equal(snapshot.journeyAnalysis.summary.totals[0].amount,200);assert.equal(snapshot.input.journeyDraft.analysis.customer[0].origin,'PROPOSAL');assert.equal(snapshot.input.journeyDraft.analysis.customer[0].text,'기존 고객 안내 · 직접 보존');
+ const report=await previewJourneyAnalysis(db,{journeyId:f.journeyId,version:f.version,useId:f.useId,expectedRevision:4,draft:snapshot.input.journeyDraft,use:snapshot.input},actor);assert.equal(report.state,'READY');assert.deepEqual(report.days[0]!.peopleRows.map(p=>p.needed),[60,60]);assert.equal(report.events.filter(e=>e.members?.includes('actual-b')).length,1);assert.equal(report.events.some(e=>e.review),false);
+ assert.equal((await db.catalogRootUse.findUniqueOrThrow({where:{id:f.otherUseId}})).currentRevisionNumber,1);assert.equal((await db.catalogContentSource.findUniqueOrThrow({where:{kind_entityId:{kind:'JOURNEY',entityId:f.journeyId}}})).currentVersionNumber,f.version);for(const [kind,id]of [['BLOCK',f.blockId],['ELEMENT',f.leafId]] as const)assert.equal((await db.catalogContentSource.findUniqueOrThrow({where:{kind_entityId:{kind,entityId:id}}})).currentVersionNumber,2);
+ assert.deepEqual({versions:await db.catalogContentVersion.count(),revisions:await db.catalogUseRevision.count()},counts);console.log('PASS P08.4 UI/DB: JT-041 use r3→r4 explicit proposal only; actual A/B60min each,10%/.1,200MNT; selected customer one event; original journeyv3/blockv2/elementv2/other user1 unchanged; requery no writes/stale proposal');
+}finally{await db.$disconnect();}

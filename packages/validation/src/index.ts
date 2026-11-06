@@ -75,3 +75,5 @@ export * from "./catalog-journey-list";
 export * from "./catalog-journey-time";
 
 export * from "./catalog-journey-edit";
+
+export * from './catalog-journey-analysis';

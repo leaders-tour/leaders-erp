@@ -126,3 +126,5 @@ flowchart TD
 - [P08.2 여정 날짜·시각 연결 로컬 검증](./p08-2-journey-time-2026-11-04.md)
 
 - [P08.3 여정 원본·별도 사용본 내부 편집 로컬 검증](./p08-3-journey-use-editing-2026-11-04.md)
+
+- [P08.4 여정 통합 계산·고객 표시 로컬 검증](./p08-4-journey-calculation-2026-11-06.md)
