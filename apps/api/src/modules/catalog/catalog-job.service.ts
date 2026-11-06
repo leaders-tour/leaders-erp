@@ -17,8 +17,8 @@ export class CatalogJobService {
   }
   async get(id:string){const actor=await this.commands.resolvedActor();const job=await this.db.catalogJob.findUnique({where:{id},include:{rows:{orderBy:{createdAt:'asc'}}}});if(!job||job.actorKey!==actor.key)throw new DomainError('NOT_FOUND','작업을 찾을 수 없습니다.');return job;}
   async run(id:string){
-    const actor=await this.commands.resolvedActor();if(!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','작업 실행은 관리자 권한이 필요합니다.');
-    const initial=await this.get(id);if(['SUCCEEDED','PARTIAL','FAILED'].includes(initial.status))return initial;
+    const actor=await this.commands.resolvedActor();const initial=await this.get(id);if(!['ADMIN','SYSTEM'].includes(actor.role)&&(!initial.rows.every(r=>r.operation==='USAGE_APPLY_ROW')||actor.role==='OPS_STAFF'))throw new DomainError('FORBIDDEN','작업 실행 권한이 없습니다.');
+    if(['SUCCEEDED','PARTIAL','FAILED'].includes(initial.status))return initial;
     const token=randomUUID(),policy=await catalogPolicy(this.db);
     await this.commands.locked(async tx=>{const job=await tx.catalogJob.findUniqueOrThrow({where:{id}});if(job.leaseExpiresAt&&job.leaseExpiresAt>new Date())throw new DomainError('CONFLICT','다른 실행자가 작업을 처리 중입니다.');await tx.catalogJob.update({where:{id},data:{status:'RUNNING',leaseToken:token,leaseExpiresAt:new Date(Date.now()+policy.leaseSeconds*1000)}});});
     try{
@@ -72,7 +72,7 @@ if(!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','�
   }
 
 export async function retryCatalogJob(tx:Prisma.TransactionClient,actor:CatalogResolvedActor,id:string){
-    const source=await tx.catalogJob.findUnique({where:{id},include:{rows:true}});if(!source||source.actorKey!==actor.key)throw new DomainError('NOT_FOUND','작업을 찾을 수 없습니다.');if(source.rows.some(row=>['RUNNING','PENDING','RESULT_UNKNOWN'].includes(row.status)))throw new DomainError('CONFLICT','먼저 기존 작업의 결과를 확인해주세요.');
+    const source=await tx.catalogJob.findUnique({where:{id},include:{rows:true}});if(!source||source.actorKey!==actor.key)throw new DomainError('NOT_FOUND','작업을 찾을 수 없습니다.');if(source.rows.some(r=>r.operation==='USAGE_APPLY_ROW'))throw new DomainError('REVIEW_REQUIRED','반영 작업은 실패 항목의 변경안을 다시 검증한 뒤 재처리해주세요.');if(source.rows.some(row=>['RUNNING','PENDING','RESULT_UNKNOWN'].includes(row.status)))throw new DomainError('CONFLICT','먼저 기존 작업의 결과를 확인해주세요.');
     return tx.catalogJob.create({data:{actorKey:source.actorKey,status:'PENDING',retryOfId:id,rows:{create:source.rows.map(row=>({rowKey:row.rowKey,operation:row.operation,payload:row.payload as never,dependsOn:row.dependsOn as never,condition:row.condition===null?undefined:row.condition as never,
       requestId:['SUCCEEDED','UNCHANGED','CONDITION_SKIPPED'].includes(row.status)?row.requestId:randomUUID(),status:['SUCCEEDED','UNCHANGED','CONDITION_SKIPPED'].includes(row.status)?row.status:'PENDING',commandId:row.commandId}))}},include:{rows:true}});
   }

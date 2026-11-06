@@ -72,7 +72,7 @@ export interface PinnedNode{
 }
 
 export class CatalogPinnedService{
-  constructor(private readonly prisma:PrismaClient|Prisma.TransactionClient){}
+  constructor(private readonly prisma:PrismaClient|Prisma.TransactionClient,private readonly referenceTrail:string[]=[] ){}
   private async atomic<T>(operation:(service:CatalogPinnedService)=>Promise<T>):Promise<T>{
     const run=async(tx:Prisma.TransactionClient)=>{await tx.catalogWriteState.update({where:{key:'catalog'},data:{value:{increment:0}}});return operation(new CatalogPinnedService(tx));};
     return '$transaction'in this.prisma?this.prisma.$transaction(run,{isolationLevel:'ReadCommitted',maxWait:10000,timeout:15000}):run(this.prisma);
@@ -124,6 +124,7 @@ export class CatalogPinnedService{
     });
   }
   async resolve(kindValue:CatalogSourceKind,entityId:string,number:number):Promise<{kind:CatalogSourceKind;entityId:string;versionNumber:number;complete:boolean;nodes:PinnedNode[];issues:PinnedIssue[]}>{
+    const referenceKey=key(kindValue,entityId,number);if(this.referenceTrail.includes(referenceKey)||this.referenceTrail.length>=32)throw new DomainError('INTEGRITY_ERROR','하위 결과 참조가 순환하거나 너무 깊습니다.');
     const root=parse(identity,{kind:kindValue,entityId,number});
     const policy=await catalogPolicy(this.prisma);
     const cache=new Map<string,Promise<{version:CatalogContentVersion;rows:Row[];refs:CatalogReferenceInput[]}>>();
@@ -153,7 +154,7 @@ export class CatalogPinnedService{
         const raw=loaded.version.content as Record<string,unknown>;
         for(const nested of catalogReferenceDescriptors(raw))if(!loaded.refs.some(value=>value.fieldPath===nested.fieldPath&&value.referenceKind===nested.kind&&value.referenceEntityId===nested.id))issues.push({code:'UNPINNED_REFERENCE',message:'하위 참조의 버전이 아직 고정되지 않았습니다.',placementPath:ownerPath,fieldPath:prefix+ref.fieldPath+'.'+nested.fieldPath});
         if(raw.accommodationId)issues.push({code:'UNPINNED_EXTERNAL_REFERENCE',message:'숙소 외부 근거를 확인해주세요.',placementPath:ownerPath,fieldPath:prefix+ref.fieldPath+'.accommodationId'});
-        result.push({...ref,content:loaded.version.content,references:await readReferences(loaded.refs,next,depth+1,ownerPath,prefix+ref.fieldPath+'.')});
+        result.push({...ref,content:structuredClone(loaded.version.content),references:await readReferences(loaded.refs,next,depth+1,ownerPath,prefix+ref.fieldPath+'.')});
       }
       return result;
     };
@@ -162,7 +163,7 @@ export class CatalogPinnedService{
       const currentKey=key(k,idValue,n);if(ancestors.has(currentKey))integrity('고정 버전 참조에 순환이 있습니다.');
       const {version,rows,refs}=await load(k,idValue,n);const raw=version.content as Record<string,unknown>;
       const fields=(incoming?.fields??[]).map(effectivePinnedField);
-      const content=Object.fromEntries(Object.entries(raw).filter(([field])=>!['placementManifest','referenceManifest','setItems','placements'].includes(field)));
+      const content=structuredClone(Object.fromEntries(Object.entries(raw).filter(([field])=>!['placementManifest','referenceManifest','setItems','placements'].includes(field))));
       const node:PinnedNode={nodeKey:nodeKey(root,path),parentNodeKey:parentPath?nodeKey(root,parentPath):null,placementPath:path,placementId:incoming?.placementId??null,
         kind:k,entityId:idValue,versionNumber:n,content,contentHash:version.contentHash,role:incoming?.role??null,orderIndex:incoming?.orderIndex??0,
         dayOffset:incoming?.dayOffset??0,absoluteDayOffset,dayCount:typeof content.dayCount==='number'?content.dayCount:1,
@@ -195,7 +196,7 @@ export class CatalogPinnedService{
     }
     const tree={kind:root.kind,entityId:root.entityId,versionNumber:root.number,complete:issues.length===0,nodes,issues};
     let resolved=tree;if(root.kind==='JOURNEY'&&nodes[0]?.content.journeyBlockEdits){const {applyJourneyEdits}=await import('./catalog-journey-edit.service');resolved=await applyJourneyEdits(this.prisma as Prisma.TransactionClient,tree,nodes[0].content.journeyBlockEdits);}
-    for(const owner of resolved.nodes.filter(n=>n.content.usageFieldEdits).sort((a,b)=>b.placementPath.length-a.placementPath.length)){const {applyUsageFieldEdits}=await import('./catalog-adoption-tree');const raw=owner.content.usageFieldEdits as Array<{placementPath:string[]}>;resolved=await applyUsageFieldEdits(this.prisma as Prisma.TransactionClient,resolved,raw.map(e=>({...e,placementPath:[...owner.placementPath,...e.placementPath]})),undefined,owner.placementPath);}
+    for(const owner of resolved.nodes.filter(n=>n.content.usageFieldEdits||n.content.usageReferenceEdits).sort((a,b)=>b.placementPath.length-a.placementPath.length)){const referenceBase=resolved;if(owner.content.usageReferenceEdits){const {applyAdoptionReferences}=await import('./catalog-adoption-branches');const raw=owner.content.usageReferenceEdits as Array<{placementPath:string[]}>;resolved=await applyAdoptionReferences(this.prisma as Prisma.TransactionClient,resolved,raw.map(e=>({...e,placementPath:[...owner.placementPath,...e.placementPath]})),[...this.referenceTrail,referenceKey]);}const {applyUsageFieldEdits}=await import('./catalog-adoption-tree');const raw=(owner.content.usageFieldEdits??[]) as Array<{placementPath:string[]}>;resolved=await applyUsageFieldEdits(this.prisma as Prisma.TransactionClient,resolved,raw.map(e=>({...e,placementPath:[...owner.placementPath,...e.placementPath]})),undefined,owner.placementPath,referenceBase);}
     // Ancestor-local applications outrank a retained child's own selective edits.
     const finalApplications=effectiveSetApplications(resolved.nodes.map(n=>({path:n.placementPath,content:n.content,fields:n.fields})),{});
     for(const node of resolved.nodes){const app=finalApplications[setPathKey(node.placementPath)];if(!app)continue;for(const [property,keyValue]of [['duration','DURATION'],['cost','COST'],['participants','PARTICIPANTS']] as const){const override=Object.hasOwn(app,property),reset=app.resetFields?.includes(property);if(!override&&!reset)continue;const old=node.fields.find(f=>f.fieldKey===keyValue);if(!old)continue;const value=override?app[property]??null:old.adoptedValue;node.fields=node.fields.filter(f=>f.fieldKey!==keyValue);node.fields.push({...old,hasOverride:override,overrideValue:override?value:null,origin:override?'OVERRIDE':old.adoptionState==='ADOPTED'?'ADOPTED':'UNRESOLVED',value,state:override||old.adoptionState==='ADOPTED'?'RESOLVED':'UNRESOLVED'});}}

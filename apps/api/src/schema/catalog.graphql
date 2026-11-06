@@ -928,3 +928,13 @@ extend type Query {catalogTelemetryHistory(input: JSON!): JSON!}
 extend type Query {catalogTelemetrySourcePreview(input:JSON!):JSON!}
 
 extend type Query { catalogTelemetryRawTransferPreview(input:JSON!):JSON! }
+
+
+extend type Query {
+ catalogAdoptionDependencyOptions(input:JSON!):JSON!
+ catalogAdoptionJobPlan(input:JSON!):JSON!
+ catalogAdoptionRetryPlan(id:ID!):JSON!
+ catalogAdoptionJob(id:ID!):JSON!
+ catalogAdoptionJobs:JSON!
+}
+extend type Mutation {runCatalogAdoptionJob(id:ID!,requestId:ID!):JSON!}

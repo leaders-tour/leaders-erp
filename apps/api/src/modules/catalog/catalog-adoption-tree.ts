@@ -20,7 +20,7 @@ export function applyAdoptionTiming(tree:Tree,node:PinnedNode,path:string,value:
  if(resolveBlockTime(time.data).some(r=>r.status==='INVALID'||r.status==='REVIEW_REQUIRED'))throw new DomainError('REVIEW_REQUIRED','고정 시각·상대 연결과 변경 소요시간이 맞지 않습니다. 배치 편집 후 다시 비교해주세요.');
  block.content.blockTime=time.data;if(plan)plan.definition=time.data;const draft=input?.journeyDraft as {blockEdits?:Array<{placementKey:string;definition:unknown}>}|undefined;const local=draft?.blockEdits?.find(e=>e.placementKey===block.placementPath[0]);if(local)local.definition=time.data;
 }
-export async function applyUsageFieldEdits(db:Prisma.TransactionClient,tree:Tree,raw:unknown,input?:Record<string,unknown>,ownerPath:string[]=[]):Promise<Tree>{
+export async function applyUsageFieldEdits(db:Prisma.TransactionClient,tree:Tree,raw:unknown,input?:Record<string,unknown>,ownerPath:string[]=[],timingBase?:Tree):Promise<Tree>{
  const edits=usageFieldEditsSchema.parse(raw??[]);if(!edits.length)return tree;const result=edits.some(e=>e.referencePath.some(p=>['연결 이동 경로','배치 시작장소','배치 종료장소'].includes(p)))?await prepareAdoptionReferences(db,tree):structuredClone(tree),seen=new Set<string>();
  for(const edit of edits){const key=usageCanonical([edit.placementPath,edit.referencePath,edit.path]);if(seen.has(key))throw new DomainError('INTEGRITY_ERROR','반영 필드가 중복됐습니다.');seen.add(key);const at=adoptionNode(result,edit.placementPath,edit.referencePath);if(at.kind!==edit.kind||at.id!==edit.entityId||at.version!==edit.baseVersion)throw new DomainError('CONFLICT','선택 반영의 기준 배치·원본이 달라졌습니다.');
   const target=await db.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:edit.kind,sourceEntityId:edit.entityId,number:edit.adoptedVersion}}});if(!target||target.contentHash!==edit.adoptedHash||hash(canonical(target.content))!==target.contentHash||usageCanonical(usageValue(target.content,edit.path))!==usageCanonical(edit.adoptedValue))throw new DomainError('INTEGRITY_ERROR','선택 반영의 고정 근거가 일치하지 않습니다.');
@@ -34,7 +34,7 @@ export async function applyUsageFieldEdits(db:Prisma.TransactionClient,tree:Tree
   }
   at.node.contentHash=hash(canonical({content:at.node.content,fields:at.node.fields}));
  }
- for(const edit of edits){const at=adoptionNode(result,edit.placementPath,edit.referencePath);if(at.ref)continue;if(at.content.elementDefinition&&!catalogElementDefinitionSchema.safeParse(at.content.elementDefinition).success)throw new DomainError('REVIEW_REQUIRED','채택한 유형·단위·운영조건의 조합이 올바르지 않습니다. 관련 필드를 함께 검토해주세요.');const effective=adoptedFieldValue(edit);applyAdoptionTiming(result,at.node,edit.path,effective.value,edit.hasOverride,input,tree);}
+ for(const edit of edits){const at=adoptionNode(result,edit.placementPath,edit.referencePath);if(at.ref)continue;if(at.content.elementDefinition&&!catalogElementDefinitionSchema.safeParse(at.content.elementDefinition).success)throw new DomainError('REVIEW_REQUIRED','채택한 유형·단위·운영조건의 조합이 올바르지 않습니다. 관련 필드를 함께 검토해주세요.');const effective=adoptedFieldValue(edit);applyAdoptionTiming(result,at.node,edit.path,effective.value,edit.hasOverride,input,timingBase??tree);}
  return result;
 }
 export function currentAdoptionField(tree:Tree,path:string[],refPath:string[],field:string,input?:Record<string,unknown>){const at=adoptionNode(tree,path,refPath),fk=fieldKey[field],f=!at.ref&&fk?at.node.fields.find(f=>f.fieldKey===fk&&(!f.sourceFieldPath||f.sourceFieldPath===field)):null;let value=f?{present:f.state==='RESOLVED',value:f.value}:usageValue(at.content,field),hasOverride=f?.hasOverride??false;

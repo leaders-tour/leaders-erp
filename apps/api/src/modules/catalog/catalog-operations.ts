@@ -1,3 +1,4 @@
+import {createAdoptionJob,applyAdoptionJobRow,adoptionJob} from './catalog-adoption-job.service';
 import {applyCatalogAdoption} from './catalog-adoption.service';
 import {saveJourneyTime} from './catalog-journey-time.service';
 import {saveJourneyDefaults} from './catalog-journey-workspace.service';
@@ -24,10 +25,14 @@ import { CatalogPinnedService } from './catalog-pinned.service';
 import { catalogPolicySchema } from './catalog-policy';
 import type { CatalogResolvedActor } from './catalog-command.types';
 
-export const catalogOperations = ['USAGE_APPLY','JOURNEY_TIME_SAVE','JOURNEY_DEFAULTS_SAVE','BLOCK_LEGACY_CONVERT','BLOCK_TIME_SAVE','MEAL_RELATIONS_SAVE','PHRASE_RULES_SAVE','CUSTOMER_DISPLAY_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_DUPLICATE','ELEMENT_SAVE','GPS_PRIMARY','GPS_REBUILD','GPS_RULE_SAVE','GPS_RULE_APPLY','GPS_SAMPLE_PLACE','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_APPLY','GPS_DECIDE','GPS_SEGMENT_EDIT','GPS_STOPS_SAVE','GPS_ROUTE_PROFILE','GPS_ROUTE_BIND','GPS_MERGE','GPS_FOLLOWUP','PLACE_SAVE','REGION_SAVE','CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
+export const catalogOperations = ['USAGE_JOB_CREATE','USAGE_JOB_RETRY','USAGE_JOB_RUN','USAGE_APPLY_ROW','USAGE_APPLY','JOURNEY_TIME_SAVE','JOURNEY_DEFAULTS_SAVE','BLOCK_LEGACY_CONVERT','BLOCK_TIME_SAVE','MEAL_RELATIONS_SAVE','PHRASE_RULES_SAVE','CUSTOMER_DISPLAY_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_DUPLICATE','ELEMENT_SAVE','GPS_PRIMARY','GPS_REBUILD','GPS_RULE_SAVE','GPS_RULE_APPLY','GPS_SAMPLE_PLACE','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_APPLY','GPS_DECIDE','GPS_SEGMENT_EDIT','GPS_STOPS_SAVE','GPS_ROUTE_PROFILE','GPS_ROUTE_BIND','GPS_MERGE','GPS_FOLLOWUP','PLACE_SAVE','REGION_SAVE','CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
 export async function catalogOperation(tx: Prisma.TransactionClient, operation: string, payload: Record<string, unknown>, _actor: CatalogResolvedActor): Promise<unknown> {
   if(operation.startsWith('GPS_'))return new CatalogTelemetryService(tx).command(operation,payload,_actor);
   switch (operation) {
+    case 'USAGE_JOB_CREATE':return createAdoptionJob(tx,payload,_actor);
+    case 'USAGE_JOB_RETRY':return createAdoptionJob(tx,payload,_actor,String(payload.jobId));
+    case 'USAGE_JOB_RUN':return adoptionJob(tx,String(payload.jobId),_actor);
+    case 'USAGE_APPLY_ROW':return applyAdoptionJobRow(tx,payload,_actor);
     case 'USAGE_APPLY':return applyCatalogAdoption(tx,payload,_actor);
     case 'JOURNEY_TIME_SAVE': return saveJourneyTime(tx,payload);
     case 'JOURNEY_DEFAULTS_SAVE':return saveJourneyDefaults(tx,payload);
@@ -55,7 +60,7 @@ export async function catalogOperation(tx: Prisma.TransactionClient, operation: 
       const { rows }=payload;
       if(!Array.isArray(rows))throw new DomainError('VALIDATION_FAILED','작업 행이 필요합니다.');
       // Apply the same permission checks before durable queue registration.
-      for(const row of rows){const operation=String((row as {operation?:string}).operation);if(!(catalogOperations as readonly string[]).includes(operation)||operation.startsWith('JOB_'))throw new DomainError('VALIDATION_FAILED','지원하지 않는 작업 행입니다.');}
+      for(const row of rows){const operation=String((row as {operation?:string}).operation);if(!(catalogOperations as readonly string[]).includes(operation)||operation.startsWith('JOB_')||operation.startsWith('USAGE_JOB_')||operation==='USAGE_APPLY_ROW')throw new DomainError('VALIDATION_FAILED','지원하지 않는 작업 행입니다.');}
       return createCatalogJob(tx,_actor,{rows});
     }
     case 'CAPTURE': return new CatalogVersionService(tx).capture(payload as never);

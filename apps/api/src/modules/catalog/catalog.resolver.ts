@@ -1,3 +1,4 @@
+import {adoptionDependencyOptions,buildAdoptionJobPlan,adoptionRetryPlan,adoptionJobResult} from './catalog-adoption-job.service';
 import {buildCatalogAdoption,catalogAdoptionOptions} from './catalog-adoption.service';
 import {catalogUsageReport} from './catalog-usage.service';
 import {journeyWorkspace} from './catalog-journey-workspace.service';
@@ -108,7 +109,7 @@ export const catalogResolver = {
     catalogSourceIndex: async (_p:unknown,args:{kind:CatalogSourceKind},ctx:AppContext) => {
       requireStaffOrAbove(ctx);
       const rows=await ctx.prisma.catalogContentSource.findMany({where:{kind:args.kind,currentVersionNumber:{not:null}},include:{currentVersion:true},orderBy:{entityId:'asc'},take:(await catalogPolicy(ctx.prisma)).maxReadNodes});
-      return Promise.all(rows.map(async row=>({...row,content:(row.currentVersion!.content as Record<string,unknown>).usageFieldEdits?(await new CatalogPinnedService(ctx.prisma).resolve(row.kind,row.entityId,row.currentVersionNumber!)).nodes[0]!.content:row.currentVersion!.content})));
+      return Promise.all(rows.map(async row=>({...row,content:((row.currentVersion!.content as Record<string,unknown>).usageFieldEdits||(row.currentVersion!.content as Record<string,unknown>).usageReferenceEdits)?(await new CatalogPinnedService(ctx.prisma).resolve(row.kind,row.entityId,row.currentVersionNumber!)).nodes[0]!.content:row.currentVersion!.content})));
     },
     catalogMigrationReview: (_p:unknown,_a:unknown,ctx:AppContext) => {
       requireStaffOrAbove(ctx);return ctx.prisma.catalogMigrationRecord.findMany({orderBy:{updatedAt:'desc'},take:1000});
@@ -144,6 +145,11 @@ export const catalogResolver = {
       new CatalogService(ctx.prisma).listBlocks(args.status),
     catalogJourneys: (_parent: unknown, args: StatusArgs, ctx: AppContext) =>
       new CatalogService(ctx.prisma).listJourneys(args.status),
+    catalogAdoptionDependencyOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>adoptionDependencyOptions(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogAdoptionJobPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(async tx=>{const p=await buildAdoptionJobPlan(tx,args.input,actor);return {...p,preparedRows:undefined};},{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogAdoptionRetryPlan:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(async tx=>{const p=await adoptionRetryPlan(tx,args.id,actor);return {...p,preparedRows:undefined};},{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogAdoptionJob:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return adoptionJobResult(ctx.prisma,args.id,actor);},
+    catalogAdoptionJobs:async(_p:unknown,_args:unknown,ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();const jobs=await ctx.prisma.catalogJob.findMany({where:{actorKey:actor.key,rows:{some:{operation:'USAGE_APPLY_ROW'},every:{operation:'USAGE_APPLY_ROW'}}},orderBy:{createdAt:'desc'},take:25});return Promise.all(jobs.map(j=>adoptionJobResult(ctx.prisma,j.id,actor)));},
     catalogAdoptionOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogAdoptionOptions(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogAdoptionPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(async tx=>(await buildCatalogAdoption(tx,args.input,actor)).plan,{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogUsageReport: async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogUsageReport(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
@@ -162,6 +168,7 @@ export const catalogResolver = {
   Mutation: {
     prepareCatalogCommand: (_p: unknown, args: {operation:string;payload:Record<string,unknown>},ctx:AppContext) => new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).preview(args.operation,args.payload),
     executeCatalogCommand: (_p: unknown, args: {input:import('./catalog-command.types').CatalogExecuteInput},ctx:AppContext) => new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).execute(args.input),
+    runCatalogAdoptionJob:async(_p:unknown,args:{id:string;requestId:string},ctx:AppContext)=>{const actor={employeeId:requireStaffOrAbove(ctx).id},commands=new CatalogCommandService(ctx.prisma,actor),receipt=await commands.execute({requestId:args.requestId,operation:'USAGE_JOB_RUN',payload:{jobId:args.id,reason:'선택 반영 작업 실행·결과 확인'}});if(receipt.status==='FAILED')throw new DomainError(receipt.errorCode??'INTERNAL_ERROR',receipt.errorMessage??'반영 작업 실행 실패');await new CatalogJobService(ctx.prisma,actor).run(args.id);return adoptionJobResult(ctx.prisma,args.id,await commands.resolvedActor());},
     runCatalogJob: async (_p: unknown,args:{id:string;requestId:string},ctx:AppContext) => {
       const actor={employeeId:requireStaffOrAbove(ctx).id};
       const receipt=await new CatalogCommandService(ctx.prisma,actor).execute({requestId:args.requestId,operation:'JOB_RUN',payload:{jobId:args.id,reason:'작업 실행'}});
@@ -325,7 +332,7 @@ function parseVisitLinkCandidates(value: unknown): Array<{ placeId: string; name
 
 
 // Existing endpoints cannot bypass request IDs, current-version guards, permissions or audit.
-const unifiedCatalogMutations = new Set(['prepareCatalogCommand','executeCatalogCommand','runCatalogJob','retryCatalogJob']);
+const unifiedCatalogMutations = new Set(['prepareCatalogCommand','executeCatalogCommand','runCatalogJob','retryCatalogJob','runCatalogAdoptionJob']);
 for (const name of Object.keys(catalogResolver.Mutation)) {
   if (!unifiedCatalogMutations.has(name)) (catalogResolver.Mutation as Record<string, unknown>)[name] = () => {
     throw new DomainError('LEGACY_WRITE_DISABLED', '이전 저장 경로는 보호를 위해 중지했습니다. 버전 작업공간에서 변경해주세요.');

@@ -25,7 +25,7 @@ export class CatalogElementService {
   async index() {
     const native = await this.tx.catalogElement.findMany({ orderBy: { id: 'asc' }, include: { contentSource: { include: { currentVersion: true } } } });
     return Promise.all(native.map(async row => {
-      const source = row.contentSource;let content=(source?.currentVersion?.content??row) as Record<string,unknown>;if(content.usageFieldEdits&&source?.currentVersionNumber){const {CatalogPinnedService}=await import('./catalog-pinned.service');content=(await new CatalogPinnedService(this.tx).resolve('ELEMENT',row.id,source.currentVersionNumber)).nodes[0]!.content;}
+      const source = row.contentSource;let content=(source?.currentVersion?.content??row) as Record<string,unknown>;if((content.usageFieldEdits||content.usageReferenceEdits)&&source?.currentVersionNumber){const {CatalogPinnedService}=await import('./catalog-pinned.service');content=(await new CatalogPinnedService(this.tx).resolve('ELEMENT',row.id,source.currentVersionNumber)).nodes[0]!.content;}
       const parsed = catalogElementDefinitionSchema.safeParse(content.elementDefinition),setValid=content.composition==='SET'&&catalogSetDefinitionSchema.safeParse(content.setDefinition).success;
       return {
 id: row.id, code: row.code, composition: content.composition, name: content.name,

@@ -1,3 +1,4 @@
+import {adoptionReferenceEditsSchema} from '@tour/validation';
 import {journeyTimeSchema,projectJourneyTime,blockSourceClockLocked,journeyBlockEditsSchema,journeyAnalysisSchema} from '@tour/validation';
 import {formulaVersionIssues} from '@tour/validation';
 import {assertBlockMovements} from './catalog-block-movement.service';
@@ -201,6 +202,7 @@ export class CatalogPlacementService {
       const explicitIds = data.placements.flatMap(item => item.placementId ? [item.placementId] : []);
       if (new Set(explicitIds).size !== explicitIds.length) fail('같은 배치 ID를 두 번 사용할 수 없습니다. 반복 배치는 새 ID로 생성해주세요.');
       if(action!=='USAGE_FIELDS_APPLIED'&&(source.currentVersion.content as Record<string,unknown>).usageFieldEdits){const {reconcileUsageEdits}=await import('./catalog-adoption-tree');const {CatalogPinnedService}=await import('./catalog-pinned.service');const effective=await new CatalogPinnedService(service.prisma).resolve(data.kind,data.entityId,source.currentVersion.number);const liveIds=new Set(data.placements.flatMap(p=>p.placementId?[p.placementId]:[]));ownValues={...ownValues,usageFieldEdits:reconcileUsageEdits(effective,(source.currentVersion.content as Record<string,unknown>).usageFieldEdits,ownValues).filter(e=>!e.placementPath.length||liveIds.has(e.placementPath[0]!))};}
+      if(action!=='USAGE_FIELDS_APPLIED'&&(source.currentVersion.content as Record<string,unknown>).usageReferenceEdits){const live=new Set(data.placements.flatMap(p=>p.placementId?[p.placementId]:[]));ownValues={...ownValues,usageReferenceEdits:adoptionReferenceEditsSchema.parse((source.currentVersion.content as Record<string,unknown>).usageReferenceEdits).filter(e=>live.has(e.placementPath[0]!))};}
       const content = { ...(source.currentVersion.content as Record<string, unknown>), ...ownValues };
       if (data.kind === 'ELEMENT' && content.composition !== 'SET' && data.placements.length > 0) fail('단일 요소에 하위 구성을 저장할 수 없습니다.');
       if (data.kind === 'BLOCK' && data.placements.some(item => item.role === 'SET_MEMBER' && content.shape !== 'SET'
@@ -269,7 +271,8 @@ export class CatalogPlacementService {
       }
       const editReferences=data.kind==='JOURNEY'&&content.journeyBlockEdits?journeyBlockEditsSchema.parse(content.journeyBlockEdits).flatMap(e=>e.placeFacts.map(f=>({fieldPath:`journeyBlockEdits.${e.placementKey}.place.${f.id}`,referenceKind:'PLACE' as const,referenceEntityId:f.id,referenceVersionNumber:f.version}))):[];
       const connectionReferences=data.kind==='JOURNEY'&&content.journeyBlockEdits?journeyBlockEditsSchema.parse(content.journeyBlockEdits).flatMap(e=>e.connections.map(l=>({fieldPath:`journeyBlockEdits.${e.placementKey}.move.${l.id}`,referenceKind:'ROUTE' as const,referenceEntityId:l.estimate.routeId,referenceVersionNumber:l.estimate.routeVersion}))):[];
-      const refs = [...connectionReferences,...editReferences,...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number)).filter(r=>!r.fieldPath.startsWith('blockTime.movement.')&&!r.fieldPath.startsWith('journeyBlockEdits.')),...blockMovementReferences(content)].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
+      const branchReferences=adoptionReferenceEditsSchema.parse(content.usageReferenceEdits??[]).map((e,i)=>({fieldPath:`usageReferenceEdits.${i}`,referenceKind:e.kind,referenceEntityId:e.entityId,referenceVersionNumber:e.version}));
+      const refs = [...branchReferences,...connectionReferences,...editReferences,...(references ?? await retainedCatalogReferences(service.prisma,data.kind,data.entityId,source.currentVersion.number)).filter(r=>!r.fieldPath.startsWith('usageReferenceEdits.')&&!r.fieldPath.startsWith('blockTime.movement.')&&!r.fieldPath.startsWith('journeyBlockEdits.')),...blockMovementReferences(content)].sort((a,b)=>a.fieldPath.localeCompare(b.fieldPath));
       if(new Set(refs.map(ref=>ref.fieldPath)).size!==refs.length)fail('참조 경로가 중복되었습니다.');
       for(const ref of refs){
         if(ref.referenceKind===data.kind&&ref.referenceEntityId===data.entityId)fail('자기 자신을 참조할 수 없습니다.');
@@ -299,7 +302,7 @@ export class CatalogPlacementService {
       const updated = await service.prisma.catalogContentSource.update({ where, data: {
         currentVersionNumber: number, draftCompleteness: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED','MEAL_RELATIONS_SAVED'].includes(action)?source.draftCompleteness:'INCOMPLETE', temporaryApproval: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED','MEAL_RELATIONS_SAVED'].includes(action)?source.temporaryApproval:'UNREVIEWED', revision: { increment: 1 },
       } });
-      if(content.usageFieldEdits){const {CatalogPinnedService}=await import('./catalog-pinned.service');await new CatalogPinnedService(service.prisma).resolve(data.kind,data.entityId,number);}
+      if(content.usageFieldEdits||content.usageReferenceEdits){const {CatalogPinnedService}=await import('./catalog-pinned.service');await new CatalogPinnedService(service.prisma).resolve(data.kind,data.entityId,number);}
       await service.prisma.catalogSourceLifecycleEvent.create({ data: { sourceKind: data.kind, sourceEntityId: data.entityId,
         versionNumber: number, revision: updated.revision, action, beforeState: lifecycle(source),
         afterState: lifecycle(updated), reason: data.reason } });
