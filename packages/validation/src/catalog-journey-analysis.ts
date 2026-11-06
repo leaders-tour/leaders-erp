@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {formulaRuleSchema,evaluateFormula} from './catalog-formula';
 import {journeyTimeSchema,projectJourneyTime,type JourneyTime} from './catalog-journey-time';
 import {calculateBlock,type BlockAnalysisNode} from './catalog-block-analysis';
-import {blockParticipationSlices} from './catalog-block-groups';
+import {blockParticipationSlices,inspectBlockGroups} from './catalog-block-groups';
 import {blockResourceUsages} from './catalog-block-resources';
 import {blockCivilMinute,blockInstantAtMinute,resolveBlockTime,type BlockTime} from './catalog-block-time';
 import {newOperationTrial,previewOperations,elementOperationsSchema} from './catalog-operations';
@@ -26,6 +26,7 @@ export function calculateJourney(time:JourneyTime,blocks:JourneyAnalysisBlock[],
  for(const b of blocks){
   const projected=schedule.rows.find(r=>r.key===b.key)!,report=calculateBlock(b.calculationDefinition??b.definition,b.nodes,{totalCustomers:members.length?members.filter(m=>m.kind==='TRAVELER').length:undefined}),map=new Map(b.bindings?.map(v=>[v.slotId,v.memberId])??[]),slots=b.definition.groups?.members??[],bound=slots.length>0&&slots.every(s=>{const m=members.find(m=>m.id===map.get(s.id));return m&&m.kind===s.kind;})&&new Set(map.values()).size===slots.length;
   if(!bound)issues.push({state:'PENDING',code:'MEMBERS',message:'시험 슬롯을 실제 멤버와 연결해야 여정 전체 참여를 계산할 수 있습니다.',path:[b.key]});
+  for(const issue of inspectBlockGroups(b.calculationDefinition??b.definition,report.permittedOverlaps))if(issue.code!=='MEMBER_OVERLAP')issues.push({state:issue.code.startsWith('UNKNOWN_')?'PENDING':'ERROR',code:'GROUP_'+issue.code,message:issue.message,path:[b.key]});
   for(const message of report.issues)issues.push({state:'PENDING',code:'BLOCK',message,path:[b.key]});
   for(const c of b.resourceChecks??[])if(c.status!=='PASS')issues.push({state:c.status==='FAIL'?'ERROR':'PENDING',code:'RESOURCE',message:c.message,path:[b.key]});
   const original=resolveBlockTime(b.definition),parts=blockParticipationSlices(b.definition),project=(n:number,eventId:string)=>{const old=original.find(r=>r.executionId===eventId),now=projected.events.find(r=>r.executionId===eventId);return old?.start==null||now?.start==null?null:n-blockCivilMinute(b.definition,old.start)+now.start;};
