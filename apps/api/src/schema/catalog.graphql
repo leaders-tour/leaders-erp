@@ -551,6 +551,8 @@ extend type Query {
   catalogElements(status: CatalogUsageStatus): [CatalogElement!]!
   catalogBlocks(status: CatalogUsageStatus): [CatalogBlock!]!
   catalogJourneys(status: CatalogUsageStatus): [CatalogJourney!]!
+  catalogAdoptionOptions(input: JSON!): JSON!
+  catalogAdoptionPlan(input: JSON!): JSON!
   catalogUsageReport(input: JSON!): JSON!
   catalogElementUsages(elementId: ID!): [CatalogUsageRef!]!
   catalogChangeLogs(targetType: String, targetId: ID): [CatalogChangeLog!]!

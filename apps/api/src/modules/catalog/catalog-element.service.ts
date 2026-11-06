@@ -24,18 +24,18 @@ export class CatalogElementService {
   }
   async index() {
     const native = await this.tx.catalogElement.findMany({ orderBy: { id: 'asc' }, include: { contentSource: { include: { currentVersion: true } } } });
-    return native.map(row => {
-      const source = row.contentSource, content = (source?.currentVersion?.content ?? row) as Record<string, unknown>;
+    return Promise.all(native.map(async row => {
+      const source = row.contentSource;let content=(source?.currentVersion?.content??row) as Record<string,unknown>;if(content.usageFieldEdits&&source?.currentVersionNumber){const {CatalogPinnedService}=await import('./catalog-pinned.service');content=(await new CatalogPinnedService(this.tx).resolve('ELEMENT',row.id,source.currentVersionNumber)).nodes[0]!.content;}
       const parsed = catalogElementDefinitionSchema.safeParse(content.elementDefinition),setValid=content.composition==='SET'&&catalogSetDefinitionSchema.safeParse(content.setDefinition).success;
       return {
 id: row.id, code: row.code, composition: content.composition, name: content.name,
-        content: source?.currentVersion?.content ?? { name: row.name, kind: row.kind, customerText: row.customerText, defaultPlaceId: row.defaultPlaceId },
+        content,
         currentVersionNumber: source?.currentVersionNumber ?? null, revision: source?.revision ?? null,
         usageStatus: source?.usageStatus ?? row.status, draftCompleteness: source?.draftCompleteness ?? 'INCOMPLETE',
         classification: parsed.success||setValid ? 'CONFIRMED' : 'REVIEW_REQUIRED', suggestedType: parsed.success||content.composition==='SET' ? null : legacyElementTypeSuggestion(String(content.kind)),
         editable: Boolean(source?.currentVersion) && !(source?.currentVersion?.schemaVersion === 1 && Array.isArray(content.setItems) && content.setItems.length),
       };
-    });
+    }));
   }
   async lookups(){return {routes:await this.tx.catalogContentSource.findMany({where:{kind:'ROUTE'},include:{currentVersion:true}}),accommodations:await this.tx.accommodation.findMany({select:{id:true,name:true,options:{select:{id:true,roomType:true,level:true,capacity:true}}}})};}
   async save(payload: Record<string, unknown>) {

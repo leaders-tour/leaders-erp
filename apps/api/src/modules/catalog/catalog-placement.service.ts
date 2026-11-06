@@ -200,6 +200,7 @@ export class CatalogPlacementService {
       if (keys.size !== data.placements.length) fail('배치 임시 키가 중복되었습니다.');
       const explicitIds = data.placements.flatMap(item => item.placementId ? [item.placementId] : []);
       if (new Set(explicitIds).size !== explicitIds.length) fail('같은 배치 ID를 두 번 사용할 수 없습니다. 반복 배치는 새 ID로 생성해주세요.');
+      if(action!=='USAGE_FIELDS_APPLIED'&&(source.currentVersion.content as Record<string,unknown>).usageFieldEdits){const {reconcileUsageEdits}=await import('./catalog-adoption-tree');const {CatalogPinnedService}=await import('./catalog-pinned.service');const effective=await new CatalogPinnedService(service.prisma).resolve(data.kind,data.entityId,source.currentVersion.number);const liveIds=new Set(data.placements.flatMap(p=>p.placementId?[p.placementId]:[]));ownValues={...ownValues,usageFieldEdits:reconcileUsageEdits(effective,(source.currentVersion.content as Record<string,unknown>).usageFieldEdits,ownValues).filter(e=>!e.placementPath.length||liveIds.has(e.placementPath[0]!))};}
       const content = { ...(source.currentVersion.content as Record<string, unknown>), ...ownValues };
       if (data.kind === 'ELEMENT' && content.composition !== 'SET' && data.placements.length > 0) fail('단일 요소에 하위 구성을 저장할 수 없습니다.');
       if (data.kind === 'BLOCK' && data.placements.some(item => item.role === 'SET_MEMBER' && content.shape !== 'SET'
@@ -298,6 +299,7 @@ export class CatalogPlacementService {
       const updated = await service.prisma.catalogContentSource.update({ where, data: {
         currentVersionNumber: number, draftCompleteness: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED','MEAL_RELATIONS_SAVED'].includes(action)?source.draftCompleteness:'INCOMPLETE', temporaryApproval: ['CUSTOMER_DISPLAY_SAVED','PHRASE_RULES_SAVED','MEAL_RELATIONS_SAVED'].includes(action)?source.temporaryApproval:'UNREVIEWED', revision: { increment: 1 },
       } });
+      if(content.usageFieldEdits){const {CatalogPinnedService}=await import('./catalog-pinned.service');await new CatalogPinnedService(service.prisma).resolve(data.kind,data.entityId,number);}
       await service.prisma.catalogSourceLifecycleEvent.create({ data: { sourceKind: data.kind, sourceEntityId: data.entityId,
         versionNumber: number, revision: updated.revision, action, beforeState: lifecycle(source),
         afterState: lifecycle(updated), reason: data.reason } });

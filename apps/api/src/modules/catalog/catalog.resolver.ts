@@ -1,3 +1,4 @@
+import {buildCatalogAdoption,catalogAdoptionOptions} from './catalog-adoption.service';
 import {catalogUsageReport} from './catalog-usage.service';
 import {journeyWorkspace} from './catalog-journey-workspace.service';
 import {previewLegacyBlock} from './catalog-block-legacy.service';
@@ -107,7 +108,7 @@ export const catalogResolver = {
     catalogSourceIndex: async (_p:unknown,args:{kind:CatalogSourceKind},ctx:AppContext) => {
       requireStaffOrAbove(ctx);
       const rows=await ctx.prisma.catalogContentSource.findMany({where:{kind:args.kind,currentVersionNumber:{not:null}},include:{currentVersion:true},orderBy:{entityId:'asc'},take:(await catalogPolicy(ctx.prisma)).maxReadNodes});
-      return rows.map(row=>({...row,content:row.currentVersion!.content}));
+      return Promise.all(rows.map(async row=>({...row,content:(row.currentVersion!.content as Record<string,unknown>).usageFieldEdits?(await new CatalogPinnedService(ctx.prisma).resolve(row.kind,row.entityId,row.currentVersionNumber!)).nodes[0]!.content:row.currentVersion!.content})));
     },
     catalogMigrationReview: (_p:unknown,_a:unknown,ctx:AppContext) => {
       requireStaffOrAbove(ctx);return ctx.prisma.catalogMigrationRecord.findMany({orderBy:{updatedAt:'desc'},take:1000});
@@ -143,6 +144,8 @@ export const catalogResolver = {
       new CatalogService(ctx.prisma).listBlocks(args.status),
     catalogJourneys: (_parent: unknown, args: StatusArgs, ctx: AppContext) =>
       new CatalogService(ctx.prisma).listJourneys(args.status),
+    catalogAdoptionOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogAdoptionOptions(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogAdoptionPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(async tx=>(await buildCatalogAdoption(tx,args.input,actor)).plan,{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogUsageReport: async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogUsageReport(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogElementUsages: (_parent: unknown, args: ElementUsageArgs, ctx: AppContext) =>
       new CatalogService(ctx.prisma).elementUsages(args.elementId),

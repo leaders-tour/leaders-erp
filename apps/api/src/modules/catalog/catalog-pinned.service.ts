@@ -67,7 +67,7 @@ export interface PinnedIssue{code:string;message:string;placementPath:string[];f
 export interface PinnedNode{
   nodeKey:string;parentNodeKey:string|null;placementPath:string[];placementId:string|null;
   kind:CatalogSourceKind;entityId:string;versionNumber:number;content:Record<string,unknown>;contentHash:string;
-  role:string|null;orderIndex:number;dayOffset:number;absoluteDayOffset:number;dayCount:number;
+  usageAdoptions?:Record<string,{hasOverride:boolean;adoptedVersion:number}>;role:string|null;orderIndex:number;dayOffset:number;absoluteDayOffset:number;dayCount:number;
   fromNodeKey:string|null;toNodeKey:string|null;references:unknown[];fields:ReturnType<typeof effectivePinnedField>[];
 }
 
@@ -194,7 +194,11 @@ export class CatalogPinnedService{
       }
     }
     const tree={kind:root.kind,entityId:root.entityId,versionNumber:root.number,complete:issues.length===0,nodes,issues};
-    if(root.kind==='JOURNEY'&&nodes[0]?.content.journeyBlockEdits){const {applyJourneyEdits}=await import('./catalog-journey-edit.service');return applyJourneyEdits(this.prisma as Prisma.TransactionClient,tree,nodes[0].content.journeyBlockEdits);}
-    return tree;
+    let resolved=tree;if(root.kind==='JOURNEY'&&nodes[0]?.content.journeyBlockEdits){const {applyJourneyEdits}=await import('./catalog-journey-edit.service');resolved=await applyJourneyEdits(this.prisma as Prisma.TransactionClient,tree,nodes[0].content.journeyBlockEdits);}
+    for(const owner of resolved.nodes.filter(n=>n.content.usageFieldEdits).sort((a,b)=>b.placementPath.length-a.placementPath.length)){const {applyUsageFieldEdits}=await import('./catalog-adoption-tree');const raw=owner.content.usageFieldEdits as Array<{placementPath:string[]}>;resolved=await applyUsageFieldEdits(this.prisma as Prisma.TransactionClient,resolved,raw.map(e=>({...e,placementPath:[...owner.placementPath,...e.placementPath]})),undefined,owner.placementPath);}
+    // Ancestor-local applications outrank a retained child's own selective edits.
+    const finalApplications=effectiveSetApplications(resolved.nodes.map(n=>({path:n.placementPath,content:n.content,fields:n.fields})),{});
+    for(const node of resolved.nodes){const app=finalApplications[setPathKey(node.placementPath)];if(!app)continue;for(const [property,keyValue]of [['duration','DURATION'],['cost','COST'],['participants','PARTICIPANTS']] as const){const override=Object.hasOwn(app,property),reset=app.resetFields?.includes(property);if(!override&&!reset)continue;const old=node.fields.find(f=>f.fieldKey===keyValue);if(!old)continue;const value=override?app[property]??null:old.adoptedValue;node.fields=node.fields.filter(f=>f.fieldKey!==keyValue);node.fields.push({...old,hasOverride:override,overrideValue:override?value:null,origin:override?'OVERRIDE':old.adoptionState==='ADOPTED'?'ADOPTED':'UNRESOLVED',value,state:override||old.adoptionState==='ADOPTED'?'RESOLVED':'UNRESOLVED'});}}
+    return resolved;
   }
 }

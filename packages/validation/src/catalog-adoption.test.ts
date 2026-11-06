@@ -1,0 +1,8 @@
+import {describe,it,expect} from 'vitest';
+import {adoptionPath,setAdoptionValue,adoptionFields,adoptionSame,adoptedFieldValue,usageFieldEditsSchema,adoptionFieldKey} from './catalog-adoption';
+describe('selective adoption contract',()=>{
+ it('rejects prototype paths and structural roots',()=>{expect(adoptionPath.safeParse('constructor.prototype').success).toBe(false);expect(adoptionFields({name:'a',placementManifest:{},elementDefinition:{fields:{duration:{amount:60,unit:'MIN'}}}})).toEqual(['name','elementDefinition.fields.duration']);});
+ it('keeps absent, zero, null and empty distinct',()=>{const c={a:{x:0},z:3};setAdoptionValue(c,'a.x',{present:true,value:null});expect(c).toEqual({a:{x:null},z:3});setAdoptionValue(c,'a.x',{present:false,value:null});expect(c).toEqual({a:{},z:3});expect(adoptionSame({present:false,value:null},{present:true,value:null})).toBe(false);});
+ it('a repeated path and a reference field remain distinct',()=>{const base={placementPath:['a','b'],referencePath:[],path:'name'};expect(adoptionFieldKey(base)).not.toBe(adoptionFieldKey({...base,placementPath:['c','b']}));expect(adoptionFieldKey(base)).not.toBe(adoptionFieldKey({...base,referencePath:['startLocation']}));});
+ it('equal manual value still remains explicitly overridden',()=>{const e=usageFieldEditsSchema.parse([{placementPath:['a'],referencePath:[],kind:'ELEMENT',entityId:'x',baseVersion:1,path:'name',adoptedVersion:2,adoptedHash:'a'.repeat(64),adoptedValue:{present:true,value:'same'},hasOverride:true,overrideValue:{present:true,value:'same'}}])[0]!;expect(adoptedFieldValue(e)).toEqual({present:true,value:'same'});expect(e.hasOverride).toBe(true);});
+});
