@@ -83,3 +83,5 @@ export * from './catalog-usage';
 export * from './catalog-adoption';
 export * from './catalog-adoption-job';
 export * from './catalog-temporary-element';
+
+export * from './catalog-history';

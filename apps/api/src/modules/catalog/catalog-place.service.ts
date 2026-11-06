@@ -27,7 +27,7 @@ export class CatalogPlaceService {
         const parent = await this.head('PLACE', parentId), content = parent.currentVersion!.content as Record<string, any>;
         return { parentId, parentVersion: parent.currentVersionNumber, candidates: { country: { before: current.country ?? null, after: content.country }, regionIds: { before: current.regionIds ?? [], after: (content.placeRegions ?? []).map((r: any) => r.regionId) }, accommodationId: { before: current.accommodationId ?? null, after: content.accommodationId ?? null } }, coordinates: 'INDEPENDENT', automaticMerge: false };
     }
-    async save(operation: string, payload: Record<string, unknown>) {
+    async save(operation: string, payload: Record<string, unknown>, options:{validateOnly?:boolean}={}) {
         const input = envelope.safeParse(payload);
         if (!input.success)
             throw new DomainError('VALIDATION_FAILED', '장소·지역 저장 입력이 올바르지 않습니다.');
@@ -124,6 +124,7 @@ export class CatalogPlaceService {
             values.fieldRegionKeys.sort();
             values = { ...values, p03SchemaVersion: 1 };
         }
+        if(options.validateOnly)return values;
         if (!current) {
             const native = new CatalogService(this.tx);
             const row = kind === 'REGION' ? await native.createRegion({ name: values.name, country: values.country, description: values.description }) : await native.createPlace({ name: values.name, country: values.country, placeType: values.placeType, otherTypeLabel: values.otherTypeLabel, latitude: values.latitude, longitude: values.longitude });

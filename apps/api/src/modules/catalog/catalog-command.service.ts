@@ -18,12 +18,12 @@ const jsonNull=(value:unknown)=>value===null?Prisma.JsonNull:json(value);
 export class CatalogCommandService {
   constructor(private readonly db:PrismaClient,private readonly actor:CatalogActor){}
   async resolvedActor(tx:Prisma.TransactionClient|PrismaClient=this.db):Promise<CatalogResolvedActor>{
-    if('system'in this.actor)return {key:`system:${this.actor.system}`,employeeId:null,systemActor:this.actor.system,role:'SYSTEM'};
+    if('system'in this.actor)return {label:this.actor.system,key:`system:${this.actor.system}`,employeeId:null,systemActor:this.actor.system,role:'SYSTEM'};
     // Hold the employee row while a command commits, so role revocation cannot race authorization.
     if (!('$transaction' in tx)) await tx.$queryRaw`SELECT id FROM Employee WHERE id=${this.actor.employeeId} FOR UPDATE`;
     const employee=await tx.employee.findUnique({where:{id:this.actor.employeeId}});
     if(!employee?.isActive)throw new DomainError('UNAUTHENTICATED','활성 직원 인증이 필요합니다.');
-    return {key:`employee:${employee.id}`,employeeId:employee.id,systemActor:null,role:employee.role};
+    return {label:employee.name,key:`employee:${employee.id}`,employeeId:employee.id,systemActor:null,role:employee.role};
   }
   authorize(actor:CatalogResolvedActor,operation:string){
     if(actor.role==='OPS_STAFF')throw new DomainError('FORBIDDEN','카탈로그 변경 권한이 없습니다.');
@@ -98,16 +98,17 @@ export class CatalogCommandService {
       const row=await tx.catalogCommandRequest.findUnique({where:unique});
       if(row&&row.payloadHash!==payloadHash)throw new DomainError('REQUEST_ID_REUSED','같은 요청ID를 다른 내용에 사용할 수 없습니다.');return row;
     };
-    const receipt={actorKey:actor.key,employeeId:actor.employeeId,systemActor:actor.systemActor,requestId:input.requestId,operation:input.operation,payloadHash,payload,
+    let attemptBasis:Prisma.InputJsonValue|null=null;let attemptActorLabel=actor.label?.slice(0,120);
+    const receipt={actorLabel:actor.label?.slice(0,120)??null,actorKey:actor.key,employeeId:actor.employeeId,systemActor:actor.systemActor,requestId:input.requestId,operation:input.operation,payloadHash,payload,
       retryOfId:input.retryOfId??null,previewId:input.previewId??null};
     try{return await this.locked(async tx=>{
-      const currentActor=await this.resolvedActor(tx);this.authorize(currentActor,input.operation);
+      const currentActor=await this.resolvedActor(tx);attemptActorLabel=currentActor.label?.slice(0,120);this.authorize(currentActor,input.operation);
       const prior=await existing(tx);if(prior)return prior;
       if(input.retryOfId){const retry=await tx.catalogCommandRequest.findUnique({where:{id:input.retryOfId}});if(!retry||retry.actorKey!==actor.key||retry.operation!==input.operation||!['FAILED','DEPENDENCY_BLOCKED','RESULT_UNKNOWN'].includes(retry.status))throw new DomainError('VALIDATION_FAILED','재시도할 실패 요청이 올바르지 않습니다.');}
       if(input.previewId){const preview=await tx.catalogCommandPreview.findUnique({where:{id:input.previewId}});
         if(!preview||preview.actorKey!==actor.key||preview.operation!==input.operation||preview.payloadHash!==hash(payload)||preview.expiresAt<new Date()
           ||hash(json(preview.basis))!==hash(json(await this.basis(tx,input.payload,currentActor))))throw new DomainError('STALE_PREVIEW','미리보기 기준이 바뀌었습니다. 다시 비교해주세요.');}
-      const before=await this.state(tx,input.payload);
+      const before=await this.state(tx,input.payload);attemptBasis=before?json(before):null;
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
       const metadata=result as {id?:string;_auditBefore?:unknown;_auditAfter?:unknown;_followup?:{kind:string;payload:unknown};_followups?:Array<{kind:string;payload:unknown}>}|null;
@@ -115,7 +116,7 @@ export class CatalogCommandService {
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
       const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['TEMP_CREATE','BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
-      const row=await tx.catalogCommandRequest.create({data:{...receipt,status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
+      const row=await tx.catalogCommandRequest.create({data:{...receipt,actorLabel:attemptActorLabel??null,attemptBasis:jsonNull(attemptBasis),status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
         await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??input.payload.id??input.payload.segmentId??input.payload.routeId??input.payload.placeId??metadata?.id??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull(metadata?._auditBefore??before),afterState:jsonNull(metadata?._auditAfter??after??result)}});
         const followups = metadata?._followups ?? (metadata?._followup ? [metadata._followup] : []);
@@ -128,7 +129,7 @@ export class CatalogCommandService {
       const code=error instanceof DomainError?error.code:'INTERNAL_ERROR';const message=error instanceof DomainError?error.message.slice(0,500):'요청을 완료하지 못했습니다. 같은 요청ID로 결과를 확인해주세요.';
       try{return await this.locked(async tx=>{const prior=await existing(tx);if(prior)return prior;
         // Invalid foreign retry/preview identities are not copied into a failed receipt.
-        return tx.catalogCommandRequest.create({data:{...receipt,retryOfId:null,previewId:null,status:'FAILED',errorCode:code,errorMessage:message}});
+        return tx.catalogCommandRequest.create({data:{...receipt,actorLabel:attemptActorLabel??null,attemptBasis:jsonNull(attemptBasis),retryOfId:null,previewId:null,status:'FAILED',errorCode:code,errorMessage:message}});
       });}catch(recordError){if(recordError instanceof DomainError&&recordError.code==='REQUEST_ID_REUSED')throw recordError;throw new DomainError('RESULT_UNKNOWN','결과를 확인할 수 없습니다. 동일 요청ID로 다시 확인해주세요.');}
     }
   }

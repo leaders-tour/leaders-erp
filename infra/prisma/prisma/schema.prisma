@@ -2917,6 +2917,8 @@ model CatalogCommandPreview {
   commands CatalogCommandRequest[]
 }
 model CatalogCommandRequest {
+  actorLabel String? @db.VarChar(120)
+  attemptBasis Json?
   id String @id @default(uuid(7))
   actorKey String @db.VarChar(191)
   employeeId String?

@@ -1,3 +1,4 @@
+import {DatasetHistoryPage} from '../pages/dataset/DatasetHistoryPage';
 import {DatasetTemporaryElementsPage} from '../pages/dataset/DatasetTemporaryElementsPage';
 import {DatasetAdoptionPage} from '../pages/dataset/DatasetAdoptionPage';
 import {DatasetUsagePage} from '../pages/dataset/DatasetUsagePage';
@@ -231,6 +232,7 @@ export const router = createBrowserRouter([
         path: 'dataset/workspace',
         element: <RequireStaffOrAbove><DatasetWorkspacePage /></RequireStaffOrAbove>,
       },
+      {path:'dataset/history',element:<RequireStaffOrAbove><DatasetHistoryPage /></RequireStaffOrAbove>},
       {
         path: 'dataset/temporary-elements',
         element: <RequireStaffOrAbove><DatasetTemporaryElementsPage /></RequireStaffOrAbove>,

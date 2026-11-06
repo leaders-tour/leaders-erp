@@ -544,6 +544,13 @@ input CatalogPlaceDeleteInput {
 }
 
 extend type Query {
+ catalogHistory(input: JSON!): JSON!
+ catalogHistoryDetail(id: ID!): JSON!
+ catalogHistoryTarget(kind: CatalogSourceKind!, id: ID!): JSON!
+ catalogRestoreOptions(input: JSON!): JSON!
+ catalogRestorePlan(input: JSON!): JSON!
+ catalogManagementPlan(input: JSON!): JSON!
+
   catalogRegions(status: CatalogUsageStatus): [CatalogRegion!]!
   catalogPlaces(status: CatalogUsageStatus, placeType: CatalogPlaceType): [CatalogPlace!]!
   catalogRoutes(status: CatalogUsageStatus): [CatalogRoute!]!
