@@ -1,3 +1,4 @@
+import {DatasetTemporaryElementsPage} from '../pages/dataset/DatasetTemporaryElementsPage';
 import {DatasetAdoptionPage} from '../pages/dataset/DatasetAdoptionPage';
 import {DatasetUsagePage} from '../pages/dataset/DatasetUsagePage';
 import { DatasetTelemetryWorkspacePage } from '../pages/dataset/DatasetTelemetryWorkspacePage';
@@ -229,6 +230,10 @@ export const router = createBrowserRouter([
       {
         path: 'dataset/workspace',
         element: <RequireStaffOrAbove><DatasetWorkspacePage /></RequireStaffOrAbove>,
+      },
+      {
+        path: 'dataset/temporary-elements',
+        element: <RequireStaffOrAbove><DatasetTemporaryElementsPage /></RequireStaffOrAbove>,
       },
       {
         path: 'dataset/adoption',

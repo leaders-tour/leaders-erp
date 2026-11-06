@@ -27,7 +27,7 @@ export class CatalogCommandService {
   }
   authorize(actor:CatalogResolvedActor,operation:string){
     if(actor.role==='OPS_STAFF')throw new DomainError('FORBIDDEN','카탈로그 변경 권한이 없습니다.');
-    if(['GPS_PRIMARY','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_MERGE','GPS_FOLLOWUP','LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY','JOB_RUN'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
+    if(['TEMP_REVIEW','GPS_PRIMARY','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_MERGE','GPS_FOLLOWUP','LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY','JOB_RUN'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
     if(!(catalogOperations as readonly string[]).includes(operation))throw new DomainError('VALIDATION_FAILED','지원하지 않는 카탈로그 명령입니다.');
   }
   async locked<T>(work:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{
@@ -111,10 +111,10 @@ export class CatalogCommandService {
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
       const metadata=result as {id?:string;_auditBefore?:unknown;_auditAfter?:unknown;_followup?:{kind:string;payload:unknown};_followups?:Array<{kind:string;payload:unknown}>}|null;
-      const creates=(['JOURNEY_DEFAULTS_SAVE','BLOCK_TIME_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&(!input.payload.entityId||input.operation==='JOURNEY_DEFAULTS_SAVE'&&input.payload.duplicate===true))||['BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const creates=(['JOURNEY_DEFAULTS_SAVE','BLOCK_TIME_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&(!input.payload.entityId||input.operation==='JOURNEY_DEFAULTS_SAVE'&&input.payload.duplicate===true))||['TEMP_CREATE','BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
-      const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
+      const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['TEMP_CREATE','BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
       const row=await tx.catalogCommandRequest.create({data:{...receipt,status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
         await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??input.payload.id??input.payload.segmentId??input.payload.routeId??input.payload.placeId??metadata?.id??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull(metadata?._auditBefore??before),afterState:jsonNull(metadata?._auditAfter??after??result)}});

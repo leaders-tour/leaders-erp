@@ -314,6 +314,8 @@ enum PlaceType {
 }
 
 model Employee {
+  temporaryElementRequests CatalogTemporaryElement[] @relation("TemporaryRequester")
+  temporaryElementReviews CatalogTemporaryElementEvent[] @relation("TemporaryReviewer")
   telemetryPolicies CatalogTelemetryPolicy[]
   telemetryDecisions CatalogTelemetryDecision[]
   id           String       @id @default(uuid(7))
@@ -2535,6 +2537,7 @@ model CatalogRouteObservation {
 }
 
 model CatalogElement {
+  temporaryRequest CatalogTemporaryElement?
   contentSource CatalogContentSource? @relation("CatalogElementContentSource")
   id               String                     @id @default(uuid(7))
   code             String                     @unique
@@ -2983,6 +2986,41 @@ model CatalogJobRow {
   job CatalogJob @relation(fields:[jobId],references:[id],onDelete:Restrict,onUpdate:Restrict)
   command CatalogCommandRequest? @relation(fields:[commandId],references:[id],onDelete:Restrict,onUpdate:Restrict)
   @@unique([jobId,rowKey])
+}
+model CatalogTemporaryElement {
+  elementId String @id
+  requesterEmployeeId String
+  status String @default("DRAFT") @db.VarChar(30)
+  revision Int @default(1)
+  creationReason String @db.VarChar(500)
+  provenance Json
+  submittedVersion Int?
+  submittedHash String? @db.Char(64)
+  submittedAt DateTime?
+  approvedVersion Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  element CatalogElement @relation(fields:[elementId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  requester Employee @relation("TemporaryRequester",fields:[requesterEmployeeId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  events CatalogTemporaryElementEvent[]
+  @@index([requesterEmployeeId,status])
+  @@index([status,updatedAt])
+}
+model CatalogTemporaryElementEvent {
+  id String @id @default(uuid(7))
+  elementId String
+  revision Int
+  action String @db.VarChar(30)
+  status String @db.VarChar(30)
+  versionNumber Int
+  contentHash String @db.Char(64)
+  snapshot Json
+  note String @db.VarChar(1000)
+  actorEmployeeId String
+  recordedAt DateTime @default(now())
+  request CatalogTemporaryElement @relation(fields:[elementId],references:[elementId],onDelete:Restrict,onUpdate:Restrict)
+  actor Employee @relation("TemporaryReviewer",fields:[actorEmployeeId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([elementId,revision])
 }
 model CatalogFollowup {
   id String @id @default(uuid(7))

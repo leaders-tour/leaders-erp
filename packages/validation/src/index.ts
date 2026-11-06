@@ -82,3 +82,4 @@ export * from './catalog-journey-movement';
 export * from './catalog-usage';
 export * from './catalog-adoption';
 export * from './catalog-adoption-job';
+export * from './catalog-temporary-element';

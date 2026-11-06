@@ -165,6 +165,7 @@ export class CatalogVersionService {
       const source = await service.prisma.catalogContentSource.findUnique({ where, include: { currentVersion: true } });
       if (!source?.currentVersion) throw new DomainError('NOT_FOUND', '기준 내용 버전을 먼저 기록해주세요.');
       if (source.revision !== data.expectedRevision) throw new DomainError('CONFLICT', '원본 상태가 변경되었습니다. 다시 조회해주세요.');
+      const temporary=kind==='ELEMENT'?await service.prisma.catalogTemporaryElement.findUnique({where:{elementId:entityId}}):null;if(temporary&&temporary.status!=='APPROVED'&&(data.usageStatus==='ACTIVE'||data.draftCompleteness==='READY'||data.temporaryApproval==='TEMPORARILY_APPROVED'))throw new DomainError('REVIEW_REQUIRED','임시 요소는 제출본 검토·승인에서 정규 전환해주세요.');
       const next = {
         usageStatus: data.usageStatus ?? source.usageStatus,
         draftCompleteness: data.draftCompleteness ?? source.draftCompleteness,

@@ -938,3 +938,9 @@ extend type Query {
  catalogAdoptionJobs:JSON!
 }
 extend type Mutation {runCatalogAdoptionJob(id:ID!,requestId:ID!):JSON!}
+
+extend type Query {
+ catalogTemporaryCopyPreview(input:JSON!):JSON!
+ catalogTemporaryElements:JSON!
+ catalogTemporaryElement(id:ID!):JSON!
+}
