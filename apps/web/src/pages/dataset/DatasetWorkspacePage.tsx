@@ -1,3 +1,4 @@
+import {BulkLink} from '../../features/dataset/BulkLink';
 import {UsageLink} from '../../features/dataset/UsageLink';
 import{useState}from'react';import{Link,useSearchParams}from'react-router-dom';import{useAuth}from'../../features/auth/context';
 import{useCatalogSourceIndex,useCatalogWorkspaceCommands,type SourceSummary}from'../../features/dataset/catalog-workspace-hooks';
@@ -17,7 +18,7 @@ export function DatasetWorkspacePage():JSX.Element{
   if(receipt.operation.startsWith('ROOT_'))setRoot(result);
  }
  const plan=(op:string,payload:Record<string,unknown>)=>{if(!reason.trim())return;void commands.plan(op,{...payload,reason});};
- return <DatasetPageShell><DatasetPageHeader breadcrumb="일정 데이터 관리 / 버전 작업공간" title="버전 작업공간" description="저장된 원본과 구성을 명시적으로 편집합니다. 원본 수정은 사용처에 자동 반영하지 않습니다."/>
+ return <DatasetPageShell><DatasetPageHeader breadcrumb="일정 데이터 관리 / 버전 작업공간" title="버전 작업공간" actions={<BulkLink kind={kind}/>} description="저장된 원본과 구성을 명시적으로 편집합니다. 원본 수정은 사용처에 자동 반영하지 않습니다."/>
   <DatasetCard className="mt-4 grid gap-3 p-4"><label>변경 사유<input aria-label="변경 사유" className={datasetControlClass} value={reason} onChange={event=>setReason(event.target.value)}/></label>
    <label>원본 종류<select aria-label="원본 종류" className={datasetControlClass} value={kind} onChange={event=>{setKind(event.target.value as CatalogSourceKind);setSelected(null);}}>{kinds.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
    {index.loading?<p role="status">원본 조회 중</p>:index.error?<p role="alert">원본을 조회하지 못했습니다.</p>:<label>저장된 원본<select aria-label="저장된 원본" className={datasetControlClass} value={selected??''} onChange={event=>{setSelected(event.target.value||null);setReset(value=>value+1);}}><option value="">선택해주세요</option>{index.data?.catalogSourceIndex.map(row=><option key={row.entityId} value={row.entityId}>{String(row.content.name??row.entityId)} · 버전 {row.currentVersionNumber}</option>)}</select></label>}

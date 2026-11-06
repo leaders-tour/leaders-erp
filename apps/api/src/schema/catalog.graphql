@@ -897,6 +897,9 @@ type CatalogSourceSummary {
   content: JSON!
 }
 extend type Query {
+  catalogBulkJob(id: ID!): JSON!
+  catalogBulkIndex(input: JSON!): JSON!
+  catalogBulkPlan(input: JSON!): JSON!
   catalogSourceIndex(kind: CatalogSourceKind!): [CatalogSourceSummary!]!
   catalogMigrationReview: [JSON!]!
 }

@@ -1,3 +1,4 @@
+import {BulkLink} from '../../features/dataset/BulkLink';
 import { observationSegmentsForRecord, simplifyObservationSegments, catalogRouteDisplayStats, visitRegionFromCatalogName } from '@tour/domain';
 import { Table, Td, Th } from '@tour/ui';
 import { useCallback, useMemo, useState } from 'react';
@@ -139,7 +140,7 @@ export function DatasetRouteObservationsPage(): JSX.Element {
           title="경로 분석"
           description="확정된 방문 사이 이동 1회를 모읍니다. 같은 출발→도착은 경로 하나에 붙고, 경로 목록의 거리·시간은 실측 중앙값을 우선합니다."
           actions={
-            <>
+            <><BulkLink kind="ROUTE"/>
               <Link
                 className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`}
                 to="/dataset/places"

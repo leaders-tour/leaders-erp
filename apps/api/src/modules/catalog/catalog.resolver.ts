@@ -1,3 +1,4 @@
+import {bulkIndex,bulkPlan,bulkJobResult} from './catalog-bulk.service';
 import {catalogHistory,historyDetail,historyTarget,restoreOptions,buildRestore,managementPlan} from './catalog-history.service';
 import {temporaryCopyPreview,temporaryElementList,temporaryElementDetail} from './catalog-temporary-element.service';
 import {adoptionDependencyOptions,buildAdoptionJobPlan,adoptionRetryPlan,adoptionJobResult} from './catalog-adoption-job.service';
@@ -108,6 +109,9 @@ export const catalogResolver = {
     catalogPlaceWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);const service=new CatalogPlaceService(ctx.prisma);return {places:await service.index('PLACE'),regions:await service.index('REGION'),accommodations:await ctx.prisma.accommodation.findMany({select:{id:true,name:true,region:true,destination:true}})};},
     catalogParentPlacePreview:(_p:unknown,args:{parentId:string;current:Record<string,unknown>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).parentPreview(args.parentId,args.current);},
     catalogAccommodationEvidence:(_p:unknown,args:{id:string;filters:Record<string,string>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).accommodation(args.id,args.filters);},
+    catalogBulkJob:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>bulkJobResult(tx,args.id,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogBulkIndex:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>bulkIndex(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogBulkPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>bulkPlan(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogSourceIndex: async (_p:unknown,args:{kind:CatalogSourceKind},ctx:AppContext) => {
       requireStaffOrAbove(ctx);
       const rows=await ctx.prisma.catalogContentSource.findMany({where:{kind:args.kind,currentVersionNumber:{not:null}},include:{currentVersion:true},orderBy:{entityId:'asc'},take:(await catalogPolicy(ctx.prisma)).maxReadNodes});
