@@ -1,8 +1,14 @@
 import {describe,it,expect} from 'vitest';
-import {adoptionPath,setAdoptionValue,adoptionFields,adoptionSame,adoptedFieldValue,usageFieldEditsSchema,adoptionFieldKey} from './catalog-adoption';
+import {adoptionInputSchema,adoptionPath,setAdoptionValue,adoptionFields,adoptionSame,adoptedFieldValue,usageFieldEditsSchema,adoptionFieldKey} from './catalog-adoption';
 describe('selective adoption contract',()=>{
  it('rejects prototype paths and structural roots',()=>{expect(adoptionPath.safeParse('constructor.prototype').success).toBe(false);expect(adoptionFields({name:'a',placementManifest:{},elementDefinition:{fields:{duration:{amount:60,unit:'MIN'}}}})).toEqual(['name','elementDefinition.fields.duration']);});
  it('keeps absent, zero, null and empty distinct',()=>{const c={a:{x:0},z:3};setAdoptionValue(c,'a.x',{present:true,value:null});expect(c).toEqual({a:{x:null},z:3});setAdoptionValue(c,'a.x',{present:false,value:null});expect(c).toEqual({a:{},z:3});expect(adoptionSame({present:false,value:null},{present:true,value:null})).toBe(false);});
  it('a repeated path and a reference field remain distinct',()=>{const base={placementPath:['a','b'],referencePath:[],path:'name'};expect(adoptionFieldKey(base)).not.toBe(adoptionFieldKey({...base,placementPath:['c','b']}));expect(adoptionFieldKey(base)).not.toBe(adoptionFieldKey({...base,referencePath:['startLocation']}));});
  it('equal manual value still remains explicitly overridden',()=>{const e=usageFieldEditsSchema.parse([{placementPath:['a'],referencePath:[],kind:'ELEMENT',entityId:'x',baseVersion:1,path:'name',adoptedVersion:2,adoptedHash:'a'.repeat(64),adoptedValue:{present:true,value:'same'},hasOverride:true,overrideValue:{present:true,value:'same'}}])[0]!;expect(adoptedFieldValue(e)).toEqual({present:true,value:'same'});expect(e.hasOverride).toBe(true);});
+});
+
+describe('explicit customer wording replacement',()=>{
+ const input={target:{kind:'ELEMENT',entityId:'leaf',version:5,expectedHead:5},owners:[{scope:'SOURCE',kind:'BLOCK',entityId:'parent',expectedVersion:3,choices:[{placementPath:['one'],referencePath:[],fields:[{path:'customerText',mode:'REPLACE_TEXT',replacement:'14:00–15:00 낙타 체험'}]}]}],reason:'선택 문구 교체'};
+ it('accepts selected wording including an intentionally blank string',()=>{expect(adoptionInputSchema.safeParse(input).success).toBe(true);expect(adoptionInputSchema.safeParse({...input,owners:[{...input.owners[0],choices:[{...input.owners[0]!.choices[0],fields:[{path:'customerText',mode:'REPLACE_TEXT',replacement:''}]}]}]}).success).toBe(true);});
+ it('rejects replacement on numeric fields or without explicit text',()=>{for(const field of [{path:'elementDefinition.fields.duration',mode:'REPLACE_TEXT',replacement:'60'},{path:'customerText',mode:'REPLACE_TEXT'},{path:'customerText',mode:'ADOPT',replacement:'unexpected'}])expect(adoptionInputSchema.safeParse({...input,owners:[{...input.owners[0],choices:[{...input.owners[0]!.choices[0],fields:[field]}]}]}).success).toBe(false);});
 });
