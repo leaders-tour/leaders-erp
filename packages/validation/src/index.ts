@@ -86,3 +86,5 @@ export * from './catalog-temporary-element';
 
 export * from './catalog-history';
 export * from './catalog-bulk';
+
+export * from "./catalog-csv";
