@@ -233,7 +233,7 @@ flowchart TD
 주요 변경 위치: [hooks.ts](/Users/luke/Documents/leaders-erp/apps/web/src/features/dataset/hooks.ts), [DatasetProjectVisitImportPage.tsx](/Users/luke/Documents/leaders-erp/apps/web/src/pages/dataset/DatasetProjectVisitImportPage.tsx), [DatasetPlaceSamplesPage.tsx](/Users/luke/Documents/leaders-erp/apps/web/src/pages/dataset/DatasetPlaceSamplesPage.tsx), [catalog.service.ts](/Users/luke/Documents/leaders-erp/apps/api/src/modules/catalog/catalog.service.ts).
 
 - [x] **P10.1 공통 대상과 작업 범위** — 장소·지역·경로·요소·세트·블록·여정의 대량 추가/수정/검색/제거를 연결한다. 원본 기본값, 부모 구성/적용값, 원본 최신값 반영을 명령/제목/결과에서 구분한다. 원시GPS와 계산 지표는 일반 수정 필드로 열지 않는다.
-- [ ] **P10.2 대상 고정과 미리보기** — 현재 필터 밖 선택·지도 표시 선택 분리를 유지한다. 변경필드·단위·조건·전후값·영향·기준 버전과 실제 대상ID를 미리보기에서 고정한다. 이후 검색에 새로 들어온 행은 자동 추가하지 않는다. 실행 직전 권한/승인/기준 버전은 재검사한다.
+- [x] **P10.2 대상 고정과 미리보기** — 현재 필터 밖 선택·지도 표시 선택 분리를 유지한다. 변경필드·단위·조건·전후값·영향·기준 버전과 실제 대상ID를 미리보기에서 고정한다. 이후 검색에 새로 들어온 행은 자동 추가하지 않는다. 실행 직전 권한/승인/기준 버전은 재검사한다.
 - [ ] **P10.3 단일 원본 파일** — D05에서 정한 형식의 양식 다운로드·열 매핑·ID/임시 신규키/기준 버전/코드·단위 입력과 검증을 구현한다. 빈칸은 유지, 명시 비우기만 삭제, 파일 누락 행은 유지한다. 이름/유사 좌표만으로 병합·신규 참조 생성하지 않는다. 참고 계산 열은 수정값으로 가져오지 않는다.
 - [ ] **P10.4 중첩 구성 파일과 편집** — 부모 신규키/ID·배치ID·하위 원본/버전·중첩 경로·날짜/시각·참여 범위로 구성 추가/교체/제외/정렬을 구분한다. 새 부모/자식의 의존 순서·순환·중복·참조 오류를 검증한다. 같은 원본의 의도한 반복과 같은 야간 실행의 날짜별 표현을 중복 처리하지 않는다.
 - [ ] **P10.5 결과와 재실행** — 작업ID·행별 성공/동일/제외/실패/미처리/결과확인중·사유·실제 생성ID/버전을 보여준다. 결과 다운로드·실패 행 수정/재시도·불명 응답 조회를 제공한다. 프로젝트 방문 가져오기와 표본 보정도 이 공통 경로로 합친다.
