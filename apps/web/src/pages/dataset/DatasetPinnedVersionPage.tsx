@@ -1,4 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import {gql,useQuery} from '@apollo/client';
+import {Link,useNavigate} from 'react-router-dom';
+import {UsageLink} from '../../features/dataset/UsageLink';
+import type {CatalogPinnedVersion} from '../../features/dataset/catalog-pinned-hooks';
+import { useState,useRef,useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCatalogPinnedVersion, type CatalogPinnedField } from '../../features/dataset/catalog-pinned-hooks';
 import type { CatalogSourceKind } from '../../features/dataset/catalog-version-hooks';
@@ -28,14 +32,18 @@ export function DatasetPinnedVersionPage(): JSX.Element {
   return <DatasetPinnedVersionContent key={params.toString()} />;
 }
 function DatasetPinnedVersionContent(): JSX.Element {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();const navigate=useNavigate();
   const [kind, setKind] = useState(params.get('kind') ?? 'ELEMENT');
   const [entityId, setEntityId] = useState(params.get('id') ?? '');
   const [number, setNumber] = useState(params.get('version') ?? '1');
   const [selected, setSelected] = useState(() => target(params.get('kind') ?? 'ELEMENT', params.get('id') ?? '', params.get('version') ?? '1'));
   const [validation, setValidation] = useState<string | null>(null);
-  const query = useCatalogPinnedVersion(selected);
-  const result = query.data?.catalogPinnedVersion;
+  const useId=params.get('useId');
+  const pinned = useCatalogPinnedVersion(useId?null:selected);
+  const useQueryResult=useQuery<{catalogRootUse:{revision:{number:number;snapshot:{tree:CatalogPinnedVersion}}}}>(gql`query UsagePinnedUse($id:ID!,$number:Int){catalogRootUse(id:$id,number:$number)}`,{variables:{id:useId,number:Number(params.get('revision'))||undefined},skip:!useId,fetchPolicy:'network-only'});
+  const query=useId?useQueryResult:pinned;
+  const result=useId?useQueryResult.data?.catalogRootUse.revision.snapshot.tree:pinned.data?.catalogPinnedVersion;
+  const focusRef=useRef<HTMLHeadingElement>(null);useEffect(()=>{if(result&&params.get('focus'))focusRef.current?.scrollIntoView({block:'center'});},[result,params]);
   function submit(event: FormEvent) {
     event.preventDefault();
     const next = target(kind, entityId, number);
@@ -54,14 +62,16 @@ function DatasetPinnedVersionContent(): JSX.Element {
       <DatasetPageHeader breadcrumb="일정 데이터 관리 / 저장 버전 조회" title="저장 버전 조회"
         description="지정한 버전과 당시 고정한 하위 내용을 확인합니다. 요금·시간 설명은 검증된 계산 결과와 구분해주세요." />
       <DatasetCard className="mt-4 p-4">
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+        {!useId&&selected&&<UsageLink kind={selected.kind} id={selected.entityId}/>}
+        <Link className="inline-flex min-h-11 items-center px-3 text-sm text-violet-700 underline" to="#" onClick={e=>{e.preventDefault();navigate(-1);}}>이전 화면으로</Link>
+        {useId?<p className="text-sm">별도 사용본 {useId} · 개정 {params.get('revision')} · 읽기 전용</p>:<form onSubmit={submit} className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">종류<select className={datasetControlClass} value={kind} onChange={event => setKind(event.target.value)}>
             {kinds.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select></label>
           <label className="grid gap-1 text-sm">원본 ID<input className={datasetControlClass} value={entityId} onChange={event => setEntityId(event.target.value)} /></label>
           <label className="grid gap-1 text-sm">버전<input className={datasetControlClass} inputMode="numeric" value={number} onChange={event => setNumber(event.target.value)} /></label>
           <DatasetButton type="submit" disabled={query.loading}>저장 버전 조회</DatasetButton>
-        </form>
+        </form>}
         {validation ? <p role="alert" className="mt-2 text-sm text-red-600">{validation}</p> : null}
       </DatasetCard>
       {query.loading ? <p role="status" className="mt-4">저장된 버전을 조회 중입니다.</p> : query.error ? (
@@ -75,8 +85,8 @@ function DatasetPinnedVersionContent(): JSX.Element {
               {issue.placementPath.length ? `${issue.placementPath.length}단계 · ` : ''}{issue.fieldPath ? `${issue.fieldPath}: ` : ''}{issue.message}
             </li>)}</ul>
           </DatasetCard> : null}
-          {result.nodes.map(node => <DatasetCard key={node.nodeKey} className="p-4" >
-            <h2 className="font-semibold">{node.placementPath.length ? `${node.placementPath.length}단계 · ` : '기준 원본 · '}
+          {result.nodes.map(node => <DatasetCard key={node.nodeKey} className={"p-4 "+(JSON.stringify(node.placementPath)===params.get('focus')?'ring-2 ring-violet-400':'')} >
+            <h2 ref={JSON.stringify(node.placementPath)===params.get('focus')?focusRef:undefined} className="font-semibold">{node.placementPath.length ? `${node.placementPath.length}단계 · ` : '기준 원본 · '}
               {typeof node.content.name === 'string' ? node.content.name : node.entityId} · 버전 {node.versionNumber}</h2>
             <p className="mt-1 text-xs text-slate-500">{kindLabel(node.kind)}{node.placementId || node.kind === 'BLOCK' || node.kind === 'JOURNEY' ? ` · 상대 ${node.absoluteDayOffset + 1}일차 · ${node.dayCount}일 범위` : ''}</p>
             {node.fromNodeKey && node.toNodeKey ? <p className="mt-1 text-sm">같은 부모에 속한 연결 이동</p> : null}

@@ -1,3 +1,4 @@
+import {catalogUsageReport} from './catalog-usage.service';
 import {journeyWorkspace} from './catalog-journey-workspace.service';
 import {previewLegacyBlock} from './catalog-block-legacy.service';
 import {blockAnalysis} from './catalog-block-analysis.service';
@@ -142,6 +143,7 @@ export const catalogResolver = {
       new CatalogService(ctx.prisma).listBlocks(args.status),
     catalogJourneys: (_parent: unknown, args: StatusArgs, ctx: AppContext) =>
       new CatalogService(ctx.prisma).listJourneys(args.status),
+    catalogUsageReport: async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogUsageReport(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogElementUsages: (_parent: unknown, args: ElementUsageArgs, ctx: AppContext) =>
       new CatalogService(ctx.prisma).elementUsages(args.elementId),
     catalogChangeLogs: (_parent: unknown, args: ChangeLogArgs, ctx: AppContext) =>

@@ -1,3 +1,4 @@
+import {UsageLink} from '../../features/dataset/UsageLink';
 import{useState}from'react';import{Link,useSearchParams}from'react-router-dom';import{useAuth}from'../../features/auth/context';
 import{useCatalogSourceIndex,useCatalogWorkspaceCommands,type SourceSummary}from'../../features/dataset/catalog-workspace-hooks';
 import{useCatalogVersionPlacements}from'../../features/dataset/catalog-placement-hooks';import type{CatalogSourceKind}from'../../features/dataset/catalog-version-hooks';
@@ -53,7 +54,7 @@ function SourceEditor({source,disabled,plan,admin,onReload}:{source:SourceSummar
  const base={kind:source.kind,entityId:source.entityId,expectedVersionNumber:baseVersion};
  const list=rows.data?.catalogVersionPlacements??[];
  const inputs=()=>list.map((row,index)=>({clientKey:`p${index}`,placementId:row.placementId,role:row.role,childKind:row.childKind,childEntityId:row.childEntityId,childVersionNumber:row.childVersionNumber,dayOffset:row.dayOffset,fromKey:row.fromPlacementId?`p${list.findIndex(other=>other.placementId===row.fromPlacementId)}`:null,toKey:row.toPlacementId?`p${list.findIndex(other=>other.placementId===row.toPlacementId)}`:null,fields:row.fields.map(field=>({fieldKey:field.fieldKey,adoptedVersionNumber:field.adoptedVersionNumber,sourceFieldPath:field.sourceFieldPath,hasOverride:field.hasOverride,...(field.hasOverride?{overrideValue:field.overrideValue}:{})}))}));
- return <DatasetCard className="mt-4 grid gap-3 p-4"><h2 className="font-semibold">원본 내용 · 기준 버전 {baseVersion}</h2><Link to={`/dataset/versions?kind=${source.kind}&id=${source.entityId}&version=${baseVersion}`}>이 저장 버전의 고정 구성 조회</Link>
+ return <DatasetCard className="mt-4 grid gap-3 p-4"><h2 className="font-semibold">원본 내용 · 기준 버전 {baseVersion}</h2><UsageLink kind={source.kind} id={source.entityId}/><Link to={`/dataset/versions?kind=${source.kind}&id=${source.entityId}&version=${baseVersion}`}>이 저장 버전의 고정 구성 조회</Link>
   {source.kind==='PLACE'||source.kind==='REGION'?<Link to={source.kind==='PLACE'?`/dataset/places/${source.entityId}/edit`:'/dataset/places?tab=regions'}>장소·지역 상세 편집</Link>:null}<p className="text-sm">입력 초안은 자동 반영되지 않습니다. 다른 직원이 수정했다면 기준을 다시 조회해주세요.</p><DatasetButton disabled={disabled} onClick={onReload}>저장 기준 다시 불러오기 · 초안 초기화</DatasetButton>
   <label>이름<input aria-label="원본 이름" className={datasetControlClass} value={name} onChange={event=>setName(event.target.value)}/></label>
   {source.kind==='ELEMENT'?<><label>시간 설명<input aria-label="시간 설명" className={datasetControlClass} value={duration} onChange={event=>setDuration(event.target.value)}/></label><label>비용 설명<input aria-label="비용 설명" className={datasetControlClass} value={cost} onChange={event=>setCost(event.target.value)}/></label></>:null}

@@ -1,0 +1,12 @@
+import {z} from 'zod';
+import {gql,useQuery} from '@apollo/client';
+import type {CatalogUsageReport,UsageOwner,UsageOccurrence} from '@tour/validation';
+export const CATALOG_USAGE=gql`query CatalogUsageReport($input:JSON!){catalogUsageReport(input:$input)}`;
+export function useCatalogUsage(input:{kind:string;entityId:string;targetVersion?:number}|null){return useQuery<{catalogUsageReport:CatalogUsageReport}>(CATALOG_USAGE,{variables:{input},skip:!input,fetchPolicy:'network-only',notifyOnNetworkStatusChange:true});}
+export interface UsageFilters {search:string;scope:string;kind:string;connection:string;difference:string;override:string;selectedOnly:boolean;page:number;selected:string[];active:string|null;basis:string|null;scroll:number;}
+export const defaultUsageFilters:UsageFilters={search:'',scope:'',kind:'',connection:'',difference:'',override:'',selectedOnly:false,page:1,selected:[],active:null,basis:null,scroll:0};
+export function filterUsageOccurrences(owner:UsageOwner,f:UsageFilters){return owner.occurrences.filter(o=>(!f.connection||(f.connection==='DIRECT')===o.direct)&&(!f.difference||(f.difference==='VERSION'?o.versionDifferent:f.difference==='VALUE'?o.valueDifferent:!o.versionDifferent&&!o.valueDifferent&&!o.fields?.some(f=>f.valueDifferent===null)&&!o.issues?.length))&&(!f.override||(f.override==='YES')===o.hasOverride));}
+export function filterUsageOwners(owners:UsageOwner[],f:UsageFilters):UsageOwner[]{return owners.filter(o=>(!f.scope||o.scope===f.scope)&&(!f.kind||o.kind===f.kind)&&(!f.search||[o.name,o.id,...o.occurrences.flatMap(x=>x.labels)].join(' ').toLowerCase().includes(f.search.toLowerCase()))).map(o=>({...o,occurrences:filterUsageOccurrences(o,f)})).filter(o=>o.occurrences.length&&(!f.selectedOnly||o.occurrences.some(x=>f.selected.includes(JSON.stringify([o.key,x.key])))));}
+export function selectedUsage(owners:UsageOwner[],keys:string[]):Array<{owner:UsageOwner;occurrence:UsageOccurrence}>{return owners.filter(owner=>!owner.readOnly).flatMap(owner=>owner.occurrences.filter(x=>keys.includes(JSON.stringify([owner.key,x.key]))).map(occurrence=>({owner,occurrence})));}
+
+export const usageFiltersSchema=z.object({search:z.string(),scope:z.string(),kind:z.string(),connection:z.string(),difference:z.string(),override:z.string(),selectedOnly:z.boolean(),page:z.number().int().positive(),selected:z.array(z.string()),active:z.string().nullable(),basis:z.string().nullable(),scroll:z.number().nonnegative()});

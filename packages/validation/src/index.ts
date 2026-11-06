@@ -79,3 +79,4 @@ export * from "./catalog-journey-edit";
 export * from './catalog-journey-analysis';
 
 export * from './catalog-journey-movement';
+export * from './catalog-usage';

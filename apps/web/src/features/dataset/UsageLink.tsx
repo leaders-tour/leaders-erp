@@ -1,0 +1,2 @@
+import {Link} from 'react-router-dom';
+export function UsageLink({kind,id,version}:{kind:string;id:string;version?:number|null}){return <Link className="inline-flex min-h-11 items-center rounded-lg border border-violet-200 bg-white px-3 text-sm font-medium text-violet-700 hover:bg-violet-50 focus-visible:outline focus-visible:outline-2" to={`/dataset/usage?${new URLSearchParams({kind,id,...(version?{version:String(version)}:{})})}`}>사용처·변경 차이</Link>;}

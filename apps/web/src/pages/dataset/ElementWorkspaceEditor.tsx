@@ -1,3 +1,4 @@
+import {UsageLink} from '../../features/dataset/UsageLink';
 import {z} from 'zod';
 import {useEditorSession} from '../../features/dataset/editor-session';
 import {elementPlaceReturn,elementPath,elementTrail} from '../../features/dataset/element-navigation';
@@ -68,7 +69,7 @@ export function ElementWorkspaceEditor({ source, onBack, onSaved,onStatusChanged
         <p className="mt-2 text-sm text-slate-500">{source ? `${source.code} · 기준 버전 ${draft.expectedVersionNumber ?? '미기록'}` : '최소 행동 하나를 새 원본으로 등록합니다.'} · 기존 일정은 자동 변경하지 않습니다.</p>
       </div>
       <DatasetButton disabled={commands.loading} onClick={onBack}>{backLabel}</DatasetButton>
-    </header>
+    {source&&<UsageLink kind="ELEMENT" id={source.id}/>}</header>
     <div className="flex flex-wrap items-center gap-3">
       <DatasetButton variant={editorTab==='BASIC'?'primary':'outline'} aria-pressed={editorTab==='BASIC'} onClick={()=>setEditorTab('BASIC')}>기본 설정</DatasetButton><DatasetButton variant={editorTab==='OPERATIONS'?'primary':'outline'} aria-pressed={editorTab==='OPERATIONS'} onClick={()=>setEditorTab('OPERATIONS')}>운영조건</DatasetButton>
           {onRules&&<DatasetButton disabled={commands.loading} onClick={()=>{sessionStorage.setItem(storageKey,JSON.stringify(draft));onRules();}}>문구 조건 · 초안 유지</DatasetButton>}
