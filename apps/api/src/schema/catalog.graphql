@@ -910,6 +910,7 @@ extend type Query {
  catalogBlockLegacyPreview(input:JSON!): JSON!
  catalogJourneyUses(journeyId:ID!): JSON!
  catalogJourneyAnalysis(input: JSON!): JSON!
+ catalogJourneyMovementOptions(input:JSON!): JSON!
  catalogJourneyTimePreview(input:JSON!): JSON!
  catalogJourneyWorkspace(input:JSON!): JSON!
  catalogBlockAnalysis(input:JSON!): JSON!

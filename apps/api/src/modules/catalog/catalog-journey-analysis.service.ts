@@ -1,6 +1,6 @@
 import type {Prisma} from '@prisma/client';
 import {z} from 'zod';
-import {blockTimeSchema,blockCivilMinute,projectJourneyTime,journeyTimeSchema,calculateJourney,newJourneyAnalysis,journeyAnalysisSchema,journeyDayDate,previewOperations,newOperationTrial,blockOperationContextsFromNodes,inspectBlockResources,resolveBlockTime,type JourneyAnalysisBlock,type BlockAnalysisNode} from '@tour/validation';
+import {blockTimeSchema,blockCivilMinute,projectJourneyTime,journeyTimeSchema,calculateJourney,newJourneyAnalysis,journeyAnalysisSchema,journeyDayDate,previewOperations,newOperationTrial,blockOperationContextsFromNodes,inspectBlockResources,resolveBlockTime,type JourneyAnalysisBlock,type BlockAnalysisNode,journeyConnectionReview,journeyConnectionSchema} from '@tour/validation';
 import {CatalogPinnedService} from './catalog-pinned.service';
 import {journeyDraftTree} from './catalog-journey-edit.service';
 import {CatalogUseService,catalogUseValuesSchema} from './catalog-use.service';
@@ -18,9 +18,9 @@ export async function journeyAnalysisFromTree(db:Prisma.TransactionClient,tree:T
   const facts:Array<{id:string;version:number;name:string}>=[];
   function references(values:unknown[]){for(const value of values){if(!value||typeof value!=='object')continue;const r=value as {referenceKind?:string;referenceEntityId?:string;referenceVersionNumber?:number;content?:Record<string,unknown>;references?:unknown[]};if(r.referenceKind==='PLACE'&&r.referenceEntityId&&r.referenceVersionNumber&&typeof r.content?.name==='string')facts.push({id:r.referenceEntityId,version:r.referenceVersionNumber,name:r.content.name});references(r.references??[]);}}
   references(root.references);for(const n of branch)references(n.references);if(nodes[0])nodes[0]={...nodes[0],content:{...nodes[0].content,blockPlaceFacts:facts}};
-  for(const node of nodes){const source=branch.find(n=>JSON.stringify(n.placementPath.slice(1))===JSON.stringify(node.path)),event=definition.events.find(e=>e.placementKey===node.path[0]),movement=definition.movement?.links.find(l=>l.executionId===event?.executionId);let ref=source?.references.find(r=>(r as {referenceKind?:string}).referenceKind==='ROUTE') as {referenceEntityId:string;referenceVersionNumber:number;content?:{averageDistanceKm?:number;averageTravelHours?:number}}|undefined;
+  for(const node of nodes){const source=branch.find(n=>JSON.stringify(n.placementPath.slice(1))===JSON.stringify(node.path)),event=definition.events.find(e=>e.placementKey===node.path[0]),movement=definition.movement?.links.find(l=>l.executionId===event?.executionId)??(Array.isArray(root.content.journeyConnections)?root.content.journeyConnections.map(v=>journeyConnectionSchema.parse(v)).find(l=>l.executionId===event?.executionId):undefined);let ref=source?.references.find(r=>(r as {referenceKind?:string}).referenceKind==='ROUTE') as {referenceEntityId:string;referenceVersionNumber:number;content?:{averageDistanceKm?:number;averageTravelHours?:number}}|undefined;
    if(movement){const r=await db.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:'ROUTE',sourceEntityId:movement.estimate.routeId,number:movement.estimate.routeVersion}}});ref=r?{referenceEntityId:r.sourceEntityId,referenceVersionNumber:r.number,content:r.content as {averageDistanceKm?:number;averageTravelHours?:number}}:undefined;}
-   if(ref)node.route={id:ref.referenceEntityId,version:ref.referenceVersionNumber,distanceKm:ref.content?.averageDistanceKm??null,durationMinutes:movement?.chosenMinutes??(ref.content?.averageTravelHours===undefined?null:ref.content.averageTravelHours*60)};
+   if(ref)node.route={id:ref.referenceEntityId,version:ref.referenceVersionNumber,distanceKm:movement&&'distance' in movement?movement.distance?.km??null:ref.content?.averageDistanceKm??null,durationMinutes:movement?.chosenMinutes??(ref.content?.averageTravelHours===undefined?null:ref.content.averageTravelHours*60)};
   }
   let resourceChecks:JourneyAnalysisBlock['resourceChecks']=[];
   if(use&&plan&&definition.resources?.items.some(i=>i.kind!=='COMMON_COST'))try{resourceChecks=buildBlockResourceContext(definition,plan.resourceBindings??[],use.resources,plan.bindings,tree.nodes,[root.placementId!],use.basisDate,root.absoluteDayOffset,false)?.checks??[];}catch(e){pending.push({state:'PENDING',code:'RESOURCES',message:(e as Error).message,path:[root.placementId!]});}
@@ -36,6 +36,7 @@ export async function journeyAnalysisFromTree(db:Prisma.TransactionClient,tree:T
   }catch(e){pending.push({state:'PENDING',code:'SHIFTED_CONTEXT',message:'배치 시각 변경 후 조·자원·현지 달력 범위를 검토해주세요. '+(e as Error).message,path:[b.key]});}
  }
  const report=calculateJourney(time,blocks,config,use?.members??[],use?.basisDate??null);
+ const {journeyMovementEvents,journeyConnections}=await import('./catalog-journey-movement-context');const movementEvents=journeyMovementEvents(tree,report,use,true);for(const link of journeyConnections(tree))for(const message of journeyConnectionReview(link,movementEvents))pending.push({state:'ERROR',code:'JOURNEY_CONNECTION',message,path:[link.fromPath[0],link.placementKey]});
  for(const n of tree.nodes.filter(n=>n.kind==='BLOCK'&&n.placementPath.length===1)){if(n.fields.some(f=>f.fieldKey==='COST'&&f.hasOverride)){report.summary.complete=false;pending.push({state:'PENDING',code:'BLOCK_PACKAGE_COST',message:'블록 패키지 원가와 하위 원가의 포함 관계를 확인해주세요. 현재 합계는 확인분 소계입니다.',path:n.placementPath});}const text=n.fields.find(f=>f.fieldKey==='CUSTOMER_TEXT'&&f.hasOverride);if(text){for(const e of report.events.filter(e=>e.path[0]===n.placementId)){e.proposal=null;}pending.push({state:'PENDING',code:'BLOCK_CUSTOMER_TEXT',message:'블록 단위 저장 문구가 있습니다. 원래 문구를 유지하며 내부 제안의 적용 범위를 확인해주세요.',path:n.placementPath});}}
  for(const issue of tree.issues)pending.push({state:'PENDING',code:issue.code,message:issue.message,path:issue.placementPath});
  for(const row of use?.overrides??[]){const event=report.events.find(e=>JSON.stringify(e.path)===JSON.stringify(row.placementPath));if(event&&Object.hasOwn(row,'customerText'))event.currentText=row.customerText??'';if(row.startAt!==undefined||row.memberIds!==undefined||row.resourceIds!==undefined)pending.push({state:'PENDING',code:'LEGACY_OVERRIDE',message:'기존 사용본의 시각·참여·자원 개별값은 내부 편집으로 옮겨 통합 계산을 확인해주세요.',path:row.placementPath});}
@@ -44,10 +45,11 @@ export async function journeyAnalysisFromTree(db:Prisma.TransactionClient,tree:T
  return report;
 }
 const query=z.object({journeyId:z.string().min(1).max(191),version:z.number().int().positive(),draft:z.unknown().optional(),useId:z.string().optional(),expectedRevision:z.number().int().positive().optional(),use:z.unknown().optional()}).strict();
-export async function previewJourneyAnalysis(db:Prisma.TransactionClient,raw:unknown,actor:CatalogResolvedActor){
+export async function journeyPreviewContext(db:Prisma.TransactionClient,raw:unknown,actor:CatalogResolvedActor){
  const input=query.parse(raw);let tree=await new CatalogPinnedService(db).resolve('JOURNEY',input.journeyId,input.version),use:JourneyAnalysisUse|undefined;
  if(input.useId){const root=await new CatalogUseService(db).get(input.useId,undefined,actor);if(root.sourceEntityId!==input.journeyId||root.revision.baseVersionNumber!==input.version||root.currentRevisionNumber!==input.expectedRevision)throw new DomainError('CONFLICT','사용본 기준이 바뀌었습니다. 다시 비교해주세요.');const saved=root.revision.snapshot as unknown as {tree:Tree;input:unknown};tree=saved.tree;use=catalogUseValuesSchema.parse(input.use??saved.input) as JourneyAnalysisUse;}
  else if(input.use)throw new DomainError('VALIDATION_FAILED','실제 멤버 계산은 접근 가능한 사용본에서 실행해주세요.');
  if(input.draft!==undefined)tree=(await journeyDraftTree(db,input.journeyId,input.version,input.draft,tree)).tree;
- return journeyAnalysisFromTree(db,tree,use);
+ return {tree,use};
 }
+export async function previewJourneyAnalysis(db:Prisma.TransactionClient,raw:unknown,actor:CatalogResolvedActor){const {tree,use}=await journeyPreviewContext(db,raw,actor);return journeyAnalysisFromTree(db,tree,use);}

@@ -17,6 +17,7 @@ export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown
  if(old.some(p=>p.role!=='JOURNEY_BLOCK')||d.placements.some(p=>p.role!=='JOURNEY_BLOCK'||p.childKind!=='BLOCK'))throw new DomainError('REVIEW_REQUIRED','연결 이동 등 기존 별도 구성은 해당 편집 단계에서 검토해주세요.');
  if(old.some(p=>!d.placements.some(n=>n.placementId===p.placementId)&&!d.excludedPlacementIds.includes(p.placementId)))throw new DomainError('REVIEW_REQUIRED','제외할 배치를 명시적으로 확인해주세요.');
  if(d.placements.some(p=>p.placementId&&!old.some(o=>o.placementId===p.placementId)&&!options.previousTree?.nodes.some(n=>n.placementPath.length===1&&n.placementId===p.placementId)))throw new DomainError('VALIDATION_FAILED','다른 여정의 배치 ID를 사용할 수 없습니다.');
+ const editAliases=new Map<string,string>();for(const p of d.placements){editAliases.set(p.clientKey,p.clientKey);if(p.placementId)editAliases.set(p.placementId,p.clientKey);}const remapLink=(l:NonNullable<typeof d.blockEdits>[number]['connections'][number])=>({...l,fromPath:[editAliases.get(l.fromPath[0])??l.fromPath[0],l.fromPath[1]] as [string,string],toPath:[editAliases.get(l.toPath[0])??l.toPath[0],l.toPath[1]] as [string,string]});d.blockEdits=d.blockEdits?.map(e=>({...e,placementKey:editAliases.get(e.placementKey)??e.placementKey,connections:e.connections.map(remapLink)}));
  if(d.analysis===undefined)d.analysis=journeyAnalysisSchema.parse(baseTree.nodes[0]?.content.journeyAnalysis??newJourneyAnalysis());
  const blocks=[];
  for(const p of d.placements){
@@ -29,19 +30,20 @@ export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown
   if((!previous||replaced)&&!retainedUse&&(!child||child.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY'))throw new DomainError('REVIEW_REQUIRED','사용 준비·사용 중인 블록을 선택해주세요.');
   const tree=await new CatalogPinnedService(tx).resolve('BLOCK',p.childEntityId,p.childVersionNumber),root=tree.nodes.find(n=>!n.placementPath.length)!;
   const local:JourneyBlockEdit|undefined=d.blockEdits?.find(e=>e.placementKey===p.clientKey||e.placementKey===p.placementId);
-  let chosen=root;
+  let chosen=root,movementTree=tree;
   if(local){const branch={...baseTree,nodes:[baseTree.nodes[0]!,{...root,placementId:p.clientKey,placementPath:[p.clientKey],absoluteDayOffset:p.dayOffset},...tree.nodes.filter(n=>n.placementPath.length).map(n=>({...n,placementPath:[p.clientKey,...n.placementPath]}))]},previous={...(options.previousTree??baseTree),nodes:(options.previousTree??baseTree).nodes.map(n=>n.placementPath[0]===p.placementId?{...n,placementPath:[p.clientKey,...n.placementPath.slice(1)],placementId:n.placementPath.length===1?p.clientKey:n.placementId}:n)},effective=await applyJourneyEdits(tx,branch,[{...local,placementKey:p.clientKey}],true,previous.nodes.some(n=>n.placementPath[0]===p.clientKey&&n.placementPath.length===1)?previous:branch);
-   chosen=effective.nodes.find(n=>n.kind==='BLOCK')!;const normalized=journeyBlockEditsSchema.parse(effective.nodes[0]!.content.journeyBlockEdits)[0]!;d.blockEdits=d.blockEdits!.map(e=>e===local?normalized:e);
+   movementTree=effective;chosen=effective.nodes.find(n=>n.kind==='BLOCK')!;const normalized=journeyBlockEditsSchema.parse(effective.nodes[0]!.content.journeyBlockEdits)[0]!;d.blockEdits=d.blockEdits!.map(e=>e===local?normalized:e);
   }
   const time=blockTimeSchema.safeParse(chosen.content.blockTime);
   if(!tree.complete||!time.success)throw new DomainError('REVIEW_REQUIRED','고정 구성과 구조화 시간표가 있는 블록을 선택해주세요.');
   if(p.fields.some(f=>['START_TIME','DURATION','PARTICIPANTS','RESOURCES'].includes(f.fieldKey)&&(f.hasOverride||f.adoptedVersionNumber!==null)))throw new DomainError('REVIEW_REQUIRED','기존 배치의 시간·참여 개별값은 내부 사용본 편집에서 검토해주세요.');
-  blocks.push({key:p.clientKey,name:String(chosen.content.name),dayOffset:p.dayOffset,dayCount:time.data.dayCount,definition:time.data,clockLocked:tree.nodes.some(n=>blockSourceClockLocked(n.content))});
+  blocks.push({key:p.clientKey,name:String(chosen.content.name),dayOffset:p.dayOffset,dayCount:time.data.dayCount,definition:time.data,movementKeys:movementTree.nodes.filter(n=>n.kind==='ELEMENT'&&n.placementPath.length===(local?2:1)&&(n.content.elementDefinition as {type?:string}|undefined)?.type==='MOVEMENT').map(n=>n.placementId!),clockLocked:tree.nodes.some(n=>blockSourceClockLocked(n.content))});
  }
  if(d.blockEdits?.some(e=>!d.placements.some(p=>p.clientKey===e.placementKey||p.placementId===e.placementKey)))throw new DomainError('VALIDATION_FAILED','제외·교체한 블록의 이전 내부 편집을 함께 정리해주세요.');
  const aliases=new Map<string,string>();for(const p of d.placements){aliases.set(p.clientKey,p.clientKey);if(p.placementId)aliases.set(p.placementId,p.clientKey);}
  d.definition.entries=d.definition.entries.map(e=>({...e,placementKey:aliases.get(e.placementKey)??e.placementKey,anchorKey:e.anchorKey?(aliases.get(e.anchorKey)??e.anchorKey):null}));
  const report=projectJourneyTime(d.definition,blocks);
+ const {assertJourneyConnections}=await import('./catalog-journey-movement.service');await assertJourneyConnections(tx,d.blockEdits??[],blocks,report,journeyBlockEditsSchema.parse((options.previousTree??baseTree).nodes[0]?.content.journeyBlockEdits??[]).flatMap(e=>e.connections.map(remapLink)));
  return {data:d,report};
 }
 export async function saveJourneyTime(tx:Prisma.TransactionClient,raw:unknown){
