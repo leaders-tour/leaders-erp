@@ -76,7 +76,12 @@ try{
   await assert.rejects(()=>catalogPerformance(tx,{entityId,version:999999},actor),/버전이 없습니다/);
   await assert.rejects(()=>catalogPerformance(tx,{entityId,from:'2026-02-30'},actor),/조회 기간/);
   const paths=['first','repeat'];
-  await revision(u.id,4,paths.map(path=>makeNode(entityId,v2,[path])),true,{
+  const planNodes=paths.map((path,i)=>({...makeNode(entityId,v2,[path]),
+   content:{name,elementDefinition:{type:i===0?'EXPERIENCE':'MEAL'}},
+   references:i===0?[{fieldPath:'elementDefinition.fields.startLocation',referenceKind:'PLACE',referenceEntityId:'frozen-place',
+    referenceVersionNumber:2,content:{name:'고정 장소'}}]:[],
+  }));
+  await revision(u.id,4,planNodes,true,{
    input:{mode:'LIVE',draftState:'READY',basisDate:'2026-10-03',timeZone:'Asia/Seoul'},
    executions:paths.map(placement=>({placementPath:[placement],executionId:hash(placement)})),
    blockTime:{schemaVersion:1,dayCount:2,timezone:'Asia/Seoul',baseDate:null,
@@ -88,6 +93,26 @@ try{
   assert.deepEqual([scheduled.execution.planned,scheduled.execution.statuses.AWAITING_SOURCE,scheduled.execution.statuses.MISSING],[2,2,0]);
   assert.equal(scheduled.execution.sourceState,'UNINTEGRATED');
   assert.equal(scheduled.execution.actualAverage,null);
+  const scopedInput={entityId,version:v2,from:'2026-10-03',to:'2026-10-03',zone:'Asia/Seoul'};
+  const selected=await catalogPerformance(tx,{...scopedInput,executionType:'EXPERIENCE',placeId:'frozen-place',participation:'UNKNOWN'},actor);
+  assert.equal(selected.execution.planned,1);
+  const row=selected.execution.records.rows[0]!;
+  assert.deepEqual([row.useId,row.revision,row.elementVersion,row.placementPath,row.actual,row.plannedMinutes],
+   [u.id,4,v2,['first'],null,60]);
+  assert.deepEqual(row.places,[{id:'frozen-place',name:'고정 장소',version:2}]);
+  assert.deepEqual(selected.execution.options.types,['EXPERIENCE','MEAL']);
+  const outcomeOnly=await catalogPerformance(tx,{...scopedInput,evidenceSource:'OUTCOME'},actor);
+  assert.deepEqual([outcomeOnly.execution.planned,outcomeOnly.execution.sourceState],[0,'UNINTEGRATED']);
+  assert.deepEqual(outcomeOnly.usage,scheduled.usage);
+  const list=await catalogPerformance(tx,{...scopedInput,executionList:'UNABLE'},actor);
+  assert.equal(list.execution.records.total,0);
+  assert.equal(list.execution.planned,2);
+  const publishedBefore=await tx.confirmationDocument.findUniqueOrThrow({where:{id:proof.id}});
+  await tx.catalogElement.update({where:{id:entityId},data:{customerText:'새 원본 문구',durationText:'75분'}});
+  await new CatalogVersionService(tx).capture({kind:'ELEMENT',entityId,expectedVersionNumber:v2,reason:'P11.3 기존 근거 보호 검증'});
+  const rerun=await catalogPerformance(tx,scopedInput,actor);
+  assert.deepEqual(rerun.execution,scheduled.execution);
+  assert.deepEqual(await tx.confirmationDocument.findUniqueOrThrow({where:{id:proof.id}}),publishedBefore);
   const nextDay=await catalogPerformance(tx,{entityId,version:v2,from:'2026-10-04',to:'2026-10-04',zone:'Asia/Seoul'},actor);
   assert.equal(nextDay.execution.planned,0);
   await revision(u.id,5,[makeNode(entityId,v2,['first'])],false);
@@ -107,5 +132,5 @@ try{
  assert.notEqual(result.documents.metric.state,'FAILED',JSON.stringify(result.documents.metric));
  assert.deepEqual(await counts(),before);
  console.log(JSON.stringify({fixtureElementId:example.entityId,fixtureVersion:example.versionNumber,fixtureName:result.target.name,uses:result.usage.metric,documents:result.documents.metric}));
- console.log('PASS historical revisions, repeated placements, authorized scope, date boundaries, exact IDs, document trace, planned execution date and overnight dedup, distinct metric states and rollback');
+ console.log('PASS historical revisions, repeated placements, authorized scope, date boundaries, exact IDs, document trace, planned execution date, detail filters and frozen evidence, distinct metric states and rollback');
 }finally{await db.$disconnect();}

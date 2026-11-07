@@ -38,6 +38,25 @@ describe('실행 결과와 집계 분모',()=>{
   expect(missingFeed).toMatchObject({sourceState:'UNINTEGRATED',overruns:null,unable:null,statuses:{MISSING:0,AWAITING_SOURCE:6}});
  });
 
+ it('기록 필터와 페이지는 분모를 유지하고 실행 조건은 집계를 좁힌다',()=>{
+  const places=[{id:'p1',name:'고정 장소',version:2}];
+  const plans=Array.from({length:8},(_,i)=>({...plan(i),metadata:{elementVersion:2,placementPath:[String(i)],
+   useName:'고정 사용본',type:i===7?'MEAL':'EXPERIENCE',places:i===7?[]:places}}));
+  const feed=[{...outcome(0),actualStart:iso(start+5),actualEnd:iso(end+20)},
+   {...outcome(7,'UNABLE'),reason:'시설 운영 중단'}];
+  const second=summarizeExecutionPerformance(plans,now,feed,0,0,{executionPage:2});
+  expect(second.records).toMatchObject({total:8,page:2,pages:2});
+  expect(second.records.rows).toHaveLength(2);
+  const delay=summarizeExecutionPerformance(plans,now,feed,0,0,{executionList:'DELAY'});
+  expect(delay).toMatchObject({planned:8,outcomeSamples:2,timeSamples:1,unable:1,records:{total:1}});
+  expect(delay.records.rows[0]).toMatchObject({executionId:'0',placementPath:['0'],durationDelta:15,startDelta:5,
+   places,actual:{minutes:75,participants:1}});
+  const activity=summarizeExecutionPerformance(plans,now,feed,0,0,{executionType:'EXPERIENCE',placeId:'p1',participation:'ASSIGNED',evidenceSource:'OUTCOME'});
+  expect(activity).toMatchObject({planned:1,outcomeSamples:1,unable:0,records:{total:1}});
+  const disconnected=summarizeExecutionPerformance(plans,now,null,0,0,{evidenceSource:'OUTCOME'});
+  expect(disconnected).toMatchObject({planned:0,sourceState:'UNINTEGRATED',actualAverage:null,records:{total:0}});
+ });
+
  it('예정 종료가 미정이어도 확인된 수행은 불가율 분모에 포함한다',()=>{
   const report=summarizeExecutionPerformance([{...plan(0),end:null},{...plan(1),end:null}],now,[
    {...outcome(0),actualStart:iso(start),actualEnd:iso(end)},

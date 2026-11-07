@@ -1,6 +1,6 @@
 import type {Prisma} from '@prisma/client';
 import {
- catalogPerformanceInput, historyDateRange, type CatalogPerformanceMetric, type CatalogPerformanceReport,
+ catalogPerformanceInput, elementActionTypeSchema, historyDateRange, setSourceMinutes, type CatalogPerformanceMetric, type CatalogPerformanceReport,
 } from '@tour/validation';
 import {z} from 'zod';
 import {DomainError} from '../../lib/errors';
@@ -11,9 +11,14 @@ import {catalogPolicy} from './catalog-policy';
 import {canonical,hash} from './catalog-version.service';
 
 const pageSize=10;
+const placeReference=z.object({
+ referenceKind:z.literal('PLACE'),fieldPath:z.enum(['defaultPlaceId','elementDefinition.fields.startLocation','elementDefinition.fields.endLocation']),
+ referenceEntityId:z.string(),referenceVersionNumber:z.number().int().positive(),content:z.object({name:z.string().min(1)}),
+});
 const node=z.object({
  kind:z.string(),entityId:z.string(),versionNumber:z.number().int().positive(),
- placementPath:z.array(z.string()),content:z.object({name:z.string().optional()}),
+ placementPath:z.array(z.string()),content:z.object({name:z.string().optional(),composition:z.string().optional(),elementDefinition:z.unknown(),defaultPlaceId:z.unknown()}),
+ references:z.array(z.unknown()).default([]),
 });
 const treeSchema=z.object({nodes:z.array(node).min(1),issues:z.array(z.object({code:z.string()}))});
 const useSnapshot=z.object({tree:treeSchema});
@@ -40,7 +45,7 @@ function inRange(date:Date,range:DateRange){
  return (!range.gte||date>=range.gte)&&(!range.lt||date<range.lt);
 }
 
-async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateRange,limit:number,nodeLimit:number):Promise<{usage:Usage;execution:CatalogPerformanceReport['execution']}>{
+async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateRange,limit:number,nodeLimit:number,now:number):Promise<{usage:Usage;execution:CatalogPerformanceReport['execution']}>{
  const empty={page:1,pages:1,rows:[]};
  const uses=await tx.catalogRootUse.findMany({
   where:{currentRevisionNumber:{not:null},...(actor.role==='ADMIN'?{}:{ownerEmployeeId:actor.employeeId??'NONE'})},
@@ -71,7 +76,19 @@ async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateR
    const {createdAt}=use;
    const selected=elements.filter(n=>scope.version===undefined||n.versionNumber===scope.version);
    if(selected.length&&use.currentRevisionNumber===revision.number){
-    const result=readExecutionPlans(revision.snapshot,revision.useId,revision.number,revision.sourceKind,selected.map(n=>n.placementPath));
+    const metadata=new Map(selected.map(node=>{
+     const definition=z.object({type:elementActionTypeSchema}).safeParse(node.content.elementDefinition);
+     const places=new Map<string,{id:string;name:string;version:number}>();
+     for(const raw of node.references){
+      const ref=placeReference.safeParse(raw);
+      if(!ref.success)continue;
+      const {referenceEntityId:id,referenceVersionNumber:version,content:{name}}=ref.data;
+      places.set(id,{id,name,version});
+     }
+     return [JSON.stringify(node.placementPath),{elementVersion:node.versionNumber,placementPath:node.placementPath,useName:root.content.name??'저장 사용본',
+      type:node.content.composition==='SET'?'SET':definition.success?definition.data.type:null,places:[...places.values()]}];
+    }));
+    const result=readExecutionPlans(revision.snapshot,revision.useId,revision.number,revision.sourceKind,selected.map(n=>n.placementPath),metadata);
     for(const plan of result.plans)if(inRange(new Date(plan.start*60000),range))plans.push(plan);
     unconfirmed+=result.unconfirmed;
     excluded+=result.excluded;
@@ -87,7 +104,7 @@ async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateR
     revision:revision.number,matchingRevisions:(row?.matchingRevisions??0)+1,placements:selected.length});
   }
  }
- const execution=summarizeExecutionPerformance(plans,Date.now()/60000,null,unconfirmed,excluded);
+ const execution=summarizeExecutionPerformance(plans,now/60000,null,unconfirmed,excluded,scope);
  if(!found.size){
   if(unchecked)return {execution,usage:{...empty,metric:status('MISSING_DATA','고정 배치가 없는 기존 구성이 있어 선택 범위의 건수를 확인할 수 없습니다.')}};
   return {execution,usage:{...empty,metric:hasElement||!hasInRange?status('FILTER_EMPTY','선택한 기간·버전에 해당하는 사용본이 없습니다.')
@@ -159,10 +176,18 @@ export async function catalogPerformance(tx:Tx,raw:unknown,actor:CatalogResolved
  const source=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId:scope.entityId}},select:{currentVersionNumber:true}});
  const versions=(await tx.catalogContentVersion.findMany({where:{sourceKind:'ELEMENT',sourceEntityId:scope.entityId},select:{number:true},orderBy:{number:'desc'}})).map(row=>row.number);
  if(scope.version!==undefined&&!versions.includes(scope.version))throw new DomainError('NOT_FOUND','선택한 일정요소 버전이 없습니다.');
+ const baselineVersion=scope.version??(versions.length===1?versions[0]:undefined);
+ const baselineContent=baselineVersion===undefined?null:await tx.catalogContentVersion.findUnique({
+  where:{sourceKind_sourceEntityId_number:{sourceKind:'ELEMENT',sourceEntityId:scope.entityId,number:baselineVersion}},select:{content:true},
+ });
+ const minutes=baselineContent?.content&&typeof baselineContent.content==='object'&&!Array.isArray(baselineContent.content)
+  ?setSourceMinutes({path:[],content:baselineContent.content}):null;
+ const baseline=minutes!==null&&baselineVersion!==undefined?{version:baselineVersion,minutes}:null;
+ const now=Date.now();
  const range=historyDateRange(scope.from,scope.to,scope.zone);
  const noVersion=status('MISSING_DATA','이 요소의 고정 원본 버전이 없습니다.');
  const [{usage,execution},documents]=await Promise.all([
-  versions.length?readUses(tx,scope,actor,range,policy.maxReadNodes,policy.maxReadNodes*policy.maxDepth)
+  versions.length?readUses(tx,scope,actor,range,policy.maxReadNodes,policy.maxReadNodes*policy.maxDepth,now)
    .catch(()=>({usage:{metric:status('FAILED','저장 사용본의 고정 구성을 읽지 못했습니다.'),page:1,pages:1,rows:[]},execution:emptyExecution('FAILED')})):
    {usage:{metric:noVersion,page:1,pages:1,rows:[]},execution:emptyExecution('MISSING_DATA')},
   versions.length?readDocuments(tx,scope,actor,range,policy.maxReadNodes)
@@ -171,7 +196,7 @@ export async function catalogPerformance(tx:Tx,raw:unknown,actor:CatalogResolved
  ]);
  return {
   target:{id:scope.entityId,name:element.name,currentVersion:source?.currentVersionNumber??null,versions},
-  usage,documents,execution,
+  usage,documents,execution,baseline,asOf:new Date(now).toISOString(),
   external:{
    estimate:status('UNINTEGRATED','견적 버전과 일정요소의 연결이 확인되지 않았습니다.'),
    contract:status('UNINTEGRATED','계약과 당시 일정 버전의 연결이 확인되지 않았습니다.'),

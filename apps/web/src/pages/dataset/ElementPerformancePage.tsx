@@ -1,9 +1,10 @@
 import {gql,useQuery} from '@apollo/client';
-import {useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {
- catalogPerformanceInput,performanceStatusLabels,type CatalogExecutionPerformance,type CatalogPerformanceMetric,type CatalogPerformanceReport,
+ catalogPerformanceInput,ELEMENT_ACTION_TYPES,performanceStatusLabels,type CatalogPerformanceInput,type CatalogExecutionPerformance,type CatalogPerformanceMetric,type CatalogPerformanceReport,
 } from '@tour/validation';
+import {ElementExecutionRecords,executionStatuses} from './ElementExecutionRecords';
 import type {ElementWorkspaceRow} from '../../features/dataset/element-workspace';
 import {DatasetButton,DatasetPageHeader,datasetControlClass} from '../../features/dataset/ui';
 
@@ -14,7 +15,10 @@ const link='inline-flex min-h-11 items-center font-medium text-violet-700 underl
 const zones={
  'Asia/Ulaanbaatar':'울란바토르', 'Asia/Hovd':'홉드', 'Asia/Seoul':'서울', UTC:'UTC',
 } as const;
-type Filters={version:string;from:string;to:string;zone:string};
+type Filters={version:string;from:string;to:string;zone:string;executionType:string;placeId:string;participation:string;evidenceSource:string};
+const executionParams={executionType:'metricType',placeId:'metricPlace',participation:'metricParticipation',evidenceSource:'metricSource'} as const;
+const typeLabel=(type:string)=>type==='SET'?'세트':ELEMENT_ACTION_TYPES[type as keyof typeof ELEMENT_ACTION_TYPES]?.label??type;
+type ListFilter=NonNullable<CatalogPerformanceInput['executionList']>;
 const externalLabels={
  actualDuration:'실제 평균 소요시간',delay:'소요시간 지연율',unable:'불가율',satisfaction:'요소 만족도',
  estimate:'견적 사용',contract:'계약 연결',departure:'실제 출발',
@@ -31,18 +35,41 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
   from:params.get('metricFrom')??'',
   to:params.get('metricTo')??'',
   zone:params.get('metricZone')??'Asia/Ulaanbaatar',
+  executionType:params.get(executionParams.executionType)??'',placeId:params.get(executionParams.placeId)??'',
+  participation:params.get(executionParams.participation)??'ALL',evidenceSource:params.get(executionParams.evidenceSource)??'ALL',
  };
  const raw={entityId:source.id,version:filters.version?Number(filters.version):undefined,from:filters.from||undefined,
-  to:filters.to||undefined,zone:filters.zone,page:Number(params.get('metricPage')??1)};
+  to:filters.to||undefined,zone:filters.zone,page:Number(params.get('metricPage')??1),
+  executionType:filters.executionType||undefined,placeId:filters.placeId||undefined,
+  participation:filters.participation,evidenceSource:filters.evidenceSource,
+  executionList:params.get('metricList')??'ALL',executionPage:Number(params.get('metricExecutionPage')??1)};
  const parsed=catalogPerformanceInput.safeParse(raw);
  const result=useQuery<{catalogPerformance:CatalogPerformanceReport}>(query,{
   variables:{input:parsed.success?parsed.data:null},skip:!parsed.success,fetchPolicy:'network-only',notifyOnNetworkStatusChange:true,
  });
  const data=result.loading||result.error?undefined:result.data?.catalogPerformance;
+ const jumpToRecords=useRef(false);
+ function focusRecords(){
+  document.getElementById('execution-records')?.focus();
+ }
+ useEffect(()=>{
+  if(data&&jumpToRecords.current){jumpToRecords.current=false;focusRecords();}
+ },[data]);
+ function showEvidence(filter:ListFilter){
+  if(filter===raw.executionList&&raw.executionPage===1){focusRecords();return;}
+  jumpToRecords.current=true;
+  changeExecutionList(filter);
+ }
  function changePage(page:number){
   const next=new URLSearchParams(params);
   next.set('metricPage',String(page));
   setParams(next);
+ }
+ function changeExecutionList(filter:ListFilter,page=1){
+  const next=new URLSearchParams(params);
+  if(filter==='ALL')next.delete('metricList');else next.set('metricList',filter);
+  if(page===1)next.delete('metricExecutionPage');else next.set('metricExecutionPage',String(page));
+  setParams(next,{preventScrollReset:true});
  }
  function apply(nextFilters:Filters){
   const next=new URLSearchParams(params);
@@ -51,7 +78,13 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
   for(const [key,value] of [['metricFrom',nextFilters.from],['metricTo',nextFilters.to]] as const){
    if(value)next.set(key,value);else next.delete(key);
   }
+  for(const [field,param] of Object.entries(executionParams)){
+   const value=nextFilters[field as keyof typeof executionParams];
+   if(value&&value!=='ALL')next.set(param,value);else next.delete(param);
+  }
   next.delete('metricPage');
+  next.delete('metricList');
+  next.delete('metricExecutionPage');
   if(next.toString()===params.toString())void result.refetch().catch(()=>undefined);
   else setParams(next);
  }
@@ -73,7 +106,7 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
    </div>
   </section>
   <PerformanceFilters key={JSON.stringify(filters)} filters={filters} versions={result.data?.catalogPerformance.target.versions??(source.currentVersionNumber?[source.currentVersionNumber]:[])}
-   disabled={result.loading} onApply={apply} entityId={source.id}/>
+   options={result.data?.catalogPerformance.execution.options} disabled={result.loading} onApply={apply} entityId={source.id}/>
   {!parsed.success&&<p className={card} role="alert">조회 조건을 확인하고 다시 조회해주세요.</p>}
   {result.loading&&<p className={card} role="status">사용본과 자료 연결 상태를 조회하고 있습니다…</p>}
   {result.error&&<section className={card} aria-label="조회 실패"><p role="alert">조회 실패 · 실측·지표를 불러오지 못했습니다.</p>
@@ -84,12 +117,13 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
      <h3 className="text-sm font-semibold">계획된 실행</h3>
      <p className="text-xl font-semibold">{data.execution.planState==='VALUE'?data.execution.planned+'건':performanceStatusLabels[data.execution.planState]}</p>
      <p className="text-sm text-slate-600">예정 시작일이 확인된 저장 계획</p>
+     <button type="button" className={link} onClick={()=>showEvidence('ALL')}>실행 목록 보기</button>
     </article>
-    <ExecutionMetric label={externalLabels.actualDuration} state={data.execution.sourceState} value={data.execution.actualAverage} unit="분"
+    <ExecutionMetric label={externalLabels.actualDuration} state={data.execution.sourceState} value={data.execution.actualAverage} unit="분" onEvidence={()=>showEvidence('TIME')}
      basis={data.execution.plannedAverage===null?'당시 예정과 실제 시간이 모두 확인된 수행':'당시 예정 평균 '+formatValue(data.execution.plannedAverage)+'분 · 비교 '+data.execution.timeSamples+'건'}/>
-    <ExecutionMetric label={externalLabels.delay} state={data.execution.sourceState} value={percentage(data.execution.overruns,data.execution.timeSamples)} unit="%"
+    <ExecutionMetric label={externalLabels.delay} state={data.execution.sourceState} value={percentage(data.execution.overruns,data.execution.timeSamples)} unit="%" onEvidence={()=>showEvidence('DELAY')}
      basis={data.execution.overruns===null?'예정 시간을 초과한 실행 ÷ 시간 비교 가능 실행':`${data.execution.overruns}건 ÷ ${data.execution.timeSamples}건`}/>
-    <ExecutionMetric label={externalLabels.unable} state={data.execution.sourceState} value={percentage(data.execution.unable,data.execution.outcomeSamples)} unit="%"
+    <ExecutionMetric label={externalLabels.unable} state={data.execution.sourceState} value={percentage(data.execution.unable,data.execution.outcomeSamples)} unit="%" onEvidence={()=>showEvidence('OUTCOMES')}
      basis={data.execution.unable===null?'실행 불가 ÷ 수행 완료·불가 확인 건':`${data.execution.unable}건 ÷ ${data.execution.outcomeSamples}건`}/>
     <Metric label={externalLabels.satisfaction} metric={data.external.satisfaction}/>
    </section>
@@ -103,6 +137,14 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
     </div>
     {(data.usage.metric.state==='FAILED'||data.documents.metric.state==='FAILED')&&
      <DatasetButton className="w-fit" onClick={()=>void result.refetch().catch(()=>undefined)}>자료 다시 조회</DatasetButton>}
+   </section>
+   <ElementExecutionRecords key={JSON.stringify([filters,raw.executionList,raw.executionPage])} execution={data.execution} zone={raw.zone}
+    filter={parsed.data?.executionList??'ALL'} onFilter={changeExecutionList}/>
+   <section className={card} aria-label="원본 예상과 실측 비교">
+    <h2 className="text-lg font-semibold">다음 계획의 시간값 검토</h2>
+    <p className="text-sm text-slate-700">원본 예상 {data.baseline?`v${data.baseline.version} · ${formatValue(data.baseline.minutes)}분`:'확인 가능한 단일 버전 값 없음'}
+     {' · '}이번 조회 실제 평균 {data.execution.actualAverage===null?'자료 '+(data.execution.sourceState==='UNINTEGRATED'?'미연동':'없음'):`${formatValue(data.execution.actualAverage)}분 / ${data.execution.timeSamples}건`}</p>
+    <p className="text-sm text-slate-600">조회 기준 시각 {new Date(data.asOf).toLocaleString('ko-KR',{timeZone:raw.zone})} · {zones[raw.zone as keyof typeof zones]}</p>
    </section>
    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
     <section className={card} aria-labelledby="performance-use-evidence">
@@ -134,11 +176,6 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
  </div>;
 }
 
-const executionStatuses={
- COMPLETED:'수행 완료',UNABLE:'실행 불가',PLANNED_NON_PARTICIPATION:'계획 미참여',MISSING:'기록 누락',
- PARTIAL:'일부 수행',IN_PROGRESS:'진행 중',REMOVED:'계획 제외',SUBSTITUTED:'대체 일정',
- UPCOMING:'예정',AWAITING_SOURCE:'결과 미연동',PLAN_END_UNKNOWN:'예정 종료 확인 필요',REVIEW:'결과 충돌',
-} satisfies Record<keyof CatalogExecutionPerformance['statuses'],string>;
 const executionExclusions={
  unconfirmedPlan:'예정일·실행 기준 확인 필요',reviewOrDraft:'검토용·초안 배치',
  duplicateRecords:'같은 실행의 중복 기록',invalidLink:'실행·개정 또는 결과 근거 불일치',
@@ -149,13 +186,14 @@ const executionExclusions={
 const formatValue=(value:number)=>new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1}).format(value);
 const percentage=(count:number|null,total:number)=>count===null||!total?null:100*count/total;
 
-function ExecutionMetric({label,state,value,unit,basis}:{
- label:string;state:CatalogExecutionPerformance['sourceState'];value:number|null;unit:string;basis:string;
+function ExecutionMetric({label,state,value,unit,basis,onEvidence}:{
+ label:string;state:CatalogExecutionPerformance['sourceState'];value:number|null;unit:string;basis:string;onEvidence:()=>void;
 }){
  return <article className={card}>
   <h3 className="text-sm font-semibold">{label}</h3>
   <p className="text-xl font-semibold">{value===null?(state==='UNINTEGRATED'?'미연동':'자료 없음'):formatValue(value)+unit}</p>
   <p className="text-sm text-slate-600">{basis}</p>
+  <button type="button" className={link} onClick={onEvidence}>근거 보기</button>
  </article>;
 }
 
@@ -195,19 +233,19 @@ function ExecutionBasis({execution}:{execution:CatalogExecutionPerformance}){
     {exclusionKeys.some(key=>execution.exclusions[key]>0)&&<ul className="grid gap-1">
      {exclusionKeys.filter(key=>execution.exclusions[key]>0).map(key=><li key={key}>{executionExclusions[key]} {execution.exclusions[key]}건</li>)}
     </ul>}
-    <p>예정일을 확인할 수 없는 배치와 검토용·초안은 선택 기간의 실행 분모에서 제외합니다.</p>
+    <p>예정일을 확인할 수 없는 배치와 검토용·초안은 실행 분모에서 제외합니다. 계획·자료 점검 건수는 실행 세부 조건을 적용하기 전 범위에서 확인합니다.</p>
    </div>
   </details>
  </section>;
 }
 
-function PerformanceFilters({filters,versions,disabled,onApply,entityId}:{
- filters:Filters;versions:number[];disabled:boolean;onApply:(filters:Filters)=>void;entityId:string;
+function PerformanceFilters({filters,versions,options,disabled,onApply,entityId}:{
+ filters:Filters;versions:number[];options?:CatalogExecutionPerformance['options'];disabled:boolean;onApply:(filters:Filters)=>void;entityId:string;
 }){
  const [draft,setDraft]=useState(filters),[error,setError]=useState('');
  function submit(event:FormEvent){
   event.preventDefault();
-  const parsed=catalogPerformanceInput.safeParse({...draft,entityId,version:draft.version?Number(draft.version):undefined,from:draft.from||undefined,to:draft.to||undefined});
+  const parsed=catalogPerformanceInput.safeParse({...draft,executionType:draft.executionType||undefined,placeId:draft.placeId||undefined,entityId,version:draft.version?Number(draft.version):undefined,from:draft.from||undefined,to:draft.to||undefined});
   if(!parsed.success){setError('시작일과 종료일, 조회 기준을 확인해주세요.');return;}
   setError('');onApply(draft);
  }
@@ -222,6 +260,26 @@ function PerformanceFilters({filters,versions,disabled,onApply,entityId}:{
    </select></label>
    <label className="grid gap-1 text-sm">조회 시간대<select className={control} value={draft.zone} onChange={e=>setDraft({...draft,zone:e.target.value})}>
     {Object.entries(zones).map(([value,label])=><option value={value} key={value}>{label}</option>)}
+   </select></label>
+  </div>
+  <p className="text-sm text-slate-600">실행 지표 조건 · 저장 사용본과 확정서는 기간과 버전으로 조회합니다.</p>
+  <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+   <label className="grid gap-1 text-sm">실행 유형<select className={control} value={draft.executionType} onChange={e=>setDraft({...draft,executionType:e.target.value})}>
+    <option value="">전체 유형</option>
+    {draft.executionType&&!options?.types.includes(draft.executionType)&&<option value={draft.executionType}>{typeLabel(draft.executionType)} · 선택 조건</option>}
+    {options?.types.map(type=><option key={type} value={type}>{typeLabel(type)}</option>)}
+   </select></label>
+   <label className="grid gap-1 text-sm">계획 장소<select className={control} value={draft.placeId} onChange={e=>setDraft({...draft,placeId:e.target.value})}>
+    <option value="">전체 장소</option>
+    {draft.placeId&&!options?.places.some(place=>place.id===draft.placeId)&&<option value={draft.placeId}>선택한 장소 · 현재 범위에 없음</option>}
+    {options?.places.map(place=><option key={place.id} value={place.id}>{place.name}</option>)}
+   </select></label>
+   <label className="grid gap-1 text-sm">계획 참여<select className={control} value={draft.participation} onChange={e=>setDraft({...draft,participation:e.target.value})}>
+    <option value="ALL">전체 참여 범위</option><option value="ASSIGNED">참여 인원 지정</option>
+    <option value="NON_PARTICIPANTS">계획 미참여 있음</option><option value="UNKNOWN">참여 범위 미정</option>
+   </select></label>
+   <label className="grid gap-1 text-sm">자료 출처<select className={control} value={draft.evidenceSource} onChange={e=>setDraft({...draft,evidenceSource:e.target.value})}>
+    <option value="ALL">전체 자료</option><option value="PLAN">저장 계획만</option><option value="OUTCOME">실행 결과 연결</option>
    </select></label>
    <DatasetButton type="submit" variant="primary" disabled={disabled}>조회</DatasetButton>
   </div>
