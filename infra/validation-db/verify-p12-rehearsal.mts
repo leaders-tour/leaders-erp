@@ -159,6 +159,45 @@ try{
  assert.equal(readback.revision.baseVersionNumber,convertedResult.currentVersionNumber);
  assert.equal(readback.revision.executions.length,4);
  assert.equal(new Set(readback.revision.executions.map(row=>row.executionId)).size,4);
+
+ // Rehearse read-only fallback after new versions and uses have already been saved.
+ const preservedTables=[...protectedTables,'CatalogElement','CatalogContentSource','CatalogContentVersion','CatalogVersionPlacement',
+  'CatalogVersionReference','CatalogRootUse','CatalogCommandRequest','CatalogCommandAudit','CatalogCommandPreview','CatalogJob','CatalogJobRow'];
+ const beforeFreeze=await fingerprintTables(preservedTables);
+ const leafVersion=leafVersions.at(-1)!.number;
+ const afterFreezeInput={requestId:randomUUID(),operation:'CONTENT',payload:{
+  kind:'ELEMENT',entityId:leaf.id,expectedVersionNumber:leafVersion,
+  values:{customerText:'P12.5 합성 복귀 검증'},reason:'P12.5 격리 로컬 쓰기 복귀',
+ }};
+ const readOnlyUrl=new URL(url);
+ readOnlyUrl.searchParams.set('connection_limit','1');
+ const readOnly:PrismaClient=new Client({datasources:{db:{url:readOnlyUrl.toString()}}});
+ try{
+  await readOnly.$executeRawUnsafe('SET SESSION TRANSACTION READ ONLY');
+  const [session]=await readOnly.$queryRaw<Array<{name:string;readOnly:bigint|number}>>`SELECT DATABASE() AS name, @@session.transaction_read_only AS readOnly`;
+  assert.equal(session?.name,database);
+  assert.equal(Number(session?.readOnly),1);
+  const readActor=await new CatalogCommandService(readOnly,{employeeId:staff.id}).resolvedActor();
+  assert.deepEqual(await new CatalogUseService(readOnly).get(useId,1,readActor),readback);
+  assert.deepEqual(await new CatalogPinnedService(readOnly).resolve('BLOCK',convertedResult.entityId,convertedResult.currentVersionNumber),convertedTree);
+  assert.equal(await readOnly.confirmationDocument.count(),beforeProtected.ConfirmationDocument!.count);
+  assert.throws(()=>Reflect.get(catalogResolver.Mutation,'updateCatalogElement')(null,{id:leaf.id,input:{name:'blocked'}},{prisma:readOnly}),isLegacyBlocked);
+  const stopped=new CatalogCommandService(readOnly,{employeeId:staff.id});
+  await assert.rejects(stopped.preview(afterFreezeInput.operation,afterFreezeInput.payload));
+  await assert.rejects(stopped.execute(afterFreezeInput),(error:unknown)=>(error as {code?:string}).code==='RESULT_UNKNOWN');
+  assert.equal(await stopped.request(afterFreezeInput.requestId),null);
+ }finally{await readOnly.$disconnect();}
+ assert.deepEqual(await fingerprintTables(preservedTables),beforeFreeze);
+ // A previous success is found by its original request ID. A write that never happened is compared again.
+ assert.equal((await commands.request(conversionId))?.id,converted.id);
+ const currentPreview=await commands.preview(afterFreezeInput.operation,afterFreezeInput.payload);
+ const resumedInput={...afterFreezeInput,previewId:currentPreview.id};
+ const afterFreeze=await commands.execute(resumedInput);
+ assert.equal(afterFreeze.status,'SUCCEEDED',afterFreeze.errorCode??'Write resume failed');
+ assert.equal((await commands.execute(resumedInput)).id,afterFreeze.id);
+ assert.equal(await db.catalogContentVersion.count({where:{sourceKind:'ELEMENT',sourceEntityId:leaf.id}}),leafVersions.length+1);
+ assert.deepEqual(await new CatalogUseService(db).get(useId,1,actor),readback);
+ assert.deepEqual(await fingerprintTables(protectedTables),Object.fromEntries(protectedTables.map(table=>[table,beforeFreeze[table]])));
  const reviews=await db.catalogMigrationRecord.groupBy({by:['status'],_count:{_all:true}});
  console.log(JSON.stringify({
   rounds,originalVersions:initialVersions.length,native:Object.fromEntries(Object.entries(beforeNative).map(([name,row])=>[name,row.count])),
@@ -168,6 +207,9 @@ try{
   rollbackRetry:{failed:failed.status,resumed:resumed.status,versions:leafVersions.length,idempotent:true},
   legacyConversion:{rows:preview.rows.length,originalPreserved:true,idempotent:true,blockedLegacyWrites:guards.length},
   savedUseReadback:{revision:readback.revision.number,executions:readback.revision.executions.length},
+  readOnlyFallback:{existingDocuments:beforeProtected.ConfirmationDocument!.count,pinnedBlockPreserved:true,
+   savedUsePreserved:true,legacyWriteDenied:true,newWriteDenied:true,previewWriteDenied:true,unchangedAtFreeze:true,
+   resumedVersions:1,idempotentResume:true},
  }));
 }finally{
  await db.$disconnect();
