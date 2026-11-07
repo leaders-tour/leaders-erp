@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import fs from 'node:fs';
+import {db} from './p02-test-client.mjs';
+import {catalogPerformance} from '../../apps/api/src/modules/catalog/catalog-performance.service';
+import {canonical,hash,CatalogVersionService} from '../../apps/api/src/modules/catalog/catalog-version.service';
+import type {CatalogResolvedActor} from '../../apps/api/src/modules/catalog/catalog-command.types';
+
+if(process.env.P04_SCREEN_PREVIEW!=='enabled'||process.env.P02_TEST_DATABASE!=='leaders_validation_p04_preview')throw Error('Isolated local preview DB required');
+const rollback=new Error('P11_PERFORMANCE_ROLLBACK');
+try{
+ const counts=()=>Promise.all([db.catalogContentVersion.count(),db.catalogUseRevision.count(),db.confirmationDocument.count(),db.catalogCommandAudit.count(),db.catalogTelemetryOccurrence.count()]);
+ const before=await counts();
+ await assert.rejects(db.$transaction(async tx=>{
+  async function staff():Promise<CatalogResolvedActor>{
+   const row=await tx.employee.create({data:{email:`p11-${randomUUID()}@example.invalid`,passwordHash:'synthetic',name:'P11 fixture staff',role:'STAFF'}});
+   return {key:row.id,employeeId:row.id,systemActor:null,role:'STAFF'};
+  }
+  const actor=await staff(),other=await staff();
+  const name='[합성 P11.1] 동일 이름 요소';
+  async function element(){
+   const native=await tx.catalogElement.create({data:{code:'p11-'+randomUUID(),name,kind:'MIXED'}});
+   await new CatalogVersionService(tx).capture({kind:'ELEMENT',entityId:native.id,expectedVersionNumber:null,reason:'P11.1 로컬 검증'});
+   return native.id;
+  }
+  const entityId=await element(),sameName=await element();
+  const first=await tx.catalogContentVersion.findFirstOrThrow({where:{sourceKind:'ELEMENT',sourceEntityId:entityId}});
+  await tx.catalogElement.update({where:{id:entityId},data:{name:name+' 개정'}});
+  const second=await new CatalogVersionService(tx).capture({kind:'ELEMENT',entityId,expectedVersionNumber:first.number,reason:'P11.1 다음 원본 버전'});
+  assert(second?.currentVersionNumber&&second.currentVersionNumber!==first.number);
+  const v2=second.currentVersionNumber;
+  const source=await tx.catalogContentSource.findFirstOrThrow({where:{kind:'BLOCK',currentVersionNumber:{not:null}}});
+  const createdAt=new Date('2026-09-16T23:30:00Z');
+  const firstQuery=await catalogPerformance(tx,{entityId},actor);
+  assert.equal(firstQuery.usage.metric.state,'MISSING_DATA');
+  assert.equal(firstQuery.documents.metric.state,'MISSING_DATA');
+  assert(firstQuery.usage.metric.count===null);
+  const external=Object.values(firstQuery.external);
+  assert(external.every(m=>m.state==='UNINTEGRATED'&&m.count===null));
+  async function use(employeeId:string){
+   return tx.catalogRootUse.create({data:{ownerEmployeeId:employeeId,sourceKind:'BLOCK',sourceEntityId:source.entityId,createdAt}});
+  }
+  const u=await use(actor.employeeId!),hidden=await use(other.employeeId!);
+  const makeNode=(id:string,versionNumber:number,placementPath:string[])=>({kind:'ELEMENT',entityId:id,versionNumber,placementPath,content:{name}});
+  async function revision(useId:string,number:number,nodes:unknown[],validHash=true){
+   const snapshot=canonical({tree:{nodes:[{kind:'BLOCK',entityId:source.entityId,versionNumber:source.currentVersionNumber,placementPath:[],content:{name:'P11 실제 저장 구조 시험'}},...nodes],issues:[]}});
+   await tx.catalogUseRevision.create({data:{useId,number,sourceKind:'BLOCK',sourceEntityId:source.entityId,baseVersionNumber:source.currentVersionNumber!,snapshot,contentHash:validHash?hash(snapshot):'0'.repeat(64)}});
+   await tx.catalogRootUse.update({where:{id:useId},data:{currentRevisionNumber:number}});
+  }
+  await revision(u.id,1,[makeNode(entityId,first.number,['first'])]);
+  await revision(u.id,2,[makeNode(entityId,first.number,['first']),makeNode(entityId,first.number,['repeat'])]);
+  await revision(u.id,3,[makeNode(entityId,v2,['first'])]);
+  await revision(hidden.id,1,[makeNode(entityId,first.number,['hidden'])]);
+
+  const input={entityId,version:first.number,from:'2026-09-17',to:'2026-09-17'};
+  const user=await tx.user.create({data:{name:'P11 local fixture'}});
+  const trip=await tx.confirmedTrip.create({data:{userId:user.id,travelStart:createdAt}});
+  const trace={schemaVersion:1,source:{kind:'BLOCK',entityId:source.entityId,version:source.currentVersionNumber},use:{id:u.id,revision:2}};
+  const proof=await tx.confirmationDocument.create({data:{confirmedTripId:trip.id,versionNumber:1,status:'PUBLISHED',publishedAt:createdAt,createdByEmployeeId:actor.employeeId,snapshot:{catalogTrace:trace}}});
+  await tx.confirmationDocument.create({data:{confirmedTripId:trip.id,versionNumber:2,status:'ARCHIVED',publishedAt:createdAt,createdByEmployeeId:actor.employeeId,snapshot:{text:name}}});
+  await tx.confirmationDocument.create({data:{confirmedTripId:trip.id,versionNumber:3,status:'PUBLISHED',publishedAt:createdAt,createdByEmployeeId:actor.employeeId,snapshot:{catalogTrace:{...trace,source:{...trace.source,version:999999}}}}});
+  await tx.confirmationDocument.create({data:{confirmedTripId:trip.id,versionNumber:4,status:'DRAFT',createdByEmployeeId:actor.employeeId,snapshot:{catalogTrace:trace}}});
+  const result=await catalogPerformance(tx,input,actor);
+  assert.equal(result.usage.metric.count,1);
+  assert.deepEqual(result.usage.rows.map(row=>[row.id,row.revision,row.placements,row.matchingRevisions]),[[u.id,2,2,2]]);
+  assert.deepEqual(result.documents.rows.map(row=>row.id),[proof.id]);
+  assert.deepEqual([result.documents.metric.count,result.documents.unlinked,result.documents.unchecked],[1,1,1]);
+  assert.equal(result.external.departure.state,'UNINTEGRATED');
+  const filtered=await catalogPerformance(tx,{...input,zone:'UTC'},actor);
+  assert.equal(filtered.usage.metric.state,'FILTER_EMPTY');
+  assert.equal(filtered.usage.metric.count,null);
+  assert.equal(filtered.documents.metric.state,'FILTER_EMPTY');
+  assert.deepEqual((await catalogPerformance(tx,{entityId,version:v2},actor)).usage.rows.map(row=>row.revision),[3]);
+  const zero=(await catalogPerformance(tx,{entityId:sameName},actor)).usage.metric;
+  assert.equal(zero.state,'ZERO');assert.equal(zero.count,0);
+  await assert.rejects(()=>catalogPerformance(tx,{entityId,version:999999},actor),/버전이 없습니다/);
+  await assert.rejects(()=>catalogPerformance(tx,{entityId,from:'2026-02-30'},actor),/조회 기간/);
+  await revision(u.id,4,[makeNode(entityId,v2,['first'])],false);
+  const damaged=await catalogPerformance(tx,input,actor);
+  assert.equal(damaged.usage.metric.state,'FAILED');
+  assert.equal(damaged.usage.metric.count,null);
+  assert.equal(damaged.documents.metric.count,1);
+  throw rollback;
+ },{isolationLevel:'RepeatableRead',timeout:60000}),error=>error===rollback);
+ const employee=await db.employee.findFirstOrThrow({where:{name:'P04 synthetic admin',role:'ADMIN'}});
+ const fixture=JSON.parse(fs.readFileSync(new URL('../../tmp/artifacts/validation-db/p08-6-fixtures.json',import.meta.url),'utf8'));
+ const saved=await db.catalogRootUse.findUniqueOrThrow({where:{id:fixture.useId},include:{currentRevision:true}});
+ const tree=(saved.currentRevision!.snapshot as unknown as {tree:{nodes:Array<{kind:string;entityId:string;versionNumber:number}>}}).tree;
+ const example=tree.nodes.find(n=>n.kind==='ELEMENT')!;
+ const result=await db.$transaction(tx=>catalogPerformance(tx,{entityId:example.entityId,version:example.versionNumber},{key:employee.id,employeeId:employee.id,systemActor:null,role:'ADMIN'}),{isolationLevel:'RepeatableRead',timeout:60000});
+ assert(result.usage.rows.some(row=>row.id===saved.id),JSON.stringify(result.usage.metric));
+ assert.notEqual(result.documents.metric.state,'FAILED',JSON.stringify(result.documents.metric));
+ assert.deepEqual(await counts(),before);
+ console.log(JSON.stringify({fixtureElementId:example.entityId,fixtureVersion:example.versionNumber,fixtureName:result.target.name,uses:result.usage.metric,documents:result.documents.metric}));
+ console.log('PASS historical revisions, repeated placements, authorized scope, date boundaries, exact IDs, document trace, distinct metric states and rollback');
+}finally{await db.$disconnect();}

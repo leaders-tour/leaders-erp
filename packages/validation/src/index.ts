@@ -90,3 +90,5 @@ export * from './catalog-bulk';
 export * from "./catalog-csv";
 
 export * from "./catalog-composition-csv";
+
+export * from "./catalog-performance";

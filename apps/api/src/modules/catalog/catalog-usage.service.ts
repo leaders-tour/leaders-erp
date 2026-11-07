@@ -1,3 +1,4 @@
+import {parseCatalogDocumentTrace,resolveCatalogDocumentTrace} from './catalog-document-trace';
 import type {CatalogSourceKind,Prisma} from '@prisma/client';
 import {z} from 'zod';
 import {catalogSetDefinitionSchema,blockTimeSchema,resolveBlockTime,setSourceMinutes,usageCanonical,usageContentDifferences,usageCounts,usageDifference,usageValue,type CatalogUsageReport,type UsageOwner,type UsageOccurrence,type UsageDifference} from '@tour/validation';
@@ -118,9 +119,11 @@ export async function catalogUsageReport(tx:Prisma.TransactionClient,input:unkno
  // Opt-in structural trace only; never inspect document prose to infer a link.
  const docs=await tx.confirmationDocument.findMany({where:{status:{in:['PUBLISHED','ARCHIVED']},...(actor.role==='ADMIN'?{}:{createdByEmployeeId:actor.employeeId??'NONE'})},select:{id:true,documentNumber:true,versionNumber:true,snapshot:true,status:true,publishedAt:true},take:policy.maxReadNodes+1,orderBy:{id:'asc'}});
  if(docs.length>policy.maxReadNodes)throw new DomainError('LIMIT_EXCEEDED','문서 조회 한도를 초과했습니다.');
- const traceSchema=z.object({schemaVersion:z.literal(1),source:z.object({kind:z.enum(['REGION','PLACE','ROUTE','ELEMENT','BLOCK','JOURNEY']),entityId:z.string().min(1),version:z.number().int().positive()}).strict(),use:z.object({id:z.string().min(1),revision:z.number().int().positive()}).strict().optional()}).strict();let unlinked=0,linked=0;
- for(const doc of docs){const raw=doc.snapshot&&typeof doc.snapshot==='object'&&!Array.isArray(doc.snapshot)?doc.snapshot as Record<string,unknown>:{};if(!Object.hasOwn(raw,'catalogTrace')){unlinked++;continue;}const trace=traceSchema.safeParse(raw.catalogTrace);if(!trace.success){issues.push({owner:doc.id,message:'문서 구조화 연결 형식 확인 필요'});continue;}
-  try{const t=trace.data;let tree:Awaited<ReturnType<CatalogPinnedService['resolve']>>,context:Record<string,unknown>|undefined;if(t.use){const u=await new CatalogUseService(tx).get(t.use.id,t.use.revision,actor);if(u.sourceKind!==t.source.kind||u.sourceEntityId!==t.source.entityId||u.revision.baseVersionNumber!==t.source.version)throw new Error('문서의 원본·사용본 연결이 일치하지 않습니다.');const snap=u.revision.snapshot as unknown as {tree:typeof tree;input:Record<string,unknown>};tree=snap.tree;context=snap.input;}else tree=await new CatalogPinnedService(reader).resolve(t.source.kind,t.source.entityId,t.source.version);
+ let unlinked=0,linked=0;
+ for(const doc of docs){const raw=doc.snapshot&&typeof doc.snapshot==='object'&&!Array.isArray(doc.snapshot)?doc.snapshot as Record<string,unknown>:{};
+  const trace=parseCatalogDocumentTrace(raw);if(!trace){unlinked++;continue;}
+  if(!trace.success){issues.push({owner:doc.id,message:'문서 구조화 연결 형식 확인 필요'});continue;}
+  try{const t=trace.data,{tree,context}=await resolveCatalogDocumentTrace(tx,t,actor,reader);
    linked++;collect({key:JSON.stringify(['DOCUMENT',doc.id]),scope:'DOCUMENT',kind:t.source.kind,id:doc.id,name:(doc.documentNumber??'연결 문서')+' · '+doc.status,version:doc.versionNumber,sourceKind:t.source.kind,sourceId:t.source.entityId,readOnly:true,occurrences:[],document:{number:doc.documentNumber,status:doc.status,publishedAt:doc.publishedAt?.toISOString()??null,snapshotHash:hash(canonical(doc.snapshot)),sourceVersion:t.source.version,useRevision:t.use?.revision??null,...documentCustomerEvidence(raw)}},await materializedReferences(tree.nodes),tree.issues,context);
   }catch(e){if(e instanceof DomainError&&e.code==='LIMIT_EXCEEDED')throw e;issues.push({owner:doc.id,message:e instanceof Error?e.message:'문서 연결 확인 실패'});}
  }

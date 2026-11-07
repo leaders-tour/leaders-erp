@@ -561,6 +561,7 @@ extend type Query {
   catalogAdoptionOptions(input: JSON!): JSON!
   catalogAdoptionPlan(input: JSON!): JSON!
   catalogUsageReport(input: JSON!): JSON!
+  catalogPerformance(input: JSON!): JSON!
   catalogElementUsages(elementId: ID!): [CatalogUsageRef!]!
   catalogChangeLogs(targetType: String, targetId: ID): [CatalogChangeLog!]!
   catalogVisitLinks(statuses: [CatalogVisitLinkStatus!], regionId: ID, projectId: ID): [CatalogVisitLink!]!

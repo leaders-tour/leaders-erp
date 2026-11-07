@@ -8,6 +8,7 @@ import {temporaryCopyPreview,temporaryElementList,temporaryElementDetail} from '
 import {adoptionDependencyOptions,buildAdoptionJobPlan,adoptionRetryPlan,adoptionJobResult} from './catalog-adoption-job.service';
 import {buildCatalogAdoption,catalogAdoptionOptions} from './catalog-adoption.service';
 import {catalogUsageReport} from './catalog-usage.service';
+import {catalogPerformance} from './catalog-performance.service';
 import {journeyWorkspace} from './catalog-journey-workspace.service';
 import {previewLegacyBlock} from './catalog-block-legacy.service';
 import {blockAnalysis} from './catalog-block-analysis.service';
@@ -193,6 +194,10 @@ export const catalogResolver = {
     catalogTemporaryElement:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>temporaryElementDetail(tx,args.id,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogAdoptionOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogAdoptionOptions(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogAdoptionPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(async tx=>(await buildCatalogAdoption(tx,args.input,actor)).plan,{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogPerformance: async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{
+      const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();
+      return ctx.prisma.$transaction(tx=>catalogPerformance(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});
+    },
     catalogUsageReport: async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogUsageReport(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogElementUsages: (_parent: unknown, args: ElementUsageArgs, ctx: AppContext) =>
       new CatalogService(ctx.prisma).elementUsages(args.elementId),
