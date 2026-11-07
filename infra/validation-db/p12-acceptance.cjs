@@ -19,8 +19,8 @@ const runId=randomUUID().slice(0,8);
 const targets = {fixture: 'leaders_validation_p12_acceptance_'+runId, clean: 'leaders_validation_p12_acceptance_clean_'+runId};
 const suites = {
  fixture: [
-  'p10-bulk-screen','p10-csv-screen','p10-composition-screen','p10-job-results-screen',
-  'p05-element-fields','p05-element-route','p05-element-safety','p05-values','p05-formulas','p05-operations',
+  'p10-bulk-screen','p10-csv-screen','p10-composition-screen','p10-job-results-screen','p12-scale',
+  'p05-element-fields','p05-element-route','p05-element-safety','p05-values','p05-formulas','p05-operations','p05-list-retained',
   'p06-sets','p06-values','p06-display','p06-phrase-rules','p06-meal-relations','p06-editor-return',
   'p07-block-time','p07-timeline','p07-groups','p07-resources','p07-movement','p07-analysis','p07-editing',
   'p08-journey-list','p08-journey-time','p08-journey-edit','p08-journey-analysis','p08-operating-cases-screen','p08-operating-cases','p08-journey-movement',
@@ -31,8 +31,9 @@ const suites = {
 };
 const cliArgs=process.argv.slice(2);
 const retainedSource=cliArgs.includes('--retained-source');
-const requested=cliArgs.filter(arg=>arg!=='--retained-source');
-assert(requested.every(name=>Object.values(suites).flat().includes(name)), 'Unknown P12.2 suite');
+const worktree=cliArgs.includes('--worktree');
+const requested=cliArgs.filter(arg=>!['--retained-source','--worktree'].includes(arg));
+assert(requested.every(name=>Object.values(suites).flat().includes(name)), 'Unknown P12 suite');
 assert(!retainedSource||!requested.length||requested.includes('p04'), 'Retained source verification requires p04');
 function spawn(command,args,options={}){
  return spawnSync(command,args,{cwd:root,env,maxBuffer:64*1024*1024,...options});
@@ -71,6 +72,14 @@ function saveReport(){
 try{
  const archive=run('git',['archive',revision,'apps','packages','infra','docs','package.json','pnpm-workspace.yaml','tsconfig.base.json']);
  run('tar',['-xf','-','-C',checkout],{input:archive});
+ if(worktree){
+  const modified=run('git',['diff','--name-only','--diff-filter=M','-z',revision,'--','apps','packages']).toString().split('\0').filter(Boolean);
+  report.worktree=modified.map(file=>{
+   const content=fs.readFileSync(path.join(root,file));
+   fs.writeFileSync(path.join(checkout,file),content);
+   return {file,sha256:createHash('sha256').update(content).digest('hex')};
+  });
+ }
  // The product tree is pinned to HEAD. Hash each selected verification script, including local test fixes.
  for(const name of fs.readdirSync(path.join(root,'infra/validation-db')).filter(name=>/^verify-[\w-]+\.mts$/.test(name))){
   const script=path.join('infra/validation-db',name);

@@ -1,5 +1,5 @@
 import {assertElementSetReady} from './catalog-set.service';
-import type {Prisma,PrismaClient} from '@prisma/client';
+import type {CatalogContentVersion,CatalogVersionReference,Prisma,PrismaClient} from '@prisma/client';
 import {z} from 'zod';
 import {analyzeElementDefinition,elementReferenceSelections,type ElementFields,type ReferenceValue} from '@tour/validation';
 import {DomainError} from '../../lib/errors';
@@ -10,8 +10,11 @@ export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaCli
  let source=entityId?await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId}},include:{currentVersion:true}}):null;
  if(options.pinned&&entityId&&expectedVersionNumber){const version=await tx.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:'ELEMENT',sourceEntityId:entityId,number:expectedVersionNumber}}});if(!version)throw new DomainError('NOT_FOUND','사용본의 고정 요소 버전이 없습니다.');if(source)source={...source,currentVersionNumber:expectedVersionNumber,currentVersion:version};}
  if((source?.currentVersionNumber??null)!==expectedVersionNumber||entityId&&!source?.currentVersion)throw new DomainError('CONFLICT','값 검사 기준 버전이 바뀌었습니다. 초안을 유지하고 다시 조회해주세요.');
- const fields=(definition&&typeof definition==='object'?(definition as {fields?:ElementFields}).fields:{})??{};
  const refs=source?await tx.catalogVersionReference.findMany({where:{ownerKind:'ELEMENT',ownerEntityId:entityId!,ownerVersionNumber:expectedVersionNumber!}}):[];
+ return evaluateElementVersion(tx,definition,source?.currentVersion??null,refs);
+}
+export async function evaluateElementVersion(tx:Prisma.TransactionClient,definition:unknown,version:CatalogContentVersion|null,refs:CatalogVersionReference[]){
+ const fields=(definition&&typeof definition==='object'?(definition as {fields?:ElementFields}).fields:{})??{};
  const positions:Record<string,{exists:boolean;id:string;version?:number}>={};
  let route:{id:string;version:number;content:Record<string,unknown>}|null=null;
  for(const ref of elementReferenceSelections(fields)){
@@ -24,7 +27,7 @@ export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaCli
    positions[key]={exists:!!version,id:ref.id,...(version?{version:version.number}:{})};
    if(key==='routeId'&&version)route={id:ref.id,version:version.number,content:version.content as Record<string,unknown>};
   }else{
-   const old=(source?.currentVersion?.content as {elementReferenceEvidence?:Record<string,{id?:string;accommodationId?:string}>}|undefined)?.elementReferenceEvidence?.[ref.fieldPath];
+   const old=(version?.content as {elementReferenceEvidence?:Record<string,{id?:string;accommodationId?:string}>}|undefined)?.elementReferenceEvidence?.[ref.fieldPath];
    const exists=ref.kind==='ACCOMMODATION'?Boolean(old?.id===ref.id||await tx.accommodation.findUnique({where:{id:ref.id},select:{id:true}})):Boolean(old?.id===ref.id&&old.accommodationId===fields.accommodationId||await tx.accommodationOption.findFirst({where:{id:ref.id,accommodationId:typeof fields.accommodationId==='string'?fields.accommodationId:'missing'},select:{id:true}}));
    positions[key]={exists,id:ref.id};
   }
@@ -38,7 +41,7 @@ export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaCli
   }
   return {state:'REFERENCE_CONFIGURED',origin:{kind:'PLACEMENT_RULE',field:rule},message:rule==='PARTICIPANT_COUNT'?'해당 배치 참여 인원에서 수량을 결정합니다.':'같은 참여자의 연결 일정에서 종료값을 결정합니다.'};
  };
- return analyzeElementDefinition(definition,{reference,positions,...(source?{source:{id:source.entityId,version:source.currentVersionNumber!}}:{})});
+ return analyzeElementDefinition(definition,{reference,positions,...(version?{source:{id:version.sourceEntityId,version:version.number}}:{})});
 }
 export async function assertElementReady(tx:Prisma.TransactionClient|PrismaClient,entityId:string,version:number,content:Record<string,unknown>){
  if(content.composition==='SET')return assertElementSetReady(tx as Prisma.TransactionClient,entityId,version,content);

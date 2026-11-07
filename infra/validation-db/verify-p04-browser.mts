@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { catalogResolver } from '../../apps/api/src/modules/catalog/catalog.resolver';
-export async function verifyP04Browser(db: any, employee: any, occurrenceId: string, fixture?:any, options: { preview?: boolean; mapFailure?: boolean } = {}) {
+export async function verifyP04Browser(db: any, employee: any, occurrenceId: string, fixture?:any, options: { preview?: boolean; mapFailure?: boolean; check?: (page:any,origin:string)=>Promise<void>; failElementContext?:()=>boolean } = {}) {
     if (!['leaders_validation_p02_test','leaders_validation_p04_preview'].includes(process.env.P02_TEST_DATABASE ?? ''))
         throw Error('Disposable local wrapper required');
     if (options.preview && (process.env.P04_SCREEN_PREVIEW !== 'enabled' || process.env.P02_TEST_DATABASE !== 'leaders_validation_p04_preview')) throw Error('Dedicated local preview database required');
@@ -37,6 +37,11 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
             }
             const body = JSON.parse(Buffer.concat(chunks).toString());
             operations.push(body.operationName);
+            if(body.operationName==='CatalogElementListContext'&&options.failElementContext?.()){
+                res.setHeader('Content-Type','application/json');
+                res.end(JSON.stringify({data:null,errors:[{message:'Local usage read limit test',extensions:{code:'LIMIT_EXCEEDED'}}]}));
+                return;
+            }
             const result = await graphql({ schema, rootValue, contextValue: { prisma: browserDb, employee, ...(telemetryTransferReader?{telemetryTransferReader}:{}) }, source: body.query, variableValues: body.variables, operationName: body.operationName });
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify(result));
@@ -82,6 +87,12 @@ export async function verifyP04Browser(db: any, employee: any, occurrenceId: str
             external.push(r.url());
             r.abort();
         } });
+        if(options.check){
+            await options.check(page,origin);
+            assert.deepEqual(errors,[]);
+            assert.deepEqual(external,[]);
+            return;
+        }
         await page.goto(origin+'/dataset/telemetry');
         if(options.mapFailure){await page.waitForSelector('.op-evidence-svg');await page.waitForFunction(()=>document.querySelector('.op-map-foot')?.textContent?.includes('배경 지도 연결 실패'));assert.equal(await page.$$('.gm-err-container').then((v:any[])=>v.length),0);assert.deepEqual(external,[]);console.log('PASS Maps auth failure -> usable coordinate map without external network');return;}
         await verifyP04OperatorBrowser(page,db,fixture,occurrenceId,()=>{failNextDerivation=true;});

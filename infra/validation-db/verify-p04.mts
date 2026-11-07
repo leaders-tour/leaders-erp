@@ -225,6 +225,12 @@ try {
     assert.equal((await service.effective(await db.catalogTelemetrySegment.findUniqueOrThrow({where:{id:s.id}}))).effectiveValid,false,'held occurrence cannot contribute current samples');assert.equal((await service.workspace({},actor)).occurrences.find((r:any)=>r.id===oa)?.needsReview,true);
     const legacyPolicy={values:{...telemetryReviewDraft,recentWeight:1.234567890123456},origin:'LEGACY_HASH_VERIFICATION'};const [stableJson]=await db.$queryRawUnsafe<Array<{content:any}>>('SELECT CAST(? AS JSON) AS content',JSON.stringify(legacyPolicy));const {canonical:legacyCanonical,hash:legacyHash}=await import('../../apps/api/src/modules/catalog/catalog-version.service');await db.catalogTelemetryPolicy.create({data:{version:3,status:'DRAFT',content:stableJson!.content,contentHash:legacyHash(legacyCanonical(stableJson!.content)),employeeId:employee.id}});assert.equal((await service.policy(3)).values.recentWeight,1.234567890123456,'legacy exact fingerprints remain readable');
     await db.catalogTelemetryOccurrence.createMany({data:Array.from({length:501},()=>({id:'pagination-'+id(),physicalKey:createHash('sha256').update(id()).digest('hex'),projectId:'pagination-only',context:ctx}))});const olderFiltered=await service.workspace({placeId:ua.entityId},actor);assert.equal(olderFiltered.occurrences.length,2,'apply place/time/status filters before the 500 matching result cap');assert.ok(olderFiltered.occurrences.some((r:any)=>r.id===uia));assert.equal(olderFiltered.hasMore,false);
+    const scanStarted=performance.now();
+    const cappedWorkspace=await service.workspace({projectId:'pagination-only'},actor);
+    assert.equal(cappedWorkspace.occurrences.length,500);
+    assert.equal(cappedWorkspace.hasMore,true);
+    assert.equal(cappedWorkspace.segments.length,0);
+    console.log('GPS workspace scale:',JSON.stringify({inputOccurrences:501,returned:500,hasMore:true,ms:Math.round(performance.now()-scanStarted)}));
     await verifyP04RealSource(db,bus,service,actor);
     await verifyP04RawTransfer(db,run,service,actor,event,ctx,minute);
     await verifyP04Browser(db,employee,oa,undefined,{mapFailure:true});

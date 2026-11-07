@@ -485,7 +485,7 @@ export class CatalogTelemetryService {
             fail('VALIDATION_FAILED', '기간 필터는 시간대가 있는 ISO 시각이어야 합니다.'); if (filters.from && filters.to && Date.parse(String(filters.from)) > Date.parse(String(filters.to)))
         fail('VALIDATION_FAILED', '기간이 역전되었습니다.'); let regionPlaces: string[] | null = null; if (filters.regionId) {
         regionPlaces = (await this.db.catalogContentSource.findMany({ where: { kind: 'PLACE' }, include: { currentVersion: true } })).filter(row => ((row.currentVersion?.content as any)?.placeRegions ?? []).some((r: any) => r.regionId === filters.regionId)).map(row => row.entityId);
-    } const policies = await this.db.catalogTelemetryPolicy.findMany({ orderBy: { version: 'desc' }, take: 100 }); const currentPlaces=await this.places();const approvedPolicy=policies.find(p=>p.status==='APPROVED');const occurrences = []; let cursor:string|undefined,done=false;while(occurrences.length<=500&&!done){const sources=await this.db.catalogTelemetryOccurrence.findMany({where:{...(typeof filters.projectId==='string'&&filters.projectId?{projectId:filters.projectId}:{})},orderBy:[{createdAt:'desc'},{id:'desc'}],take:200,...(cursor?{cursor:{id:cursor},skip:1}:{})});if(!sources.length)break;cursor=sources.at(-1)!.id;done=sources.length<200;for(const row of sources){if(occurrences.length>500)break;
+    } const policies = await this.db.catalogTelemetryPolicy.findMany({ orderBy: { version: 'desc' }, take: 100 }); const currentPlaces=await this.places();const approvedPolicy=policies.find(p=>p.status==='APPROVED');const occurrences = []; const projectId=typeof filters.projectId==='string'&&filters.projectId?filters.projectId:undefined; let cursor:string|undefined,done=false;while(occurrences.length<=500&&!done){const sources=await this.db.catalogTelemetryOccurrence.findMany({where:{projectId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:200,...(cursor?{cursor:{id:cursor},skip:1}:{})});if(!sources.length)break;cursor=sources.at(-1)!.id;done=sources.length<200;for(const row of sources){if(occurrences.length>500)break;
         const o = await this.occurrence(row.id);
         try {
             await this.accessContext(o.context, actor);
@@ -503,12 +503,10 @@ export class CatalogTelemetryService {
             continue;
         if((filters.from||filters.to)&&!o.evidence?.events?.some((e:any)=>{const start=typeof e.startedAt==='number'?e.startedAt:e.endedAt,end=typeof e.endedAt==='number'?e.endedAt:start;return typeof start==='number'&&typeof end==='number'&&(!filters.from||end>=Date.parse(String(filters.from)))&&(!filters.to||start<=Date.parse(String(filters.to)));}))continue;
         occurrences.push({ ...o, needsReview: o.latestDecision === 0 || !!o.decision?.manual?.hold?.value || o.decision?.evidenceGeneration !== o.latestEvidence || o.decision?.policyVersion!==approvedPolicy?.version || !!o.decision?.placeId && currentPlaces.find(p=>p.id===o.decision.placeId&&p.usageStatus==='ACTIVE')?.factHash!==o.decision?.place?.factHash });
-    }} const hasMore=occurrences.length>500;if(hasMore)occurrences.pop();const segments = []; for (const row of await this.db.catalogTelemetrySegment.findMany()) {
+    }} const hasMore=occurrences.length>500;if(hasMore)occurrences.pop();const segments = []; for (const row of await this.db.catalogTelemetrySegment.findMany({where:projectId?{fromOccurrence:{projectId}}:undefined})) {
         try {
             const s = await this.effective(row);
             await this.accessContext(s.content.scope, actor);
-            if (typeof filters.projectId === 'string' && filters.projectId && (await this.occurrence(row.fromOccurrenceId)).projectId !== filters.projectId)
-                continue;
             if (filters.placeId && ![s.content.from.placeId, s.content.to.placeId].includes(filters.placeId))
                 continue;
             if (regionPlaces && ![s.content.from.placeId, s.content.to.placeId].some(id => regionPlaces!.includes(id)))
