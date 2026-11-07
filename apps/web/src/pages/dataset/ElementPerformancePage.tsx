@@ -2,7 +2,7 @@ import {gql,useQuery} from '@apollo/client';
 import {useState,type FormEvent} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {
- catalogPerformanceInput,performanceStatusLabels,type CatalogPerformanceMetric,type CatalogPerformanceReport,
+ catalogPerformanceInput,performanceStatusLabels,type CatalogExecutionPerformance,type CatalogPerformanceMetric,type CatalogPerformanceReport,
 } from '@tour/validation';
 import type {ElementWorkspaceRow} from '../../features/dataset/element-workspace';
 import {DatasetButton,DatasetPageHeader,datasetControlClass} from '../../features/dataset/ui';
@@ -79,9 +79,21 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
   {result.error&&<section className={card} aria-label="조회 실패"><p role="alert">조회 실패 · 실측·지표를 불러오지 못했습니다.</p>
    <DatasetButton className="w-fit" onClick={()=>void result.refetch().catch(()=>undefined)}>다시 조회</DatasetButton></section>}
   {data&&<div className="grid min-w-0 gap-4" aria-live="polite">
-   <section aria-label="실측 지표" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    {(['actualDuration','delay','unable','satisfaction'] as const).map(key=><Metric key={key} label={externalLabels[key]} metric={data.external[key]}/>)}
+   <section aria-label="실측 지표" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <article className={card}>
+     <h3 className="text-sm font-semibold">계획된 실행</h3>
+     <p className="text-xl font-semibold">{data.execution.planState==='VALUE'?data.execution.planned+'건':performanceStatusLabels[data.execution.planState]}</p>
+     <p className="text-sm text-slate-600">예정 시작일이 확인된 저장 계획</p>
+    </article>
+    <ExecutionMetric label={externalLabels.actualDuration} state={data.execution.sourceState} value={data.execution.actualAverage} unit="분"
+     basis={data.execution.plannedAverage===null?'당시 예정과 실제 시간이 모두 확인된 수행':'당시 예정 평균 '+formatValue(data.execution.plannedAverage)+'분 · 비교 '+data.execution.timeSamples+'건'}/>
+    <ExecutionMetric label={externalLabels.delay} state={data.execution.sourceState} value={percentage(data.execution.overruns,data.execution.timeSamples)} unit="%"
+     basis={data.execution.overruns===null?'예정 시간을 초과한 실행 ÷ 시간 비교 가능 실행':`${data.execution.overruns}건 ÷ ${data.execution.timeSamples}건`}/>
+    <ExecutionMetric label={externalLabels.unable} state={data.execution.sourceState} value={percentage(data.execution.unable,data.execution.outcomeSamples)} unit="%"
+     basis={data.execution.unable===null?'실행 불가 ÷ 수행 완료·불가 확인 건':`${data.execution.unable}건 ÷ ${data.execution.outcomeSamples}건`}/>
+    <Metric label={externalLabels.satisfaction} metric={data.external.satisfaction}/>
    </section>
+   <ExecutionBasis execution={data.execution}/>
    <section className={card} aria-labelledby="performance-usage-title">
     <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="performance-usage-title" className="text-lg font-semibold">사용·성과</h2>
      <p className="text-sm text-slate-600">{filters.version?'v'+filters.version:'모든 원본 버전'} · {filters.from||'시작일 전체'} ~ {filters.to||'종료일 전체'} · {zones[raw.zone as keyof typeof zones]} 기준</p></div>
@@ -120,6 +132,73 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
    </div>
   </div>}
  </div>;
+}
+
+const executionStatuses={
+ COMPLETED:'수행 완료',UNABLE:'실행 불가',PLANNED_NON_PARTICIPATION:'계획 미참여',MISSING:'기록 누락',
+ PARTIAL:'일부 수행',IN_PROGRESS:'진행 중',REMOVED:'계획 제외',SUBSTITUTED:'대체 일정',
+ UPCOMING:'예정',AWAITING_SOURCE:'결과 미연동',PLAN_END_UNKNOWN:'예정 종료 확인 필요',REVIEW:'결과 충돌',
+} satisfies Record<keyof CatalogExecutionPerformance['statuses'],string>;
+const executionExclusions={
+ unconfirmedPlan:'예정일·실행 기준 확인 필요',reviewOrDraft:'검토용·초안 배치',
+ duplicateRecords:'같은 실행의 중복 기록',invalidLink:'실행·개정 또는 결과 근거 불일치',
+ visitOnlyRecords:'방문 근거만 있는 기록',invalidParticipantScope:'참여 범위 미확인·불일치',
+ conflictingOutcome:'결과가 서로 다른 실행',missingTime:'비교할 예정·실제 시간 없음',
+} satisfies Record<keyof CatalogExecutionPerformance['exclusions'],string>;
+
+const formatValue=(value:number)=>new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1}).format(value);
+const percentage=(count:number|null,total:number)=>count===null||!total?null:100*count/total;
+
+function ExecutionMetric({label,state,value,unit,basis}:{
+ label:string;state:CatalogExecutionPerformance['sourceState'];value:number|null;unit:string;basis:string;
+}){
+ return <article className={card}>
+  <h3 className="text-sm font-semibold">{label}</h3>
+  <p className="text-xl font-semibold">{value===null?(state==='UNINTEGRATED'?'미연동':'자료 없음'):formatValue(value)+unit}</p>
+  <p className="text-sm text-slate-600">{basis}</p>
+ </article>;
+}
+
+function ExecutionBasis({execution}:{execution:CatalogExecutionPerformance}){
+ const available=execution.sourceState!=='UNINTEGRATED';
+ const planKnown=execution.planState==='VALUE';
+ const statusKeys=Object.keys(executionStatuses) as Array<keyof typeof executionStatuses>;
+ const exclusionKeys=Object.keys(executionExclusions) as Array<keyof typeof executionExclusions>;
+ return <section className={card} aria-labelledby="execution-basis-title">
+  <div className="flex flex-wrap items-baseline justify-between gap-2">
+   <h2 id="execution-basis-title" className="text-lg font-semibold">실행 진행 상태</h2>
+   <p className="text-sm text-slate-600">예정 시작일 기준 · 실행 ID당 1건</p>
+  </div>
+  <p className="text-sm text-slate-600">
+   {available?`수행 결과 확인 ${execution.outcomeSamples}건`:'실제 수행 결과 미연동'}
+   {!planKnown&&' · 계획 '+performanceStatusLabels[execution.planState]}
+  </p>
+  <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+   <div className="rounded-lg bg-slate-50 px-3 py-2">
+    <dt className="text-sm text-slate-600">진행 지연 · 소요시간 초과</dt>
+    <dd className="font-semibold">{execution.overruns===null?(available?'자료 없음':'미연동'):execution.overruns+'건'}</dd>
+   </div>
+   {statusKeys.filter(key=>['COMPLETED','UNABLE','PLANNED_NON_PARTICIPATION','MISSING'].includes(key)||execution.statuses[key]>0).map(key=><div key={key} className="rounded-lg bg-slate-50 px-3 py-2">
+    <dt className="text-sm text-slate-600">{executionStatuses[key]}</dt>
+    <dd className="font-semibold">{available||['UPCOMING','AWAITING_SOURCE'].includes(key)||key==='PLANNED_NON_PARTICIPATION'&&execution.statuses[key]>0?execution.statuses[key]+'건':'미연동'}</dd>
+   </div>)}
+  </dl>
+  <details className="rounded-lg border border-slate-200 p-3 text-sm">
+   <summary className="cursor-pointer font-semibold">실행 집계 기준 보기</summary>
+   <div className="mt-3 grid gap-2 text-slate-700">
+    <p>실제 참여가 확인된 구간의 실행을 한 건으로 셉니다. 여러 기기와 자정을 넘긴 기록은 같은 실행으로 묶고, 방문 기록만으로 수행 완료를 판정하지 않습니다.</p>
+    <p>소요시간 초과는 당시 고정 계획보다 오래 수행한 경우입니다. 시작 지연은 별도로 집계합니다.</p>
+    {execution.plansWithNonParticipants>0&&<p>계획 미참여 인원이 명시된 실행 {execution.plansWithNonParticipants}건</p>}
+    <p>불가율에는 결과를 확인한 수행 완료와 실행 불가를 포함합니다. 일부 수행·계획 미참여·기록 누락은 따로 표시합니다.</p>
+    <p>{available?`참여 확인 수행 ${execution.participantExecutions}건 (실행별 인원 합계 ${execution.participantSamples}명) · 결과 확인 ${execution.outcomeSamples}건 · 시간 비교 ${execution.timeSamples}건`:'실제 참여자와 수행 결과가 연결되면 확인 표본과 지표를 표시합니다.'}</p>
+    {execution.lateStarts!==null&&<p>시작 지연 {execution.lateStarts}건 / 시작 시각 비교 {execution.startSamples}건</p>}
+    {exclusionKeys.some(key=>execution.exclusions[key]>0)&&<ul className="grid gap-1">
+     {exclusionKeys.filter(key=>execution.exclusions[key]>0).map(key=><li key={key}>{executionExclusions[key]} {execution.exclusions[key]}건</li>)}
+    </ul>}
+    <p>예정일을 확인할 수 없는 배치와 검토용·초안은 선택 기간의 실행 분모에서 제외합니다.</p>
+   </div>
+  </details>
+ </section>;
 }
 
 function PerformanceFilters({filters,versions,disabled,onApply,entityId}:{

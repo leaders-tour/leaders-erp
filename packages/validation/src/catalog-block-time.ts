@@ -54,7 +54,7 @@ export function blockIntervalsOverlap(a:Pick<BlockTimeResult,'start'|'end'>,b:Pi
 
 /** Civil position is for display/editing, distinct from elapsed minutes at a basis date. */
 export function blockCivilMinute(definition:BlockTime,value:number){return definition.baseDate?civil(value,definition.timezone)-Date.parse(definition.baseDate+'T00:00:00Z')/60000:value;}
-export function blockInstantAtMinute(definition:BlockTime,minute:number){
+export function blockInstantAtMinute(definition:Pick<BlockTime,'baseDate'|'timezone'>,minute:number){
  if(!definition.baseDate)return minute;const day=Math.floor(minute/1440)+1,clock=((minute%1440)+1440)%1440,candidates=fixedInstant(definition.baseDate,{day,minute:clock},definition.timezone);
  if(candidates.length!==1)throw Error('시간대 전환으로 시각을 확정할 수 없습니다. 정확한 시각을 확인해주세요.');return candidates[0]!;
 }

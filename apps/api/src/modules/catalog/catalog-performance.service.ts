@@ -6,6 +6,7 @@ import {z} from 'zod';
 import {DomainError} from '../../lib/errors';
 import type {CatalogResolvedActor} from './catalog-command.types';
 import {parseCatalogDocumentTrace,resolveCatalogDocumentTrace} from './catalog-document-trace';
+import {readExecutionPlans,summarizeExecutionPerformance} from './catalog-execution-performance';
 import {catalogPolicy} from './catalog-policy';
 import {canonical,hash} from './catalog-version.service';
 
@@ -39,20 +40,23 @@ function inRange(date:Date,range:DateRange){
  return (!range.gte||date>=range.gte)&&(!range.lt||date<range.lt);
 }
 
-async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateRange,limit:number,nodeLimit:number):Promise<Usage>{
+async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateRange,limit:number,nodeLimit:number):Promise<{usage:Usage;execution:CatalogPerformanceReport['execution']}>{
  const empty={page:1,pages:1,rows:[]};
  const uses=await tx.catalogRootUse.findMany({
   where:{currentRevisionNumber:{not:null},...(actor.role==='ADMIN'?{}:{ownerEmployeeId:actor.employeeId??'NONE'})},
-  select:{id:true,createdAt:true},take:limit+1,
+  select:{id:true,createdAt:true,currentRevisionNumber:true},take:limit+1,
  });
- if(uses.length>limit)return {...empty,metric:status('FAILED','저장 사용본 조회 한도를 초과했습니다.')};
- const created=new Map(uses.map(use=>[use.id,use.createdAt]));
+ const blank=(metric:CatalogPerformanceMetric)=>({usage:{...empty,metric},execution:emptyExecution(metric.state==='FAILED'?'FAILED':'MISSING_DATA')});
+ if(uses.length>limit)return blank(status('FAILED','저장 사용본 조회 한도를 초과했습니다.'));
+ const created=new Map(uses.map(use=>[use.id,use]));
  // Read bounded keys first, then load snapshots without asking MySQL to sort large JSON.
  const revisions=await tx.catalogUseRevision.findMany({
   where:{useId:{in:[...created.keys()]}},select:{useId:true,number:true},take:limit+1,
  });
- if(revisions.length>limit)return {...empty,metric:status('FAILED','사용본 개정 조회 한도를 초과했습니다.')};
- if(!revisions.length)return {...empty,metric:status('MISSING_DATA','접근 가능한 저장 사용본이 없습니다.')};
+ if(revisions.length>limit)return blank(status('FAILED','사용본 개정 조회 한도를 초과했습니다.'));
+ if(!revisions.length)return blank(status('MISSING_DATA','접근 가능한 저장 사용본이 없습니다.'));
+ const plans:ReturnType<typeof readExecutionPlans>['plans']=[];
+ let unconfirmed=0,excluded=0;
  const found=new Map<string,Usage['rows'][number]>();
  let hasElement=false,hasInRange=false,unchecked=false,readNodes=0;
  for(let offset=0;offset<revisions.length;offset+=50){
@@ -62,13 +66,20 @@ async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateR
    const {tree}=useSnapshot.parse(revision.snapshot),root=tree.nodes[0]!;
    if(root.kind!==revision.sourceKind||root.entityId!==revision.sourceEntityId||root.versionNumber!==revision.baseVersionNumber||root.placementPath.length)throw new Error('Invalid use root');
    readNodes+=tree.nodes.length;
-   if(readNodes>nodeLimit)return {...empty,metric:status('FAILED','사용본 배치 조회 한도를 초과했습니다.')};
-   const elements=matches(tree,scope),createdAt=created.get(revision.useId)!;
+   if(readNodes>nodeLimit)return blank(status('FAILED','사용본 배치 조회 한도를 초과했습니다.'));
+   const elements=matches(tree,scope),use=created.get(revision.useId)!;
+   const {createdAt}=use;
+   const selected=elements.filter(n=>scope.version===undefined||n.versionNumber===scope.version);
+   if(selected.length&&use.currentRevisionNumber===revision.number){
+    const result=readExecutionPlans(revision.snapshot,revision.useId,revision.number,revision.sourceKind,selected.map(n=>n.placementPath));
+    for(const plan of result.plans)if(inRange(new Date(plan.start*60000),range))plans.push(plan);
+    unconfirmed+=result.unconfirmed;
+    excluded+=result.excluded;
+   }
    hasElement||=elements.length>0;
    if(!inRange(createdAt,range))continue;
    hasInRange=true;
    unchecked||=unknownComposition(tree);
-   const selected=elements.filter(n=>scope.version===undefined||n.versionNumber===scope.version);
    if(!selected.length)continue;
    const row=found.get(revision.useId);
    if(row&&row.revision>revision.number){row.matchingRevisions++;continue;}
@@ -76,15 +87,20 @@ async function readUses(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateR
     revision:revision.number,matchingRevisions:(row?.matchingRevisions??0)+1,placements:selected.length});
   }
  }
+ const execution=summarizeExecutionPerformance(plans,Date.now()/60000,null,unconfirmed,excluded);
  if(!found.size){
-  if(unchecked)return {...empty,metric:status('MISSING_DATA','고정 배치가 없는 기존 구성이 있어 선택 범위의 건수를 확인할 수 없습니다.')};
-  return {...empty,metric:hasElement||!hasInRange?status('FILTER_EMPTY','선택한 기간·버전에 해당하는 사용본이 없습니다.')
-   :count(0,'접근 가능한 저장 사용본의 고정 구성에서 이 요소가 사용된 기록이 0건입니다.')};
+  if(unchecked)return {execution,usage:{...empty,metric:status('MISSING_DATA','고정 배치가 없는 기존 구성이 있어 선택 범위의 건수를 확인할 수 없습니다.')}};
+  return {execution,usage:{...empty,metric:hasElement||!hasInRange?status('FILTER_EMPTY','선택한 기간·버전에 해당하는 사용본이 없습니다.')
+   :count(0,'접근 가능한 저장 사용본의 고정 구성에서 이 요소가 사용된 기록이 0건입니다.')}};
  }
  const sorted=[...found.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id));
  const pages=Math.ceil(sorted.length/pageSize),page=Math.min(scope.page,pages);
- return {metric:count(found.size,unchecked?'고정 구성에서 확인된 사용본 수입니다. 기준 배치가 없는 기존 구성은 별도 확인이 필요합니다.':'사용본 생성일 기준 · 같은 사용본의 여러 배치·개정은 한 건'),
-  page,pages,rows:sorted.slice((page-1)*pageSize,page*pageSize)};
+ return {execution,usage:{metric:count(found.size,unchecked?'고정 구성에서 확인된 사용본 수입니다. 기준 배치가 없는 기존 구성은 별도 확인이 필요합니다.':'사용본 생성일 기준 · 같은 사용본의 여러 배치·개정은 한 건'),
+  page,pages,rows:sorted.slice((page-1)*pageSize,page*pageSize)}};
+}
+
+function emptyExecution(planState:'MISSING_DATA'|'FAILED') {
+ return {...summarizeExecutionPerformance([],0,null,0,0),planState};
 }
 
 async function readDocuments(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateRange,limit:number):Promise<Documents>{
@@ -145,17 +161,17 @@ export async function catalogPerformance(tx:Tx,raw:unknown,actor:CatalogResolved
  if(scope.version!==undefined&&!versions.includes(scope.version))throw new DomainError('NOT_FOUND','선택한 일정요소 버전이 없습니다.');
  const range=historyDateRange(scope.from,scope.to,scope.zone);
  const noVersion=status('MISSING_DATA','이 요소의 고정 원본 버전이 없습니다.');
- const [usage,documents]=await Promise.all([
+ const [{usage,execution},documents]=await Promise.all([
   versions.length?readUses(tx,scope,actor,range,policy.maxReadNodes,policy.maxReadNodes*policy.maxDepth)
-   .catch(()=>({metric:status('FAILED','저장 사용본의 고정 구성을 읽지 못했습니다.'),page:1,pages:1,rows:[]})):
-   {metric:noVersion,page:1,pages:1,rows:[]},
+   .catch(()=>({usage:{metric:status('FAILED','저장 사용본의 고정 구성을 읽지 못했습니다.'),page:1,pages:1,rows:[]},execution:emptyExecution('FAILED')})):
+   {usage:{metric:noVersion,page:1,pages:1,rows:[]},execution:emptyExecution('MISSING_DATA')},
   versions.length?readDocuments(tx,scope,actor,range,policy.maxReadNodes)
    .catch(()=>({metric:status('FAILED','확정서 근거를 읽지 못했습니다.'),unlinked:0,unchecked:0,rows:[]})):
    {metric:noVersion,unlinked:0,unchecked:0,rows:[]},
  ]);
  return {
   target:{id:scope.entityId,name:element.name,currentVersion:source?.currentVersionNumber??null,versions},
-  usage,documents,
+  usage,documents,execution,
   external:{
    estimate:status('UNINTEGRATED','견적 버전과 일정요소의 연결이 확인되지 않았습니다.'),
    contract:status('UNINTEGRATED','계약과 당시 일정 버전의 연결이 확인되지 않았습니다.'),

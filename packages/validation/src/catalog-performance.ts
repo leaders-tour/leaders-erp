@@ -20,8 +20,21 @@ export type CatalogPerformanceMetric=
  | {state:'MISSING_DATA'|'FILTER_EMPTY'|'UNINTEGRATED'|'FAILED';count:null;message:string};
 export type CatalogPerformanceInput=z.input<typeof catalogPerformanceInput>;
 
+export interface CatalogExecutionPerformance {
+ planState:'VALUE'|'MISSING_DATA'|'FILTER_EMPTY'|'FAILED';
+ sourceState:'VALUE'|'MISSING_DATA'|'UNINTEGRATED';
+ planned:number; plansWithNonParticipants:number;
+ statuses:Record<'COMPLETED'|'UNABLE'|'PLANNED_NON_PARTICIPATION'|'PARTIAL'|'IN_PROGRESS'|'REMOVED'|'SUBSTITUTED'|'MISSING'|'UPCOMING'|'AWAITING_SOURCE'|'PLAN_END_UNKNOWN'|'REVIEW',number>;
+ exclusions:Record<'unconfirmedPlan'|'reviewOrDraft'|'duplicateRecords'|'invalidLink'|'visitOnlyRecords'|'invalidParticipantScope'|'conflictingOutcome'|'missingTime',number>;
+ participantExecutions:number; participantSamples:number;
+ outcomeSamples:number; timeSamples:number; startSamples:number;
+ actualAverage:number|null; plannedAverage:number|null;
+ overruns:number|null; lateStarts:number|null; unable:number|null;
+}
+
 export interface CatalogPerformanceReport {
  target:{id:string;name:string;currentVersion:number|null;versions:number[]};
+ execution:CatalogExecutionPerformance;
  usage:{
   metric:CatalogPerformanceMetric;page:number;pages:number;
   rows:Array<{id:string;name:string;createdAt:string;revision:number;matchingRevisions:number;placements:number}>;

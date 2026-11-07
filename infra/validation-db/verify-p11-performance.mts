@@ -42,8 +42,8 @@ try{
   }
   const u=await use(actor.employeeId!),hidden=await use(other.employeeId!);
   const makeNode=(id:string,versionNumber:number,placementPath:string[])=>({kind:'ELEMENT',entityId:id,versionNumber,placementPath,content:{name}});
-  async function revision(useId:string,number:number,nodes:unknown[],validHash=true){
-   const snapshot=canonical({tree:{nodes:[{kind:'BLOCK',entityId:source.entityId,versionNumber:source.currentVersionNumber,placementPath:[],content:{name:'P11 실제 저장 구조 시험'}},...nodes],issues:[]}});
+  async function revision(useId:string,number:number,nodes:unknown[],validHash=true,execution?:{input:unknown;executions:unknown[];blockTime:unknown}){
+   const snapshot=canonical({...(execution?{input:execution.input,executions:execution.executions}:{}),tree:{nodes:[{kind:'BLOCK',entityId:source.entityId,versionNumber:source.currentVersionNumber,placementPath:[],content:{name:'P11 실제 저장 구조 시험',...(execution?{blockTime:execution.blockTime}:{})}},...nodes],issues:[]}});
    await tx.catalogUseRevision.create({data:{useId,number,sourceKind:'BLOCK',sourceEntityId:source.entityId,baseVersionNumber:source.currentVersionNumber!,snapshot,contentHash:validHash?hash(snapshot):'0'.repeat(64)}});
    await tx.catalogRootUse.update({where:{id:useId},data:{currentRevisionNumber:number}});
   }
@@ -75,7 +75,22 @@ try{
   assert.equal(zero.state,'ZERO');assert.equal(zero.count,0);
   await assert.rejects(()=>catalogPerformance(tx,{entityId,version:999999},actor),/버전이 없습니다/);
   await assert.rejects(()=>catalogPerformance(tx,{entityId,from:'2026-02-30'},actor),/조회 기간/);
-  await revision(u.id,4,[makeNode(entityId,v2,['first'])],false);
+  const paths=['first','repeat'];
+  await revision(u.id,4,paths.map(path=>makeNode(entityId,v2,[path])),true,{
+   input:{mode:'LIVE',draftState:'READY',basisDate:'2026-10-03',timeZone:'Asia/Seoul'},
+   executions:paths.map(placement=>({placementPath:[placement],executionId:hash(placement)})),
+   blockTime:{schemaVersion:1,dayCount:2,timezone:'Asia/Seoul',baseDate:null,
+    events:paths.map(placementKey=>({placementKey,executionId:randomUUID(),
+     start:{mode:'FIXED',day:1,minute:1410},end:{mode:'UNSET'},durationMinutes:60}))},
+  });
+  const scheduled=await catalogPerformance(tx,{entityId,version:v2,from:'2026-10-03',to:'2026-10-03',zone:'Asia/Seoul'},actor);
+  assert.equal(scheduled.usage.metric.state,'FILTER_EMPTY');
+  assert.deepEqual([scheduled.execution.planned,scheduled.execution.statuses.AWAITING_SOURCE,scheduled.execution.statuses.MISSING],[2,2,0]);
+  assert.equal(scheduled.execution.sourceState,'UNINTEGRATED');
+  assert.equal(scheduled.execution.actualAverage,null);
+  const nextDay=await catalogPerformance(tx,{entityId,version:v2,from:'2026-10-04',to:'2026-10-04',zone:'Asia/Seoul'},actor);
+  assert.equal(nextDay.execution.planned,0);
+  await revision(u.id,5,[makeNode(entityId,v2,['first'])],false);
   const damaged=await catalogPerformance(tx,input,actor);
   assert.equal(damaged.usage.metric.state,'FAILED');
   assert.equal(damaged.usage.metric.count,null);
@@ -92,5 +107,5 @@ try{
  assert.notEqual(result.documents.metric.state,'FAILED',JSON.stringify(result.documents.metric));
  assert.deepEqual(await counts(),before);
  console.log(JSON.stringify({fixtureElementId:example.entityId,fixtureVersion:example.versionNumber,fixtureName:result.target.name,uses:result.usage.metric,documents:result.documents.metric}));
- console.log('PASS historical revisions, repeated placements, authorized scope, date boundaries, exact IDs, document trace, distinct metric states and rollback');
+ console.log('PASS historical revisions, repeated placements, authorized scope, date boundaries, exact IDs, document trace, planned execution date and overnight dedup, distinct metric states and rollback');
 }finally{await db.$disconnect();}
