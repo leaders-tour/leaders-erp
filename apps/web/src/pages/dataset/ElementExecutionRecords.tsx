@@ -1,8 +1,9 @@
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
-import {performanceStatusLabels,type CatalogExecutionPerformance,type CatalogExecutionRow,type CatalogPerformanceInput} from '@tour/validation';
+import {performanceStatusLabels,type CatalogExecutionPerformance,type CatalogExecutionRow,type CatalogPerformanceInput,type CatalogPerformanceReport} from '@tour/validation';
 import {DatasetButton} from '../../features/dataset/ui';
 
+type FieldEvidence=CatalogPerformanceReport['linkedEvidence']['field'];
 type ListFilter=NonNullable<CatalogPerformanceInput['executionList']>;
 export const executionStatuses={
  COMPLETED:'수행 완료',UNABLE:'실행 불가',PLANNED_NON_PARTICIPATION:'계획 미참여',MISSING:'기록 누락',
@@ -12,6 +13,7 @@ export const executionStatuses={
 const filters:Record<ListFilter,string>={
  ALL:'전체',COMPLETED:'수행',UNABLE:'불가',UNCONFIRMED:'미확인',TIME:'시간 비교',DELAY:'소요시간 초과',OUTCOMES:'결과 확인',
 };
+const stopReasons:Record<string,string>={MEAL:'식사',SIGHTSEEING:'관람',FUEL:'주유',TRAFFIC:'교통',UNCLASSIFIED:'미분류',OTHER:'기타'};
 const card='grid min-w-0 content-start gap-3 rounded-xl border border-slate-200 bg-white p-4';
 const rowKey=(row:CatalogExecutionRow)=>JSON.stringify([row.useId,row.revision,row.executionId]);
 const number=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1});
@@ -19,8 +21,8 @@ const duration=(value:number|null|undefined)=>value==null?'미확인':number.for
 const participants=(value:number|null|undefined)=>value==null?'미확인':value+'명';
 const resultLabel=(row:CatalogExecutionRow)=>(row.durationDelta??0)>0?'수행 · 소요시간 초과':executionStatuses[row.status];
 
-export function ElementExecutionRecords({execution,zone,filter,onFilter}:{
- execution:CatalogExecutionPerformance;zone:string;filter:ListFilter;onFilter:(filter:ListFilter,page?:number)=>void;
+export function ElementExecutionRecords({execution,field,zone,filter,onFilter}:{
+ execution:CatalogExecutionPerformance;field:FieldEvidence;zone:string;filter:ListFilter;onFilter:(filter:ListFilter,page?:number)=>void;
 }){
  const [selectedKey,setSelectedKey]=useState<string|null>(null);
  const {rows,total,page,pages}=execution.records;
@@ -73,12 +75,13 @@ export function ElementExecutionRecords({execution,zone,filter,onFilter}:{
   </section>
   <section className={card} aria-labelledby="execution-detail-title" aria-live="polite">
    <h2 id="execution-detail-title" className="text-lg font-semibold">선택 기록의 근거</h2>
-   {selected?<ExecutionDetail row={selected} zone={zone} sourceAvailable={sourceAvailable}/>:<p className="text-sm text-slate-600">목록에 실행이 있으면 예정·실제와 자료 출처를 확인할 수 있습니다.</p>}
+   {selected?<ExecutionDetail row={selected} field={field} zone={zone} sourceAvailable={sourceAvailable}/>:<p className="text-sm text-slate-600">목록에 실행이 있으면 예정·실제와 자료 출처를 확인할 수 있습니다.</p>}
   </section>
  </div>;
 }
 
-function ExecutionDetail({row,zone,sourceAvailable}:{row:CatalogExecutionRow;zone:string;sourceAvailable:boolean}){
+function ExecutionDetail({row,field,zone,sourceAvailable}:{row:CatalogExecutionRow;field:FieldEvidence;zone:string;sourceAvailable:boolean}){
+ const fieldStops=field.stops[rowKey(row)]??[];
  const clock=new Intl.DateTimeFormat('ko-KR',{timeZone:zone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  const format=(value:string|null|undefined)=>value?clock.format(new Date(value)):'미확인';
  const signed=(value:number)=>(value>0?'+':'')+number.format(value);
@@ -103,6 +106,14 @@ function ExecutionDetail({row,zone,sourceAvailable}:{row:CatalogExecutionRow;zon
     {row.actual?.reason?` · ${row.actual.reason}`:''}{row.visitEvidence?' · 연결된 방문 근거 있음':''}</dd></div>
    <div><dt className="font-semibold">집계 포함</dt><dd>계획 실행 · 시간 비교 {row.timeSample?'포함':'제외'} · 수행 결과 {row.outcomeSample?'포함':'제외'}</dd></div>
   </dl>
+  <details className="rounded-lg bg-slate-50 p-3 text-sm">
+   <summary className="cursor-pointer font-semibold">현장 정차 근거 {fieldStops.length>0&&`${fieldStops.length}건`}</summary>
+   {field.state==='FAILED'?<p className="mt-2">정차 근거 조회 실패</p>:fieldStops.length===0?<p className="mt-2">연결된 확인 정차가 없습니다.</p>:
+    <ul className="mt-2 space-y-2">{fieldStops.map(stop=><li key={JSON.stringify([stop.segmentId,stop.stopId])} className="break-words">
+     {stopReasons[stop.reason]??'정차'} · {format(stop.start)} → {format(stop.end)}
+     <span className="block break-all text-slate-600">관측 구간 {stop.segmentId} · 개정 {stop.revision}</span>
+    </li>)}</ul>}
+  </details>
   <Link className="inline-flex min-h-11 items-center font-medium text-violet-700 underline"
    to={'/dataset/versions?'+new URLSearchParams({useId:row.useId,revision:String(row.revision),focus:JSON.stringify(row.placementPath)})}>저장 개정 확인</Link>
  </>;

@@ -1,5 +1,5 @@
 import {gql,useQuery} from '@apollo/client';
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {
  catalogPerformanceInput,ELEMENT_ACTION_TYPES,performanceStatusLabels,type CatalogPerformanceInput,type CatalogExecutionPerformance,type CatalogPerformanceMetric,type CatalogPerformanceReport,
@@ -133,12 +133,26 @@ export function ElementPerformancePage({source,onBack}:{source:ElementWorkspaceR
      <p className="text-sm text-slate-600">{filters.version?'v'+filters.version:'모든 원본 버전'} · {filters.from||'시작일 전체'} ~ {filters.to||'종료일 전체'} · {zones[raw.zone as keyof typeof zones]} 기준</p></div>
     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
      <Metric label="저장 사용본" metric={data.usage.metric}/>
-     {(['estimate','contract','departure'] as const).map(key=><Metric key={key} label={externalLabels[key]} metric={data.external[key]}/>)}
+     <Metric label={externalLabels.estimate} metric={data.external.estimate}>
+      {data.linkedEvidence.estimates.length>0&&<details><summary className="cursor-pointer text-sm font-medium">견적 연결 근거</summary>
+       <ul className="mt-2 space-y-1 text-sm">{data.linkedEvidence.estimates.map(row=><li className="break-all" key={row.id}>
+        견적 v{row.version} · 확정서 v{row.documentVersion}<br/>견적 ID {row.id}<br/>확정서 ID {row.documentId}
+       </li>)}</ul>
+      </details>}
+     </Metric>
+     <Metric label={externalLabels.contract} metric={data.external.contract}>
+      {data.linkedEvidence.contracts.length>0&&<details><summary className="cursor-pointer text-sm font-medium">계약 연결 근거</summary>
+       <ul className="mt-2 space-y-1 text-sm">{data.linkedEvidence.contracts.map(row=><li className="break-all" key={row.id}>
+        계약 문서 {row.documentNumber}<br/>연결 견적 ID {row.estimateId}
+       </li>)}</ul>
+      </details>}
+     </Metric>
+     <Metric label={externalLabels.departure} metric={data.external.departure}/>
     </div>
-    {(data.usage.metric.state==='FAILED'||data.documents.metric.state==='FAILED')&&
+    {(data.usage.metric.state==='FAILED'||data.documents.metric.state==='FAILED'||data.external.contract.state==='FAILED'||data.linkedEvidence.field.state==='FAILED')&&
      <DatasetButton className="w-fit" onClick={()=>void result.refetch().catch(()=>undefined)}>자료 다시 조회</DatasetButton>}
    </section>
-   <ElementExecutionRecords key={JSON.stringify([filters,raw.executionList,raw.executionPage])} execution={data.execution} zone={raw.zone}
+   <ElementExecutionRecords key={JSON.stringify([filters,raw.executionList,raw.executionPage])} execution={data.execution} field={data.linkedEvidence.field} zone={raw.zone}
     filter={parsed.data?.executionList??'ALL'} onFilter={changeExecutionList}/>
    <section className={card} aria-label="원본 예상과 실측 비교">
     <h2 className="text-lg font-semibold">다음 계획의 시간값 검토</h2>
@@ -291,7 +305,7 @@ function PerformanceFilters({filters,versions,options,disabled,onApply,entityId}
  </form>;
 }
 
-function Metric({label,metric}:{label:string;metric:CatalogPerformanceMetric}){
+function Metric({label,metric,children}:{label:string;metric:CatalogPerformanceMetric;children?:ReactNode}){
  const confirmed=metric.count!==null;
  return <div className="grid content-start gap-1.5 rounded-xl border border-slate-200 bg-white p-4">
   <h3 className="text-sm font-semibold text-slate-600">{label}</h3>
@@ -300,5 +314,6 @@ function Metric({label,metric}:{label:string;metric:CatalogPerformanceMetric}){
   </p>
   {metric.state==='ZERO'&&<span className="text-xs font-medium text-violet-700">실제 0</span>}
   <p className="text-sm leading-5 text-slate-600">{metric.message}</p>
+  {children}
  </div>;
 }

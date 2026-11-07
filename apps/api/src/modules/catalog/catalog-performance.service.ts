@@ -6,6 +6,7 @@ import {z} from 'zod';
 import {DomainError} from '../../lib/errors';
 import type {CatalogResolvedActor} from './catalog-command.types';
 import {parseCatalogDocumentTrace,resolveCatalogDocumentTrace} from './catalog-document-trace';
+import {readPerformanceStops} from './catalog-performance-stops';
 import {readExecutionPlans,summarizeExecutionPerformance} from './catalog-execution-performance';
 import {catalogPolicy} from './catalog-policy';
 import {canonical,hash} from './catalog-version.service';
@@ -26,6 +27,8 @@ type Tree=z.infer<typeof treeSchema>;
 type Scope=z.output<typeof catalogPerformanceInput>;
 type Usage=CatalogPerformanceReport['usage'];
 type Documents=CatalogPerformanceReport['documents'];
+type EstimateEvidence=CatalogPerformanceReport['linkedEvidence']['estimates'];
+type ContractEvidence=CatalogPerformanceReport['linkedEvidence']['contracts'];
 type Tx=Prisma.TransactionClient;
 type DateRange=ReturnType<typeof historyDateRange>;
 
@@ -120,17 +123,18 @@ function emptyExecution(planState:'MISSING_DATA'|'FAILED') {
  return {...summarizeExecutionPerformance([],0,null,0,0),planState};
 }
 
-async function readDocuments(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateRange,limit:number):Promise<Documents>{
- const empty={unlinked:0,unchecked:0,rows:[]};
+async function readDocuments(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:DateRange,limit:number):Promise<Documents&{estimates:EstimateEvidence}>{
+ const empty={unlinked:0,unchecked:0,rows:[],estimates:[]};
  const documents=await tx.confirmationDocument.findMany({
   where:{status:{in:['PUBLISHED','ARCHIVED']},...(actor.role==='ADMIN'?{}:{createdByEmployeeId:actor.employeeId??'NONE'})},
-  select:{id:true,documentNumber:true,versionNumber:true,publishedAt:true},
+  select:{id:true,documentNumber:true,versionNumber:true,publishedAt:true,planVersion:{select:{id:true,versionNumber:true}}},
   take:limit+1,
  });
  if(documents.length>limit)return {...empty,metric:status('FAILED','확정서 조회 한도를 초과했습니다.')};
  if(!documents.length)return {...empty,metric:status('MISSING_DATA','접근 가능한 발행·보관 확정서가 없습니다.')};
  let unlinked=0,unchecked=0,traceCount=0,hasElement=false,matched=0;
  const rows:Documents['rows']=[];
+ const estimates=new Map<string,EstimateEvidence[number]>();
  documents.sort((a,b)=>(b.publishedAt?.getTime()??0)-(a.publishedAt?.getTime()??0)||a.id.localeCompare(b.id));
  const selectedDocs=documents.filter(doc=>!doc.publishedAt||inRange(doc.publishedAt,range));
  for(let offset=0;offset<selectedDocs.length;offset+=50){
@@ -149,6 +153,9 @@ async function readDocuments(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:
    hasElement||=nodes.length>0;
    if(!nodes.some(n=>scope.version===undefined||scope.version===n.versionNumber))continue;
    matched++;
+   if(doc.planVersion&&!estimates.has(doc.planVersion.id)){
+    estimates.set(doc.planVersion.id,{id:doc.planVersion.id,version:doc.planVersion.versionNumber,documentId:doc.id,documentVersion:doc.versionNumber});
+   }
    if(rows.length<pageSize)rows.push({id:doc.id,number:doc.documentNumber,version:doc.versionNumber,publishedAt:doc.publishedAt?.toISOString()??null});
   }catch(error){
    if(!(error instanceof z.ZodError)&&!(error instanceof DomainError&&['NOT_FOUND','FORBIDDEN','INTEGRITY_ERROR','REVIEW_REQUIRED'].includes(error.code)))throw error;
@@ -161,7 +168,23 @@ async function readDocuments(tx:Tx,scope:Scope,actor:CatalogResolvedActor,range:
   :unlinked?status('UNINTEGRATED','선택 범위에 카탈로그 추적키가 없는 확정서가 있습니다.')
   :!traceCount||hasElement||scope.from||scope.to||scope.version!==undefined?status('FILTER_EMPTY','선택한 발행 기간·원본 버전에 맞는 확정서가 없습니다.')
   :count(0,'확인 가능한 확정서의 고정 구성에서 이 요소가 연결된 기록이 0건입니다.');
- return {metric,unlinked,unchecked,rows};
+ return {metric,unlinked,unchecked,rows,estimates:[...estimates.values()]};
+}
+
+async function readContracts(tx:Tx,estimates:EstimateEvidence,limit:number):Promise<{metric:CatalogPerformanceMetric;rows:ContractEvidence}>{
+ const rows=await tx.contractDocumentStatus.findMany({
+  where:{manualMatchedPlanVersionId:{in:estimates.map(row=>row.id)},manualMatchedAt:{not:null},
+   manualMatchedByEmployeeId:{not:null},reviewTrashedAt:null},
+  select:{id:true,documentNumberNorm:true,manualMatchedPlanVersionId:true,manualMatchedAt:true,computedAt:true,status:true,submittedCount:true},
+  orderBy:{id:'asc'},take:limit+1,
+ });
+ if(rows.length>limit)return {metric:status('FAILED','계약 근거 조회 한도를 초과했습니다.'),rows:[]};
+ if(!rows.length)return {metric:status('UNINTEGRATED','계약 업무에서 같은 견적 버전에 명시적으로 연결된 문서가 필요합니다.'),rows:[]};
+ const verified=rows.filter(row=>row.manualMatchedAt&&row.computedAt>=row.manualMatchedAt);
+ const completed=verified.filter(row=>row.status==='COMPLETED'&&row.submittedCount>0);
+ if(!completed.length&&verified.length!==rows.length)return {metric:status('MISSING_DATA','최근 직원 연결의 계약 상태를 확인 중입니다.'),rows:[]};
+ return {metric:count(completed.length,'발행 확정서의 견적 버전에 직원이 연결한 제출 완료 계약 문서 수입니다.'),
+  rows:completed.slice(0,pageSize).map(row=>({id:row.id,documentNumber:row.documentNumberNorm,estimateId:row.manualMatchedPlanVersionId!}))};
 }
 
 export async function catalogPerformance(tx:Tx,raw:unknown,actor:CatalogResolvedActor):Promise<CatalogPerformanceReport>{
@@ -191,17 +214,28 @@ export async function catalogPerformance(tx:Tx,raw:unknown,actor:CatalogResolved
    .catch(()=>({usage:{metric:status('FAILED','저장 사용본의 고정 구성을 읽지 못했습니다.'),page:1,pages:1,rows:[]},execution:emptyExecution('FAILED')})):
    {usage:{metric:noVersion,page:1,pages:1,rows:[]},execution:emptyExecution('MISSING_DATA')},
   versions.length?readDocuments(tx,scope,actor,range,policy.maxReadNodes)
-   .catch(()=>({metric:status('FAILED','확정서 근거를 읽지 못했습니다.'),unlinked:0,unchecked:0,rows:[]})):
-   {metric:noVersion,unlinked:0,unchecked:0,rows:[]},
+   .catch(()=>({metric:status('FAILED','확정서 근거를 읽지 못했습니다.'),unlinked:0,unchecked:0,rows:[],estimates:[]})):
+   {metric:noVersion,unlinked:0,unchecked:0,rows:[],estimates:[]},
+ ]);
+ const {estimates,...documentReport}=documents;
+ const estimate=estimates.length
+  ?count(estimates.length,'발행 확정서의 고정 일정과 연결된 고유 견적 버전 수입니다. 기간은 확정서 발행일을 따릅니다.')
+  :documents.metric.state==='FAILED'||documents.metric.state==='FILTER_EMPTY'||documents.metric.state==='MISSING_DATA'?documents.metric
+   :status('UNINTEGRATED','고정 일정과 견적 버전이 함께 연결된 발행 확정서가 필요합니다.');
+ const [contracts,field]=await Promise.all([
+  estimates.length?readContracts(tx,estimates,policy.maxReadNodes).catch(()=>({metric:status('FAILED','계약 근거를 읽지 못했습니다.'),rows:[]}))
+   :Promise.resolve({metric:estimate.state==='UNINTEGRATED'?status('UNINTEGRATED','검증된 견적 버전과 직원이 연결한 계약 문서가 필요합니다.'):estimate,rows:[]}),
+  readPerformanceStops(tx,execution.records.rows,policy.maxReadNodes).catch(():CatalogPerformanceReport['linkedEvidence']['field']=>({state:'FAILED',stops:{}})),
  ]);
  return {
   target:{id:scope.entityId,name:element.name,currentVersion:source?.currentVersionNumber??null,versions},
-  usage,documents,execution,baseline,asOf:new Date(now).toISOString(),
+  usage,documents:documentReport,execution,baseline,asOf:new Date(now).toISOString(),
+  linkedEvidence:{estimates:estimates.slice(0,pageSize),contracts:contracts.rows,field},
   external:{
-   estimate:status('UNINTEGRATED','견적 버전과 일정요소의 연결이 확인되지 않았습니다.'),
-   contract:status('UNINTEGRATED','계약과 당시 일정 버전의 연결이 확인되지 않았습니다.'),
-   departure:status('UNINTEGRATED','여행에 연결된 실제 출발 기록이 확인되지 않았습니다.'),
-   satisfaction:status('UNINTEGRATED','해당 요소 실행에 연결된 응답 원천이 없습니다.'),
+   estimate,
+   contract:contracts.metric,
+   departure:status('UNINTEGRATED','여행 ID와 실제 출발 시각이 연결된 기록이 필요합니다.'),
+   satisfaction:status('UNINTEGRATED','응답 ID·점수 척도와 해당 요소 실행의 연결이 필요합니다.'),
    actualDuration:status('UNINTEGRATED','실행 ID에 연결된 실제 시작·종료 기록이 필요합니다.'),
    delay:status('UNINTEGRATED','당시 예정시간과 실제 소요시간을 함께 확인한 자료가 필요합니다.'),
    unable:status('UNINTEGRATED','해당 실행의 수행 결과와 사유가 필요합니다.'),

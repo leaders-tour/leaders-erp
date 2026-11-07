@@ -29,6 +29,10 @@ export type CatalogPerformanceInput=z.input<typeof catalogPerformanceInput>;
 
 export type CatalogExecutionStatus='COMPLETED'|'UNABLE'|'PLANNED_NON_PARTICIPATION'|'PARTIAL'|'IN_PROGRESS'|'REMOVED'|'SUBSTITUTED'|'MISSING'|'UPCOMING'|'AWAITING_SOURCE'|'PLAN_END_UNKNOWN'|'REVIEW';
 
+export interface CatalogExecutionStop {
+ segmentId:string; revision:number; stopId:string; start:string; end:string; reason:string;
+}
+
 export interface CatalogExecutionRow {
  useId:string; revision:number; executionId:string; placementPath:string[]; elementVersion:number|null; useName:string;
  type:string|null; places:Array<{id:string;name:string;version:number}>;
@@ -66,6 +70,11 @@ export interface CatalogPerformanceReport {
  documents:{
   metric:CatalogPerformanceMetric;unlinked:number;unchecked:number;
   rows:Array<{id:string;number:string|null;version:number;publishedAt:string|null}>;
+ };
+ linkedEvidence:{
+  estimates:Array<{id:string;version:number;documentId:string;documentVersion:number}>;
+  contracts:Array<{id:string;documentNumber:string;estimateId:string}>;
+  field:{state:'VALUE'|'MISSING_DATA'|'FAILED';stops:Record<string,CatalogExecutionStop[]>};
  };
  external:Record<'estimate'|'contract'|'departure'|'satisfaction'|'actualDuration'|'delay'|'unable',CatalogPerformanceMetric>;
 }
