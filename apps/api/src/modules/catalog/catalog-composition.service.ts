@@ -1,9 +1,11 @@
 import type {Prisma,PrismaClient,CatalogSourceKind} from '@prisma/client';
 import {z} from 'zod';
-import {compositionRecords,compositionInputSchema,compositionColumns,COMPOSITION_VERSION,csvWrite,parseCatalogCsv,csvDecodeCell,newCatalogSetDefinition,newBlockTime,newJourneyTime,sourceJourneyTiming,resolveBlockTime,catalogSetDefinitionSchema,blockTimeSchema,journeyTimeSchema,catalogElementSaveSchema,type CompositionInput} from '@tour/validation';
+import {compositionRecords,compositionInputSchema,compositionScopeSchema,compositionColumns,COMPOSITION_VERSION,csvWrite,parseCatalogCsv,newCatalogSetDefinition,newBlockTime,newJourneyTime,sourceJourneyTiming,resolveBlockTime,catalogSetDefinitionSchema,blockTimeSchema,journeyTimeSchema,catalogElementSaveSchema,calculateSet,effectiveSetApplications,testPhraseRules,phraseContextFromNode,inspectBlockGroups,inspectBlockResources,blockOperationContextsFromNodes,CSV_MAX_BYTES,type CompositionInput} from '@tour/validation';
 import {CatalogVersionService,canonical,hash} from './catalog-version.service';
 import {CatalogPinnedService,pinnedPlacementInput} from './catalog-pinned.service';
 import {saveElementSet} from './catalog-set.service';
+import {blockAnalysis} from './catalog-block-analysis.service';
+import {journeyAnalysisFromTree} from './catalog-journey-analysis.service';
 import {saveBlockTime} from './catalog-block-time.service';
 import {saveJourneyTime} from './catalog-journey-time.service';
 import {saveJourneyDefaults} from './catalog-journey-workspace.service';
@@ -21,7 +23,49 @@ function objectCell(s:string,label:string){try{return JSON.parse(s) as unknown;}
 function executionKey(input:CompositionInput,key:string){const h=hash(canonical([input.text,key]));return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;}
 function clock(s:string){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(s))fail('시각은 HH:mm 형식입니다.');const [h,m]=s.split(':').map(Number);return h!*60+m!;}
 interface Saved{kind:string;id:string;version:number;created:boolean;}
-interface ParentResult{key:string;rowNumber:number;kind:string;name:string;id:string|null;version:number|null;status:string;message:string|null;beforeCount:number;afterCount:number;operations:Array<{rowNumber:number;key:string;action:string;path:string[];child:string;dayOffset:number;executionId:string|null;participation:unknown;timing?:string}>;configurationBefore?:unknown;configurationAfter?:unknown;dependsOn:string[];}
+type Review = {
+ totals:Array<{unit:string;amount:number|null}>;
+ minutes:number|null;
+ daily:Array<{day:number;minutes:number|null}>;
+ complete:boolean;
+ issues:string[];
+ candidateCount:number;
+ candidates:Array<{name:string;proposal:string|null;review:boolean}>;
+};
+async function reviewParent(tx:Tx,kind:CatalogSourceKind,id:string,version:number):Promise<Review>{
+ const tree=await new CatalogPinnedService(tx).resolve(kind,id,version),content=tree.nodes[0]!.content;
+ const summarize=(totals:Review['totals'],minutes:number|null,complete:boolean,issues:string[],candidates:Review['candidates'],daily:Review['daily']=[]):Review=>{
+  const relevant=candidates.filter(c=>c.proposal!==null||c.review);
+  return {totals,minutes,daily,complete:complete&&tree.complete,issues:[...new Set([...issues,...tree.issues.map(i=>i.message)])],
+   candidateCount:relevant.length,candidates:relevant.slice(0,20)};
+ };
+ if(kind==='JOURNEY'){
+  const report=await journeyAnalysisFromTree(tx,tree);
+  return summarize(report.summary.totals,null,report.summary.complete,report.issues.map(i=>i.message),report.events,report.days.map(d=>({day:d.day,minutes:d.needed})));
+ }
+ if(kind==='BLOCK'){
+  const definition=blockTimeSchema.parse(content.blockTime);
+  const rows=await tx.catalogVersionPlacement.findMany({where:{ownerKind:kind,ownerEntityId:id,parentVersionNumber:version},include:{fields:true}});
+  const placements=pinnedPlacementInput(rows).map(p=>({...p,clientKey:p.placementId!}));
+  const report=await blockAnalysis(tx,{entityId:id,expectedVersionNumber:version,definition,placements});
+  const issues=[...report.issues,...inspectBlockGroups(definition,report.permittedOverlaps).map(i=>i.message),
+   ...inspectBlockResources(definition,blockOperationContextsFromNodes(definition,tree.nodes)).filter(r=>r.status!=='PASS').map(r=>r.message)];
+  return summarize(report.summary.totals,null,report.summary.complete,issues,report.events.map(e=>({...e,review:e.review||e.proposalIssues.length>0})),
+   report.days.map(d=>({day:d.day,minutes:d.occupied})));
+ }
+ const nodes=tree.nodes.map(n=>({path:n.placementPath,content:n.content,fields:n.fields}));
+ const calculation=calculateSet(nodes.filter(n=>n.path.length),effectiveSetApplications(nodes,{}));
+ const candidates=nodes.flatMap(n=>{
+  if(!n.content.phraseRules)return [];
+  const context=phraseContextFromNode(n,nodes);
+  if(!n.path.length)context.duration=calculation.minutes;
+  const result=testPhraseRules(n.content.phraseRules,context,'');
+  return [{name:String(n.content.name),proposal:result.candidate,review:result.issues.length>0}];
+ });
+ return summarize(Object.entries(calculation.costs).map(([unit,amount])=>({unit,amount})),
+  calculation.minutes,calculation.costComplete&&calculation.minutes!==null,calculation.issues,candidates);
+}
+interface ParentResult{key:string;rowNumber:number;kind:string;name:string;id:string|null;version:number|null;status:string;message:string|null;beforeCount:number;afterCount:number;operations:Array<{rowNumber:number;key:string;action:string;path:string[];child:string;dayOffset:number;executionId:string|null;participation:unknown;timing?:string}>;review?:Review;configurationBefore?:unknown;configurationAfter?:unknown;dependsOn:string[];}
 async function basis(tx:Tx,d:ReturnType<typeof compositionRecords>){
  const refs=new Map<string,{kind:CatalogSourceKind;entityId:string}>();for(const r of d.selected){const v=r.values;if(v.record!=='PLACEMENT'&&v.id)refs.set(v.kind+':'+v.id,{kind:nativeKind(v.kind!),entityId:v.id});if(v.childId)refs.set(v.childKind+':'+v.childId,{kind:nativeKind(v.childKind!),entityId:v.childId});}
  const ids=new Set<string>();const collect=(v:unknown,depth=0)=>{if(depth>16)fail('정의 중첩 한도를 초과했습니다.');if(Array.isArray(v)){for(const x of v)collect(x,depth+1);}else if(v&&typeof v==='object')for(const [k,x]of Object.entries(v)){if(/Ids?$/.test(k)){if(typeof x==='string')ids.add(x);else if(Array.isArray(x))for(const id of x)if(typeof id==='string')ids.add(id);}collect(x,depth+1);}};for(const row of d.selected)for(const key of ['definition','participation'])if(row.values[key])collect(objectCell(row.values[key]!,key));if(ids.size>1000)fail('참조 범위를 나눠주세요.');const definitionHeads=ids.size?await tx.catalogContentSource.findMany({where:{entityId:{in:[...ids]}},select:{kind:true,entityId:true,currentVersionNumber:true,revision:true},orderBy:[{kind:'asc'},{entityId:'asc'}]}):[];
@@ -84,7 +128,8 @@ async function executeComposition(tx:Tx,input:CompositionInput,actor:CatalogReso
    if(!source?.currentVersionNumber)fail('저장 결과 버전을 확인할 수 없습니다.');
    if(!isNew&&priorState?.transfer&&priorState.version!==source!.currentVersionNumber)trusted.push({childEntityId:source!.entityId,childVersionNumber:source!.currentVersionNumber!});
    if(isNew){const h=await tx.catalogContentSource.findUniqueOrThrow({where:{kind_entityId:{kind,entityId:source!.entityId}}});if(h.usageStatus!=='INACTIVE'||h.draftCompleteness!=='INCOMPLETE')source=await new CatalogVersionService(tx).updateLifecycle({kind,entityId:h.entityId,expectedRevision:h.revision,usageStatus:'INACTIVE',draftCompleteness:'INCOMPLETE',reason:input.reason});trusted.push({childEntityId:source!.entityId,childVersionNumber:source!.currentVersionNumber!});}
-   saved.set(key,{kind:v.kind!,id:source!.entityId,version:source!.currentVersionNumber!,created:isNew});summary.id=dry&&isNew?null:source!.entityId;summary.version=dry&&isNew?null:source!.currentVersionNumber!;summary.status=isNew?'NEW':Number(v.version)===source!.currentVersionNumber?'UNCHANGED':'UPDATE';summary.name=String(rec(source!.currentVersion?.content).name??v.name);const final=rec(source!.currentVersion?.content);summary.configurationAfter=final.elementDefinition??final.setDefinition??final.blockTime??final.journeyTime??null;results.push(summary);
+   saved.set(key,{kind:v.kind!,id:source!.entityId,version:source!.currentVersionNumber!,created:isNew});summary.id=dry&&isNew?null:source!.entityId;summary.version=dry&&isNew?null:source!.currentVersionNumber!;summary.status=isNew?'NEW':Number(v.version)===source!.currentVersionNumber?'UNCHANGED':'UPDATE';summary.name=String(rec(source!.currentVersion?.content).name??v.name);const final=rec(source!.currentVersion?.content);summary.configurationAfter=final.elementDefinition??final.setDefinition??final.blockTime??final.journeyTime??null;if(input.scope&&summary.status==='UPDATE')summary.review=await reviewParent(tx,kind,source!.entityId,source!.currentVersionNumber!);
+   results.push(summary);
   }catch(error){if(!dry)throw error;results.push({...summary,status:'ERROR',message:error instanceof z.ZodError?error.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join(' · '):error instanceof Error?error.message:'구성 검증 실패'});for(const remaining of d.order.slice(d.order.indexOf(key)+1)){const o=d.owners.find(r=>r.values.key===remaining)!;results.push({...summary,key:remaining,rowNumber:o.rowNumber,name:o.values.name||o.values.id!,kind:o.values.kind!,status:'DEPENDENCY_BLOCKED',message:'앞선 구성 오류를 해결한 후 다시 검증해주세요.',id:o.values.id||null,version:null,operations:[]});}break;}
  }
  return {results,excluded:d.rows.filter(r=>d.input.excluded.includes(r.rowNumber)).map(r=>({rowNumber:r.rowNumber,key:r.values.key,action:r.values.action})),order:d.order};
@@ -99,7 +144,39 @@ async function checkedInput(tx:Tx,raw:unknown,actor:CatalogResolvedActor){guard(
 export async function createCompositionJob(tx:Tx,raw:unknown,actor:CatalogResolvedActor){const {data}=await checkedInput(tx,raw,actor);const {createCatalogJob}=await import('./catalog-job.service');const j=await createCatalogJob(tx,actor,{rows:[{rowKey:'composition-batch',operation:'COMPOSITION_APPLY',payload:data,dependsOn:[]}]});return {id:j.id};}
 export async function applyComposition(tx:Tx,raw:unknown,actor:CatalogResolvedActor){const {data,d}=await checkedInput(tx,raw,actor),output=await executeComposition(tx,data.input,actor,false),changed=output.results.some(r=>['NEW','UPDATE'].includes(r.status));return {...output,_auditBefore:{filename:data.input.filename,fileHash:hash(canonical(data.input.text)),parents:d.owners.map(r=>({key:r.values.key,id:r.values.id||null,version:r.values.version||null}))},_auditAfter:output,_command:{status:changed?'SUCCEEDED':'UNCHANGED',changed}};}
 export async function compositionJob(tx:Tx,id:string,actor:CatalogResolvedActor){guard(actor);const j=await tx.catalogJob.findUnique({where:{id},include:{rows:{include:{command:true}}}});if(!j||j.actorKey!==actor.key||j.rows.some(r=>r.operation!=='COMPOSITION_APPLY'))fail('접근 가능한 중첩 구성 작업이 없습니다.');const row=j!.rows[0]!;return {id:j!.id,status:j!.status,message:row.command?.errorMessage??row.errorCode,result:row.command?.result??null,commandId:row.commandId};}
-export async function compositionExport(tx:Tx,raw:unknown,actor:CatalogResolvedActor){guard(actor);const d=z.object({kind:z.enum(['SET','BLOCK','JOURNEY']),id:z.string().min(1)}).strict().parse(raw),kind=nativeKind(d.kind),h=await new CatalogVersionService(tx).getSource(kind,d.id);if(!h?.currentVersion)fail('실제 부모 ID를 확인해주세요.');const c=rec(h!.currentVersion!.content),tree=await new CatalogPinnedService(tx).resolve(kind,d.id,h!.currentVersionNumber!);if(!tree.complete)fail('고정 구성을 먼저 검토해주세요.');const rows:Record<string,unknown>[]=[{formatVersion:COMPOSITION_VERSION,record:'PARENT',key:'parent',kind:d.kind,mode:'UPDATE',id:d.id,version:h!.currentVersionNumber,revision:h!.revision,name:c.name,dayCount:c.dayCount,nightCount:c.nightCount}];for(const p of await tx.catalogVersionPlacement.findMany({where:{ownerKind:kind,ownerEntityId:d.id,parentVersionNumber:h!.currentVersionNumber!},orderBy:{orderIndex:'asc'}}))rows.push({formatVersion:COMPOSITION_VERSION,record:'PLACEMENT',key:`p${p.orderIndex+1}`,parentKey:'parent',action:'KEEP',placementId:p.placementId,path:JSON.stringify([p.placementId]),childKind:p.childKind==='ELEMENT'&&tree.nodes.find(n=>n.placementPath.length===1&&n.placementId===p.placementId)?.content.composition==='SET'?'SET':p.childKind,childId:p.childEntityId,childVersion:p.childVersionNumber,dayOffset:p.dayOffset});if(rows.length>100)fail('파일 레코드 한도를 초과했습니다.');return {filename:`${d.kind}-COMPOSITION1.csv`,text:csvWrite([compositionColumns as unknown as string[],...rows.map(r=>compositionColumns.map(k=>r[k]??''))]),count:rows.length-1,paths:tree.nodes.filter(n=>n.placementPath.length).map(n=>({path:n.placementPath,kind:n.kind,id:n.entityId,version:n.versionNumber,name:n.content.name}))};}
+const exportOwner=z.object({kind:z.enum(['SET','BLOCK','JOURNEY']),id:z.string().min(1).max(191)}).strict();
+export async function compositionExport(tx:Tx,raw:unknown,actor:CatalogResolvedActor){
+ guard(actor);
+ const input=z.union([exportOwner,z.object({scope:compositionScopeSchema}).strict()]).parse(raw);
+ const selected='scope' in input?input.scope:null;
+ const kind='scope' in input?input.scope.kind:input.kind;
+ const targets='scope' in input?input.scope.parents:[{id:input.id,version:null,revision:null}];
+ const rows:Record<string,unknown>[]=[],paths=[];
+ for(const [index,target] of targets.entries()){
+  const native=nativeKind(kind),h=await new CatalogVersionService(tx).getSource(native,target.id);
+  if(!h?.currentVersion||!h.currentVersionNumber)throw new DomainError('VALIDATION_FAILED','실제 부모 ID를 확인해주세요.');
+  if(target.version!==null&&(h.currentVersionNumber!==target.version||h.revision!==target.revision))throw new DomainError('CONFLICT','선택 이후 부모 기준이 바뀌었습니다. 대량 관리에서 다시 선택해주세요.');
+  const c=rec(h.currentVersion.content),key=selected?`parent-${index+1}`:'parent';
+  if(selected&&(kind==='SET'&&c.composition!=='SET'||kind==='BLOCK'&&c.shape!=='DAY'||!h.legacyBaseMatchesCurrent))
+   fail('선택한 원본의 종류·이관 상태를 개별 편집에서 먼저 확인해주세요.');
+  const tree=await new CatalogPinnedService(tx).resolve(native,target.id,h.currentVersionNumber);
+  if(!tree.complete)fail('고정 구성을 먼저 검토해주세요.');
+  rows.push({formatVersion:COMPOSITION_VERSION,record:'PARENT',key,kind,mode:'UPDATE',id:target.id,version:h.currentVersionNumber,revision:h.revision,name:c.name,dayCount:c.dayCount,nightCount:c.nightCount});
+  const direct=await tx.catalogVersionPlacement.findMany({where:{ownerKind:native,ownerEntityId:target.id,parentVersionNumber:h.currentVersionNumber},orderBy:{orderIndex:'asc'}});
+  for(const [i,p] of direct.entries()){
+   const child=tree.nodes.find(n=>n.placementPath.length===1&&n.placementId===p.placementId);
+   rows.push({formatVersion:COMPOSITION_VERSION,record:'PLACEMENT',key:selected?`${key}-p${i+1}`:`p${p.orderIndex+1}`,parentKey:key,
+    action:'KEEP',placementId:p.placementId,path:JSON.stringify([p.placementId]),
+    childKind:p.childKind==='ELEMENT'&&child?.content.composition==='SET'?'SET':p.childKind,
+    childId:p.childEntityId,childVersion:p.childVersionNumber,dayOffset:p.dayOffset});
+  }
+  paths.push(...tree.nodes.filter(n=>n.placementPath.length).map(n=>({...(selected?{parentId:target.id}:{}),path:n.placementPath,kind:n.kind,id:n.entityId,version:n.versionNumber,name:n.content.name})));
+ }
+ if(rows.length>Math.min(100,(await catalogPolicy(tx)).maxBatchRows))fail('파일 레코드 한도를 초과했습니다. 부모를 나눠 선택해주세요.');
+ const text=csvWrite([Array.from(compositionColumns),...rows.map(r=>compositionColumns.map(k=>r[k]??''))]);
+ if(Buffer.byteLength(text,'utf8')>CSV_MAX_BYTES)fail('파일 크기 한도를 초과했습니다. 부모를 나눠 선택해주세요.');
+ return {filename:`${kind}-COMPOSITION1.csv`,text,count:rows.length-targets.length,paths};
+}
 
 export async function retryCompositionPayload(tx:Tx,old:Record<string,unknown>,text:unknown,reason:string,actor:CatalogResolvedActor){
  guard(actor);
@@ -109,16 +186,21 @@ export async function retryCompositionPayload(tx:Tx,old:Record<string,unknown>,t
   return [v.record,v.key,v.parentKey,v.kind,v.mode,v.id,v.placementId,v.path,v.childKey,v.childKind,v.childId,v.executionId].map(x=>x??'');
  }).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
  if(hash(canonical(scope(original)))!==hash(canonical(scope(updated))))fail('재처리에서는 기존 부모·배치·하위 식별 범위를 변경할 수 없습니다.');
- const file=parseCatalogCsv(input.text),header=file.rows[0]!,parents=[];
+ const file=parseCatalogCsv(input.text),header=file.rows[0]!;
+ const parents:Array<{key:string|undefined;name?:string;id?:string;previousVersion?:string;previousRevision?:string;currentVersion?:number;currentRevision?:number}>=[];
  for(const r of updated.owners){
   const v=r.values;if(v.mode!=='UPDATE'){parents.push({key:v.key,name:v.name});continue;}
   const current=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:nativeKind(v.kind!),entityId:v.id!}}});
-  if(!current?.currentVersionNumber)fail('기존 부모의 버전을 조회할 수 없습니다.');
-  parents.push({key:v.key,id:v.id,previousVersion:v.version,previousRevision:v.revision,currentVersion:current!.currentVersionNumber,currentRevision:current!.revision});
-  file.rows[r.rowNumber-1]![header.indexOf('version')]=String(current!.currentVersionNumber);
-  file.rows[r.rowNumber-1]![header.indexOf('revision')]=String(current!.revision);
+  if(!current?.currentVersionNumber)throw new DomainError('VALIDATION_FAILED','기존 부모의 버전을 조회할 수 없습니다.');
+  parents.push({key:v.key,id:v.id,previousVersion:v.version,previousRevision:v.revision,currentVersion:current.currentVersionNumber,currentRevision:current.revision});
+  file.rows[r.rowNumber-1]![header.indexOf('version')]=String(current.currentVersionNumber);
+  file.rows[r.rowNumber-1]![header.indexOf('revision')]=String(current.revision);
  }
- input.text=csvWrite(file.rows.map((r,i)=>i===0?r:r.map(csvDecodeCell)));
+ input.text=csvWrite(file.rows);
+ if(input.scope)input.scope={...input.scope,parents:input.scope.parents.map(target=>{
+  const parent=parents.find(p=>p.id===target.id);
+  return {...target,version:parent!.currentVersion!,revision:parent!.currentRevision!};
+ })};
  const refreshed=compositionRecords(input),b=await basis(tx,refreshed);
  if(refreshed.rows.length>b.policy.maxBatchRows)fail('파일 레코드 정책 한도를 초과했습니다.');
  return {payload:{input,planHash:hash(canonical({input,basis:b})),reason},comparison:{parents,operations:refreshed.placements.map(r=>({key:r.values.key,action:r.values.action}))}};

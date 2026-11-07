@@ -37,6 +37,8 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
     const scroll = useRef<HTMLDivElement>(null), restored = useRef(false);
     const editing = location.pathname.endsWith('/new') || location.pathname.endsWith('/edit');
     const token = params.get('returnToken');
+    const requestedRegion=params.get('regionId');
+    useEffect(()=>{if(requestedRegion)setRegionEdit(requestedRegion);},[requestedRegion]);
     const requestedTab=params.get('tab');useEffect(()=>{if(requestedTab==='regions'||requestedTab==='places')setState(old=>({...old,tab:requestedTab}));},[requestedTab,setState]);
     const source = route.placeId ? data.places.find(row => row.id === route.placeId) ?? null : null;
     const filtered = useMemo(() => filterPlaceSources(data.places, data.regions, state.filters, state.selected), [data.places, data.regions, state.filters, state.selected]);
@@ -156,7 +158,7 @@ function RegionWorkspace({ draftScope, data, editing, setEditing, disabled, onPl
     setEditing: (id: string | null) => void;
     disabled: boolean;
     onPlan: (source: WorkspaceSource | null, values: any) => void;
-}) { const source = data.regions.find(row => row.id === editing) ?? null; return <DatasetCard className="my-4 p-4"><h2>지역 별칭·상위 지역·현장 권역 연결</h2><DatasetButton onClick={() => setEditing('new')}>새 지역</DatasetButton>{data.regions.map(row => <div key={row.id}><DatasetButton onClick={() => setEditing(row.id)}>{row.content.name} · {row.id}</DatasetButton><span> 별칭 {(row.content.aliases ?? []).join(', ')} · 현장키 {(row.content.fieldRegionKeys ?? []).join(', ') || '미연결'}</span></div>)}{editing ? <RegionEditor key={editing} draftKey={`catalog.regionDraft:${draftScope}:${editing}`} source={source} data={data} disabled={disabled} onPlan={(values, version) => onPlan(source ? { ...source, version } : null, values)}/> : null}</DatasetCard>; }
+}) { const source = data.regions.find(row => row.id === editing) ?? null; return <DatasetCard className="my-4 p-4"><h2>지역 별칭·상위 지역·현장 권역 연결</h2><DatasetButton onClick={() => setEditing('new')}>새 지역</DatasetButton>{data.regions.map(row => <div key={row.id}><DatasetButton onClick={() => setEditing(row.id)}>{row.content.name} · {row.id}</DatasetButton><span> 별칭 {(row.content.aliases ?? []).join(', ')} · 현장키 {(row.content.fieldRegionKeys ?? []).join(', ') || '미연결'}</span></div>)}{editing&&(editing==='new'||source) ? <RegionEditor key={editing} draftKey={`catalog.regionDraft:${draftScope}:${editing}`} source={source} data={data} disabled={disabled} onPlan={(values, version) => onPlan(source ? { ...source, version } : null, values)}/> : null}</DatasetCard>; }
 function RegionEditor({ draftKey, source, data, disabled, onPlan }: {
     draftKey: string;
     source: WorkspaceSource | null;

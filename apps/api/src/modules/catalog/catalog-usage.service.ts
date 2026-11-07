@@ -10,6 +10,15 @@ import {canonical,hash} from './catalog-version.service';
 const inputSchema=z.object({kind:z.enum(['REGION','PLACE','ROUTE','ELEMENT','BLOCK','JOURNEY']),entityId:z.string().min(1).max(191),targetVersion:z.number().int().positive().optional()}).strict();
 type Reference={fieldPath:string;referenceKind:CatalogSourceKind;referenceEntityId:string;referenceVersionNumber:number;content:Record<string,unknown>;references:Reference[]};
 const fieldPaths:Record<string,string>={NAME:'name',CUSTOMER_TEXT:'customerText',DURATION:'durationText',COST:'costRuleText',PARTICIPANTS:'elementDefinition.participation',RESOURCES:'elementDefinition.fields.resources'};
+const placementManifest=z.object({schemaVersion:z.literal(1),placements:z.array(z.object({placementId:z.string()}).passthrough())});
+function compositionDifference(previous:unknown,current:unknown){
+ const before=placementManifest.safeParse(previous),after=placementManifest.safeParse(current);
+ if(!before.success||!after.success)return {};
+ const old=new Map(before.data.placements.map(p=>[p.placementId,p])),next=new Map(after.data.placements.map(p=>[p.placementId,p]));
+ const added=[...next.keys()].filter(id=>!old.has(id)).length,removed=[...old.keys()].filter(id=>!next.has(id)).length;
+ const changed=[...next].filter(([id,p])=>old.has(id)&&canonical(old.get(id))!==canonical(p)).length;
+ return added||removed||changed?{composition:{added,removed,changed}}:{};
+}
 /** Repeatable-read, retained tree traversal. No legacy capture or write lock is acquired. */
 export async function catalogUsageReport(tx:Prisma.TransactionClient,input:unknown,actor:CatalogResolvedActor):Promise<CatalogUsageReport>{
  const parsed=inputSchema.safeParse(input);if(!parsed.success)throw new DomainError('VALIDATION_FAILED','조회 원본과 대상 버전을 확인해주세요.');const data=parsed.data,policy=await catalogPolicy(tx);
@@ -18,7 +27,6 @@ export async function catalogUsageReport(tx:Prisma.TransactionClient,input:unkno
  const latest=target.content as Record<string,unknown>,previous=await tx.catalogContentVersion.findFirst({where:{sourceKind:data.kind,sourceEntityId:data.entityId,number:{lt:targetNumber}},orderBy:{number:'desc'}});
  if(previous&&hash(canonical(previous.content))!==previous.contentHash)throw new DomainError('INTEGRITY_ERROR','이전 원본 해시가 일치하지 않습니다.');
  const owners:UsageOwner[]=[],issues:CatalogUsageReport['issues']=[];
- const heads=await tx.catalogContentSource.findMany({where:{currentVersionNumber:{not:null}},include:{currentVersion:true},orderBy:[{kind:'asc'},{entityId:'asc'}],take:policy.maxReadNodes+1});if(heads.length>policy.maxReadNodes)throw new DomainError('LIMIT_EXCEEDED','원본 조회 한도를 초과했습니다. 일부를 전체로 표시하지 않습니다.');
  // Cache immutable version/placement/reference reads within this one transaction/report only.
  const cache=new Map<string,Promise<unknown>>();const cached=<T>(key:string,load:()=>Promise<T>):Promise<T>=>{let value=cache.get(key);if(!value){value=load();cache.set(key,value);}return value as Promise<T>;};
  const policyRow=await tx.catalogPolicy.findUnique({where:{key:'runtime'}});
@@ -81,7 +89,30 @@ export async function catalogUsageReport(tx:Prisma.TransactionClient,input:unkno
   const unsafe=treeIssues.filter(i=>['UNPINNED_COMPOSITION','UNPINNED_REFERENCE'].includes(i.code));for(const i of unsafe)issues.push({owner:owner.name,message:i.message});
   if(owner.occurrences.length)owners.push(owner);
  }
- for(const h of heads){const raw=h.currentVersion!.content as Record<string,unknown>,owner:UsageOwner={key:JSON.stringify(['SOURCE',h.kind,h.entityId]),scope:'SOURCE',kind:h.kind,id:h.entityId,name:String(raw.name??h.entityId),version:h.currentVersionNumber!,sourceId:h.entityId,sourceKind:h.kind,occurrences:[],readOnly:false};try{const tree=await new CatalogPinnedService(reader).resolve(h.kind,h.entityId,h.currentVersionNumber!);collect(owner,await materializedReferences(tree.nodes),tree.issues);}catch(e){if(e instanceof DomainError&&e.code==='LIMIT_EXCEEDED')throw e;issues.push({owner:owner.name,message:e instanceof Error?e.message:'고정 구성 조회 실패'});}}
+ // The per-query page limit is independent of the total traversal budget.
+ const pageSize=Math.min(250,policy.maxReadNodes);
+ for(let offset=0;;offset+=pageSize){
+  const heads=await tx.catalogContentSource.findMany({
+   where:{currentVersionNumber:{not:null}},include:{currentVersion:true},
+   orderBy:[{kind:'asc'},{entityId:'asc'}],take:pageSize,skip:offset
+  });
+  for(const h of heads){
+   spend();
+   const raw=h.currentVersion!.content as Record<string,unknown>;
+   const owner:UsageOwner={key:JSON.stringify(['SOURCE',h.kind,h.entityId]),scope:'SOURCE',kind:h.kind,id:h.entityId,
+    name:String(raw.name??h.entityId),version:h.currentVersionNumber!,sourceId:h.entityId,sourceKind:h.kind,occurrences:[],readOnly:false};
+   try{
+    const tree=await new CatalogPinnedService(reader).resolve(h.kind,h.entityId,h.currentVersionNumber!);
+    collect(owner,await materializedReferences(tree.nodes),tree.issues);
+   }catch(e){
+    if(e instanceof DomainError&&e.code==='LIMIT_EXCEEDED')throw e;
+    issues.push({owner:owner.name,message:e instanceof Error?e.message:'고정 구성 조회 실패'});
+   }
+  }
+  if(heads.length<pageSize)break;
+  cache.clear();
+ }
+ cache.clear();
  const uses=await tx.catalogRootUse.findMany({where:{currentRevisionNumber:{not:null},...(actor.role==='ADMIN'?{}:{ownerEmployeeId:actor.employeeId??'NONE'})},orderBy:{id:'asc'},take:policy.maxReadNodes+1});if(uses.length>policy.maxReadNodes)throw new DomainError('LIMIT_EXCEEDED','사용본 조회 한도를 초과했습니다.');
  for(const u of uses){try{const r=await new CatalogUseService(tx).get(u.id,undefined,actor),s=r.revision.snapshot as unknown as {tree:{nodes:PinnedNode[];issues:Array<{code:string;message:string;placementPath:string[]}>};input:Record<string,unknown>};if(!s.tree?.nodes)throw new Error('고정된 사용본 구성이 없습니다.');collect({key:JSON.stringify(['USE',u.id]),scope:'USE',kind:u.sourceKind,id:u.id,name:String(s.tree.nodes[0]?.content.name??u.sourceEntityId)+' · 별도 사용본',version:r.revision.number,sourceId:u.sourceEntityId,sourceKind:u.sourceKind,occurrences:[],readOnly:false},await materializedReferences(s.tree.nodes),s.tree.issues,s.input);}catch(e){if(e instanceof DomainError&&e.code==='LIMIT_EXCEEDED')throw e;issues.push({owner:u.id,message:e instanceof Error?e.message:'사용본 조회 실패'});}}
  // Opt-in structural trace only; never inspect document prose to infer a link.
@@ -93,7 +124,8 @@ export async function catalogUsageReport(tx:Prisma.TransactionClient,input:unkno
    linked++;collect({key:JSON.stringify(['DOCUMENT',doc.id]),scope:'DOCUMENT',kind:t.source.kind,id:doc.id,name:(doc.documentNumber??'연결 문서')+' · '+doc.status,version:doc.versionNumber,sourceKind:t.source.kind,sourceId:t.source.entityId,readOnly:true,occurrences:[],document:{number:doc.documentNumber,status:doc.status,publishedAt:doc.publishedAt?.toISOString()??null,snapshotHash:hash(canonical(doc.snapshot)),sourceVersion:t.source.version,useRevision:t.use?.revision??null,...documentCustomerEvidence(raw)}},await materializedReferences(tree.nodes),tree.issues,context);
   }catch(e){if(e instanceof DomainError&&e.code==='LIMIT_EXCEEDED')throw e;issues.push({owner:doc.id,message:e instanceof Error?e.message:'문서 연결 확인 실패'});}
  }
- return {target:{kind:data.kind,id:data.entityId,name:String(latest.name??data.entityId),version:targetNumber,previousVersion:previous?.number??null,currentHead:source.currentVersionNumber!,changes:previous?usageContentDifferences(previous.content as Record<string,unknown>,latest):[]},owners,issues,complete:issues.length===0,documents:{state:linked?(unlinked||issues.some(i=>docs.some(d=>d.id===i.owner))?'PARTIAL':'LINKED'):'UNLINKED',linked,unlinked,scope:`접근 가능한 발행·보관 확정서 중 구조화 연결 ${linked}건 / 연결키 없는 문서 ${unlinked}건은 미연동. 초안은 제외. 문서 선택·수정 불가 · 발행 당시 고정 근거만 비교. 이름으로 연결하지 않음.`,contracts:{state:'UNLINKED',scope:'계약 수집 원천에는 일정 원본·배치·고정 버전의 발행 연결 계약이 없습니다. 계약 발행본의 연결 건수는 확인되지 않았으며 0건으로 단정하지 않습니다. 이름·문서번호만으로 추측 연결하지 않고 계약 개정·재발행은 별도 업무로 유지합니다.'}},counts:usageCounts(owners.filter(o=>o.scope!=='DOCUMENT'))};
+ return {target:{kind:data.kind,id:data.entityId,name:String(latest.name??data.entityId),version:targetNumber,previousVersion:previous?.number??null,currentHead:source.currentVersionNumber!,changes:previous?usageContentDifferences(previous.content as Record<string,unknown>,latest):[],
+  ...compositionDifference((previous?.content as Record<string,unknown>|undefined)?.placementManifest,latest.placementManifest)},owners,issues,complete:issues.length===0,documents:{state:linked?(unlinked||issues.some(i=>docs.some(d=>d.id===i.owner))?'PARTIAL':'LINKED'):'UNLINKED',linked,unlinked,scope:`접근 가능한 발행·보관 확정서 중 구조화 연결 ${linked}건 / 연결키 없는 문서 ${unlinked}건은 미연동. 초안은 제외. 문서 선택·수정 불가 · 발행 당시 고정 근거만 비교. 이름으로 연결하지 않음.`,contracts:{state:'UNLINKED',scope:'계약 수집 원천에는 일정 원본·배치·고정 버전의 발행 연결 계약이 없습니다. 계약 발행본의 연결 건수는 확인되지 않았으며 0건으로 단정하지 않습니다. 이름·문서번호만으로 추측 연결하지 않고 계약 개정·재발행은 별도 업무로 유지합니다.'}},counts:usageCounts(owners.filter(o=>o.scope!=='DOCUMENT'))};
 }
 
 /** Only stored schedule/customer text; never regenerate issued prose from current catalog content. */
