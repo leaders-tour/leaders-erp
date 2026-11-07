@@ -31,7 +31,7 @@ export async function verifyP03Browser(db: any, employee: any) {
             res.end(JSON.stringify(result));
         }
         else if (req.url === '/bundle.js') {
-            res.setHeader('Content-Type', 'text/javascript');
+            res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
             res.end(bundle.outputFiles[0].text);
         }
         else if (req.url === '/favicon.ico') {
@@ -39,7 +39,7 @@ export async function verifyP03Browser(db: any, employee: any) {
             res.end();
         }
         else {
-            res.setHeader('Content-Type', 'text/html');
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
             res.end('<div id="root"></div><script src="/bundle.js"></script>');
         }
     }
@@ -66,7 +66,11 @@ export async function verifyP03Browser(db: any, employee: any) {
         } });
         const before = await db.catalogPlace.count();
         await page.goto(origin + '/dataset/places/new');
-        await page.waitForSelector('[aria-label="장소명"]');
+        try {
+            await page.waitForSelector('[aria-label="장소명"]',{timeout:8000});
+        } catch (error) {
+            throw Error('Place form did not render. Browser errors: '+errors.join(' | '),{cause:error});
+        }
         const input = async (label: string, value: string) => page.evaluate((label: string, value: string) => { const el = document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement | HTMLSelectElement; if (!el)
             throw Error('Missing ' + label); Object.getOwnPropertyDescriptor(el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(el, value); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); }, label, value);
         const click = async (text: string) => page.evaluate((text: string) => { const button = [...document.querySelectorAll('button')].find(b => b.textContent === text); if (!button || button.disabled)
@@ -82,8 +86,12 @@ export async function verifyP03Browser(db: any, employee: any) {
         await click('장소 저장 미리보기');
         await page.waitForFunction(() => document.body.textContent.includes('저장 전 고정 비교안'));
         assert.equal(await db.catalogPlace.count(), before, 'Preview must not save the place');
+        const executed = page.waitForResponse(response =>
+            response.url() === origin + '/graphql' &&
+            JSON.parse(response.request().postData() ?? '{}').operationName === 'ExecuteCatalogCommand');
         await click('비교안 저장');
-        await page.waitForFunction(() => document.body.textContent.includes('검색 결과') && document.body.textContent.includes('HTTP browser saved entrance'));
+        const result = await (await executed).json();
+        assert.equal(result.data?.executeCatalogCommand?.status, 'SUCCEEDED', JSON.stringify(result));
         assert.equal(await db.catalogPlace.count(), before + 1);
         const native = await db.catalogPlace.findFirstOrThrow({ where: { name: 'HTTP browser saved entrance' } });
         const head = await db.catalogContentSource.findUniqueOrThrow({ where: { kind_entityId: { kind: 'PLACE', entityId: native.id } }, include: { currentVersion: true } });
@@ -92,6 +100,7 @@ export async function verifyP03Browser(db: any, employee: any) {
         assert.equal(head.currentVersion.content.latitude, 0);
         assert.equal(head.currentVersion.content.coordinateProvenance.origin, 'MANUAL');
         assert.ok(await db.catalogCommandAudit.count({ where: { targetId: native.id } }));
+        await page.waitForSelector(`[data-place-id="${native.id}"]`);
         await page.reload();
         await page.waitForSelector('[aria-label="장소명"]');
         const index = await page.evaluate(async () => { const response = await fetch('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'query{catalogPlaceWorkspace}' }) }); return response.json(); });

@@ -25,7 +25,11 @@ try{
  const changed=structuredClone(definition);changed.fields.fuelCost.formula.definition!.policy.rounding='FLOOR';assert.equal((await save(id,changed)).status,'FAILED');changed.fields.fuelCost.formula=versionFormulaRule(rule,changed.fields.fuelCost.formula);const saved=await save(id,changed);assert.equal(saved.status,'SUCCEEDED',saved.errorMessage??'');assert.equal((await save(id,changed)).status,'UNCHANGED');
  const fixed=(unit:string,amount:number)=>({mode:'FIXED',unit,amount});
  const useDefinition={...definition,fields:{...fields,distance:fixed('KM',100),fuelEfficiency:fixed('KM_PER_L',10),fuelUnitPrice:fixed('MNT_PER_L',3000),vehicleCount:fixed('VEHICLE',1)}};
- const child=await save(null,useDefinition,'[로컬 P05.4] 사용본 기준');assert.equal(child.status,'SUCCEEDED',child.errorMessage??'');const childId=(child.result as {entityId:string}).entityId,childSource=await head(childId);
+ const child=await save(null,useDefinition,'[로컬 P05.4] 사용본 기준');assert.equal(child.status,'SUCCEEDED',child.errorMessage??'');const childId=(child.result as {entityId:string}).entityId,childBeforeActivation=await head(childId);
+ const activated=await call('LIFECYCLE',{kind:'ELEMENT',entityId:childId,expectedRevision:childBeforeActivation.revision,
+  usageStatus:'ACTIVE',draftCompleteness:'READY',reason:'합성 요소를 새 배치에서 선택'});
+ assert.equal(activated.status,'SUCCEEDED',activated.errorMessage??'');
+ const childSource=await head(childId);
  const blockResult=await call('CREATE_SOURCE',{kind:'BLOCK',reason:'P05.4 합성 사용본',values:{name:'[로컬 P05.4] 수식 시험 블록',dayCount:1}});assert.equal(blockResult.status,'SUCCEEDED',blockResult.errorMessage??'');const block=blockResult.result as {entityId:string;currentVersionNumber:number};
  const placed=await new CatalogPlacementService(db).save({kind:'BLOCK',entityId:block.entityId,expectedVersionNumber:block.currentVersionNumber,reason:'P05.4 고정 사용본',placements:[{clientKey:'move',placementId:null,role:'BLOCK_ELEMENT',childKind:'ELEMENT',childEntityId:childId,childVersionNumber:childSource.currentVersionNumber!,dayOffset:0,fromKey:null,toKey:null,fields:[]}]});
  const parent=await db.catalogContentSource.findUniqueOrThrow({where:{kind_entityId:{kind:'BLOCK',entityId:block.entityId}}}),placement=await db.catalogVersionPlacement.findFirstOrThrow({where:{ownerKind:'BLOCK',ownerEntityId:block.entityId,parentVersionNumber:parent.currentVersionNumber!}});

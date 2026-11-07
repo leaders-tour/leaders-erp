@@ -8,8 +8,10 @@ try{
  const ids=JSON.parse(fs.readFileSync(new URL('../../tmp/artifacts/validation-db/p05-element-test-ids.json',import.meta.url),'utf8')) as string[];
  const employee=await db.employee.findFirstOrThrow({where:{name:'P04 synthetic admin',role:'ADMIN'}}),commands=new CatalogCommandService(db,{employeeId:employee.id});
  const head=await db.catalogContentSource.findUniqueOrThrow({where:{kind_entityId:{kind:'ELEMENT',entityId:ids[0]!}},include:{currentVersion:true}}),content=head.currentVersion!.content as Record<string,any>;
- const place=await db.catalogContentSource.findFirstOrThrow({where:{kind:'PLACE',usageStatus:'ACTIVE',currentVersionNumber:{not:null}}});
- const payload={kind:'ELEMENT',entityId:head.entityId,expectedVersionNumber:head.currentVersionNumber,reason:'P05.1 장소 고정 참조 검증',values:{name:content.name,customerText:content.customerText,defaultPlaceId:place.entityId,definition:content.elementDefinition}};
+ const place=await db.catalogContentSource.findFirstOrThrow({where:{kind:'PLACE',usageStatus:'ACTIVE',entityId:{not:content.defaultPlaceId??''},currentVersionNumber:{not:null}}});
+ const definition=structuredClone(content.elementDefinition);
+ if(definition.fields?.startLocation?.mode==='FIXED')definition.fields.startLocation.id=place.entityId;
+ const payload={kind:'ELEMENT',entityId:head.entityId,expectedVersionNumber:head.currentVersionNumber,reason:'P05.1 장소 고정 참조 검증',values:{name:content.name,customerText:content.customerText,defaultPlaceId:place.entityId,definition}};
  const changed=await commands.execute({operation:'ELEMENT_SAVE',payload,requestId:randomUUID()});assert.equal(changed.status,'SUCCEEDED',changed.errorMessage??'');
  const version=(changed.result as {currentVersionNumber:number}).currentVersionNumber;
  const ref=await db.catalogVersionReference.findFirstOrThrow({where:{ownerKind:'ELEMENT',ownerEntityId:head.entityId,ownerVersionNumber:version,fieldPath:'defaultPlaceId'}});assert.equal(ref.referenceVersionNumber,place.currentVersionNumber);
