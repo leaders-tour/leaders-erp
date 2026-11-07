@@ -1,3 +1,6 @@
+import {FieldJobReview,useFieldJob} from '../../features/dataset/FieldJobReview';
+import {usePlaceWorkspace} from '../../features/dataset/place-workspace-hooks';
+import {useAuth} from '../../features/auth/context';
 import {
   VISIT_REGION_FILTER_LABEL,
   VISIT_REGION_FILTER_ORDER,
@@ -10,8 +13,6 @@ import { Link } from 'react-router-dom';
 import {
   useCatalogPlaces,
   useCatalogRegions,
-  useCreateCatalogPlace,
-  useUpdateCatalogPlace,
   type CatalogPlaceRow,
 } from '../../features/dataset/hooks';
 import {
@@ -94,12 +95,7 @@ interface SampleClusterRow extends SampleCluster {
   otherTypeLabel: string;
 }
 
-interface ApplySummary {
-  created: number;
-  updated: number;
-  failed: number;
-  errors: string[];
-}
+
 
 function confidenceLabel(confidence: SampleCluster['confidence']): string {
   if (confidence === 'enough') return '충분';
@@ -144,17 +140,14 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
   const [geocodedIds, setGeocodedIds] = useState<Set<string>>(new Set());
-  const [applying, setApplying] = useState(false);
-  const [applyError, setApplyError] = useState<string | null>(null);
-  const [applySummary, setApplySummary] = useState<ApplySummary | null>(null);
+  const fieldJob=useFieldJob(),placeHeads=usePlaceWorkspace(),admin=useAuth().employee?.role==='ADMIN';
+  const applying=fieldJob.busy;
 
   const projectsQuery = useLeaderstepsActiveProjects(undefined, { all: true });
   const regionQuery = useGuideProjectVisitRegions();
   const placesQuery = useCatalogPlaces();
   const regionsQuery = useCatalogRegions();
   const samplesQuery = useGuidePlaceVisitSamples();
-  const [createPlace] = useCreateCatalogPlace();
-  const [updatePlace] = useUpdateCatalogPlace();
 
   const places = placesQuery.data?.catalogPlaces ?? EMPTY_PLACES;
   const catalogRegions = regionsQuery.data?.catalogRegions;
@@ -231,8 +224,6 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
     setRows(next);
     setSelectedClusterId(next[0]?.id ?? null);
     setGeocodedIds(new Set());
-    setApplySummary(null);
-    setApplyError(null);
   }, [
     catalogRegions,
     filteredSamples,
@@ -375,68 +366,13 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   };
 
-  const handleApply = async () => {
-    if (enabledRows.length === 0 || applying) return;
-    setApplying(true);
-    setApplyError(null);
-    const dateLabel = NOTE_DATE.format(new Date());
-    const summary: ApplySummary = { created: 0, updated: 0, failed: 0, errors: [] };
-
-    for (const row of enabledRows) {
-      try {
-        if (row.kind === 'new_place') {
-          await createPlace({
-            variables: {
-              input: {
-                name: row.name.trim(),
-                placeType: row.placeType,
-                otherTypeLabel: row.placeType === 'OTHER' ? row.otherTypeLabel.trim() || null : null,
-                country: row.country?.trim() || '몽골',
-                regionId: row.regionId || null,
-                parentPlaceId: row.placeType === 'AREA' ? null : row.parentPlaceId || null,
-                latitude: row.latitude,
-                longitude: row.longitude,
-                visitJudgmentType: row.visitJudgmentType,
-                visitMinStayMinutes: row.visitJudgmentType === 'STAY' ? row.visitMinStayMinutes : null,
-                visitRadiusM: row.visitRadiusM,
-                internalNote: appendSampleNote(null, row.visitCount, row.projectCount, dateLabel),
-              },
-            },
-          });
-          summary.created += 1;
-        } else if (row.kind === 'existing_fix' && row.existingPlace) {
-          await updatePlace({
-            variables: {
-              id: row.existingPlace.id,
-              input: {
-                latitude: row.latitude,
-                longitude: row.longitude,
-                visitRadiusM: row.visitRadiusM,
-                internalNote: appendSampleNote(
-                  row.existingPlace.internalNote,
-                  row.visitCount,
-                  row.projectCount,
-                  dateLabel,
-                ),
-              },
-            },
-          });
-          summary.updated += 1;
-        }
-      } catch (error) {
-        summary.failed += 1;
-        summary.errors.push(
-          `${row.name || row.existingPlace?.name || row.id}: ${
-            error instanceof Error ? error.message : '적용 실패'
-          }`,
-        );
-      }
-    }
-
-    await placesQuery.refetch();
-    setApplySummary(summary);
-    setApplying(false);
-  };
+  const fieldInput={family:'SAMPLE',projectId:null,reason:'선택한 방문 표본으로 장소 등록·좌표 보정',rows:enabledRows.map(row=>{
+    const placeId=row.kind==='existing_fix'?row.existingPlace?.id??null:null,head=placeHeads.data?.catalogPlaceWorkspace.places.find(p=>p.id===placeId);
+    const point={latitude:row.latitude,longitude:row.longitude,visitRadiusM:row.visitRadiusM,internalNote:appendSampleNote(null,row.visitCount,row.projectCount,NOTE_DATE.format(new Date()))};
+    return {sourceKey:row.id,name:head?.content.name??row.name.trim(),placeId,version:head?.version??null,values:placeId?point:{...point,placeType:row.placeType,otherTypeLabel:row.placeType==='OTHER'?row.otherTypeLabel.trim()||null:null,country:row.country?.trim()||'몽골',regionId:row.regionId||null,parentPlaceId:row.placeType==='AREA'?null:row.parentPlaceId||null,visitJudgmentType:row.visitJudgmentType,visitMinStayMinutes:row.visitJudgmentType==='STAY'?row.visitMinStayMinutes:null}};
+  })};
+  const handleApply=()=>fieldJob.prepare(fieldInput);
+  const refresh=()=>{void Promise.all([placesQuery.refetch(),placeHeads.refetch()]);};
 
   return (
     <DatasetPageShell>
@@ -453,28 +389,15 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
               >
                 목록으로
               </Link>
-              <DatasetButton type="button" variant="primary" disabled={enabledRows.length === 0 || applying} onClick={() => void handleApply()}>
-                {applying ? '적용 중…' : `적용 · ${enabledRows.length}개`}
+              <DatasetButton type="button" variant="primary" disabled={!admin||placeHeads.loading||enabledRows.length===0||applying} onClick={() => void handleApply()}>
+                {applying ? '처리 중…' : `선택 비교 · ${enabledRows.length}개`}
               </DatasetButton>
             </>
           }
         />
 
-        {applyError ? <p className="text-sm text-rose-600">{applyError}</p> : null}
-        {applySummary ? (
-          <DatasetCard>
-            <div className="grid gap-1 px-4 py-3 text-sm text-slate-700">
-              <p>
-                신규 {applySummary.created} · 보정 {applySummary.updated} · 실패 {applySummary.failed}
-              </p>
-              {applySummary.errors.slice(0, 5).map((message) => (
-                <p key={message} className="text-xs text-rose-600">
-                  {message}
-                </p>
-              ))}
-            </div>
-          </DatasetCard>
-        ) : null}
+        {!admin&&<p className="text-sm text-slate-600">등록·보정은 관리자 권한이 필요합니다.</p>}
+        <FieldJobReview job={fieldJob} input={fieldInput} onSaved={refresh}/>
 
         <div className="grid gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
           <DatasetCard className="h-fit">

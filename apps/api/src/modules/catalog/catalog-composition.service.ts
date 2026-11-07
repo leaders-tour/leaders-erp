@@ -1,6 +1,6 @@
 import type {Prisma,PrismaClient,CatalogSourceKind} from '@prisma/client';
 import {z} from 'zod';
-import {compositionRecords,compositionInputSchema,compositionColumns,COMPOSITION_VERSION,csvWrite,newCatalogSetDefinition,newBlockTime,newJourneyTime,sourceJourneyTiming,resolveBlockTime,catalogSetDefinitionSchema,blockTimeSchema,journeyTimeSchema,catalogElementSaveSchema,type CompositionInput} from '@tour/validation';
+import {compositionRecords,compositionInputSchema,compositionColumns,COMPOSITION_VERSION,csvWrite,parseCatalogCsv,csvDecodeCell,newCatalogSetDefinition,newBlockTime,newJourneyTime,sourceJourneyTiming,resolveBlockTime,catalogSetDefinitionSchema,blockTimeSchema,journeyTimeSchema,catalogElementSaveSchema,type CompositionInput} from '@tour/validation';
 import {CatalogVersionService,canonical,hash} from './catalog-version.service';
 import {CatalogPinnedService,pinnedPlacementInput} from './catalog-pinned.service';
 import {saveElementSet} from './catalog-set.service';
@@ -100,3 +100,26 @@ export async function createCompositionJob(tx:Tx,raw:unknown,actor:CatalogResolv
 export async function applyComposition(tx:Tx,raw:unknown,actor:CatalogResolvedActor){const {data,d}=await checkedInput(tx,raw,actor),output=await executeComposition(tx,data.input,actor,false),changed=output.results.some(r=>['NEW','UPDATE'].includes(r.status));return {...output,_auditBefore:{filename:data.input.filename,fileHash:hash(canonical(data.input.text)),parents:d.owners.map(r=>({key:r.values.key,id:r.values.id||null,version:r.values.version||null}))},_auditAfter:output,_command:{status:changed?'SUCCEEDED':'UNCHANGED',changed}};}
 export async function compositionJob(tx:Tx,id:string,actor:CatalogResolvedActor){guard(actor);const j=await tx.catalogJob.findUnique({where:{id},include:{rows:{include:{command:true}}}});if(!j||j.actorKey!==actor.key||j.rows.some(r=>r.operation!=='COMPOSITION_APPLY'))fail('접근 가능한 중첩 구성 작업이 없습니다.');const row=j!.rows[0]!;return {id:j!.id,status:j!.status,message:row.command?.errorMessage??row.errorCode,result:row.command?.result??null,commandId:row.commandId};}
 export async function compositionExport(tx:Tx,raw:unknown,actor:CatalogResolvedActor){guard(actor);const d=z.object({kind:z.enum(['SET','BLOCK','JOURNEY']),id:z.string().min(1)}).strict().parse(raw),kind=nativeKind(d.kind),h=await new CatalogVersionService(tx).getSource(kind,d.id);if(!h?.currentVersion)fail('실제 부모 ID를 확인해주세요.');const c=rec(h!.currentVersion!.content),tree=await new CatalogPinnedService(tx).resolve(kind,d.id,h!.currentVersionNumber!);if(!tree.complete)fail('고정 구성을 먼저 검토해주세요.');const rows:Record<string,unknown>[]=[{formatVersion:COMPOSITION_VERSION,record:'PARENT',key:'parent',kind:d.kind,mode:'UPDATE',id:d.id,version:h!.currentVersionNumber,revision:h!.revision,name:c.name,dayCount:c.dayCount,nightCount:c.nightCount}];for(const p of await tx.catalogVersionPlacement.findMany({where:{ownerKind:kind,ownerEntityId:d.id,parentVersionNumber:h!.currentVersionNumber!},orderBy:{orderIndex:'asc'}}))rows.push({formatVersion:COMPOSITION_VERSION,record:'PLACEMENT',key:`p${p.orderIndex+1}`,parentKey:'parent',action:'KEEP',placementId:p.placementId,path:JSON.stringify([p.placementId]),childKind:p.childKind==='ELEMENT'&&tree.nodes.find(n=>n.placementPath.length===1&&n.placementId===p.placementId)?.content.composition==='SET'?'SET':p.childKind,childId:p.childEntityId,childVersion:p.childVersionNumber,dayOffset:p.dayOffset});if(rows.length>100)fail('파일 레코드 한도를 초과했습니다.');return {filename:`${d.kind}-COMPOSITION1.csv`,text:csvWrite([compositionColumns as unknown as string[],...rows.map(r=>compositionColumns.map(k=>r[k]??''))]),count:rows.length-1,paths:tree.nodes.filter(n=>n.placementPath.length).map(n=>({path:n.placementPath,kind:n.kind,id:n.entityId,version:n.versionNumber,name:n.content.name}))};}
+
+export async function retryCompositionPayload(tx:Tx,old:Record<string,unknown>,text:unknown,reason:string,actor:CatalogResolvedActor){
+ guard(actor);
+ const original=compositionRecords(old.input),input=compositionInputSchema.parse({...original.input,text:text??original.input.text,reason}),updated=compositionRecords(input);
+ const scope=(d:typeof original)=>d.selected.map(r=>{
+  const v=r.values;
+  return [v.record,v.key,v.parentKey,v.kind,v.mode,v.id,v.placementId,v.path,v.childKey,v.childKind,v.childId,v.executionId].map(x=>x??'');
+ }).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
+ if(hash(canonical(scope(original)))!==hash(canonical(scope(updated))))fail('재처리에서는 기존 부모·배치·하위 식별 범위를 변경할 수 없습니다.');
+ const file=parseCatalogCsv(input.text),header=file.rows[0]!,parents=[];
+ for(const r of updated.owners){
+  const v=r.values;if(v.mode!=='UPDATE'){parents.push({key:v.key,name:v.name});continue;}
+  const current=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:nativeKind(v.kind!),entityId:v.id!}}});
+  if(!current?.currentVersionNumber)fail('기존 부모의 버전을 조회할 수 없습니다.');
+  parents.push({key:v.key,id:v.id,previousVersion:v.version,previousRevision:v.revision,currentVersion:current!.currentVersionNumber,currentRevision:current!.revision});
+  file.rows[r.rowNumber-1]![header.indexOf('version')]=String(current!.currentVersionNumber);
+  file.rows[r.rowNumber-1]![header.indexOf('revision')]=String(current!.revision);
+ }
+ input.text=csvWrite(file.rows.map((r,i)=>i===0?r:r.map(csvDecodeCell)));
+ const refreshed=compositionRecords(input),b=await basis(tx,refreshed);
+ if(refreshed.rows.length>b.policy.maxBatchRows)fail('파일 레코드 정책 한도를 초과했습니다.');
+ return {payload:{input,planHash:hash(canonical({input,basis:b})),reason},comparison:{parents,operations:refreshed.placements.map(r=>({key:r.values.key,action:r.values.action}))}};
+}

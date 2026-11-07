@@ -27,7 +27,7 @@ export class CatalogCommandService {
   }
   authorize(actor:CatalogResolvedActor,operation:string){
     if(actor.role==='OPS_STAFF')throw new DomainError('FORBIDDEN','카탈로그 변경 권한이 없습니다.');
-    if(['COMPOSITION_CREATE_JOB','COMPOSITION_APPLY','CSV_CREATE_JOB','CSV_SOURCE_ROW','BULK_CREATE_JOB','BULK_SOURCE_ROW','TEMP_REVIEW','GPS_PRIMARY','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_MERGE','GPS_FOLLOWUP','LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY','JOB_RUN'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
+    if(['FIELD_JOB_CREATE','FIELD_PLACE_ROW','FIELD_ROUTE_ROW','COMPOSITION_CREATE_JOB','COMPOSITION_APPLY','CSV_CREATE_JOB','CSV_SOURCE_ROW','BULK_CREATE_JOB','BULK_SOURCE_ROW','TEMP_REVIEW','GPS_PRIMARY','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_MERGE','GPS_FOLLOWUP','LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
     if(!(catalogOperations as readonly string[]).includes(operation))throw new DomainError('VALIDATION_FAILED','지원하지 않는 카탈로그 명령입니다.');
   }
   async locked<T>(work:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{
@@ -104,6 +104,11 @@ export class CatalogCommandService {
     try{return await this.locked(async tx=>{
       const currentActor=await this.resolvedActor(tx);attemptActorLabel=currentActor.label?.slice(0,120);this.authorize(currentActor,input.operation);
       const prior=await existing(tx);if(prior)return prior;
+      if(['FIELD_PLACE_ROW','FIELD_ROUTE_ROW'].includes(input.operation)){
+        const registered=await tx.catalogJobRow.findUnique({where:{jobId_rowKey:{jobId:String(input.payload.jobId),rowKey:String(input.payload.rowKey)}},include:{job:{select:{actorKey:true}}}});
+        if(!registered||registered.job.actorKey!==currentActor.key||registered.requestId!==input.requestId||registered.operation!==input.operation||hash(json(registered.payload))!==hash(payload))throw new DomainError('FORBIDDEN','등록된 현장 작업의 동일 요청만 실행할 수 있습니다.');
+      }
+
       if(input.retryOfId){const retry=await tx.catalogCommandRequest.findUnique({where:{id:input.retryOfId}});if(!retry||retry.actorKey!==actor.key||retry.operation!==input.operation||!['FAILED','DEPENDENCY_BLOCKED','RESULT_UNKNOWN'].includes(retry.status))throw new DomainError('VALIDATION_FAILED','재시도할 실패 요청이 올바르지 않습니다.');}
       if(input.previewId){const preview=await tx.catalogCommandPreview.findUnique({where:{id:input.previewId}});
         if(!preview||preview.actorKey!==actor.key||preview.operation!==input.operation||preview.payloadHash!==hash(payload)||preview.expiresAt<new Date()
@@ -112,10 +117,10 @@ export class CatalogCommandService {
       if(input.condition&&(before as {usageStatus?:string}|null)?.usageStatus!==input.condition.usageStatus)return tx.catalogCommandRequest.create({data:{...receipt,status:'CONDITION_SKIPPED',result:{reason:'사용상태 조건 제외'}}});
       const result=await catalogOperation(tx,input.operation,input.payload,currentActor);
       const metadata=result as {id?:string;_auditBefore?:unknown;_auditAfter?:unknown;_followup?:{kind:string;payload:unknown};_followups?:Array<{kind:string;payload:unknown}>}|null;
-      const creates=(['JOURNEY_DEFAULTS_SAVE','BLOCK_TIME_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&(!input.payload.entityId||input.operation==='JOURNEY_DEFAULTS_SAVE'&&input.payload.duplicate===true))||['TEMP_CREATE','BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
+      const creates=(['JOURNEY_DEFAULTS_SAVE','BLOCK_TIME_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_SAVE','PLACE_SAVE','REGION_SAVE'].includes(input.operation)&&(!input.payload.entityId||input.operation==='JOURNEY_DEFAULTS_SAVE'&&input.payload.duplicate===true))||['TEMP_CREATE','BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','JOB_RESULT_RETRY','TELEMETRY_JOB_CREATE','FIELD_JOB_CREATE','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation);
       const after=creates?result:await this.state(tx,input.payload);
       const marker=(result as {_command?:{status?:'SUCCEEDED'|'UNCHANGED'|'CONDITION_SKIPPED'|'DEPENDENCY_BLOCKED';changed?:boolean}})?._command;
-      const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['TEMP_CREATE','BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
+      const changed=marker?.changed??(hash(json(before))!==hash(json(after))||before===null&&result!==null||['TEMP_CREATE','BLOCK_LEGACY_CONVERT','ELEMENT_DUPLICATE','USAGE_JOB_CREATE','USAGE_JOB_RETRY','JOB_CREATE','JOB_RETRY','JOB_RESULT_RETRY','TELEMETRY_JOB_CREATE','FIELD_JOB_CREATE','ROOT_CREATE','ROOT_CLONE','CREATE_SOURCE'].includes(input.operation));
       const row=await tx.catalogCommandRequest.create({data:{...receipt,actorLabel:attemptActorLabel??null,attemptBasis:jsonNull(attemptBasis),status:marker?.status??(changed?'SUCCEEDED':'UNCHANGED'),result:result===null?Prisma.JsonNull:json(result)}});
       if(changed){
         await tx.catalogCommandAudit.create({data:{commandId:row.id,employeeId:actor.employeeId,systemActor:actor.systemActor,targetKind:String(input.operation.startsWith('ROOT_')?'ROOT_USE':input.payload.kind??input.operation),targetId:String(creates?((result as {entityId?:string;id?:string})?.entityId??(result as {id?:string})?.id??'runtime'):input.payload.entityId??input.payload.useId??input.payload.jobId??input.payload.id??input.payload.segmentId??input.payload.routeId??input.payload.placeId??metadata?.id??'runtime'),reason:String(input.payload.reason??input.operation).slice(0,500),beforeState:jsonNull(metadata?._auditBefore??before),afterState:jsonNull(metadata?._auditAfter??after??result)}});

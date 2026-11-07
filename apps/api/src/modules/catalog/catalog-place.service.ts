@@ -15,6 +15,11 @@ const regionValues = z.object({ name: z.string().trim().min(1).max(120), country
 const parentChoice = z.object({ expectedParentVersion: z.number().int().positive(), apply: z.array(z.enum(['country', 'regionIds', 'accommodationId'])).max(3) }).strict();
 const envelope = z.object({ kind: z.enum(['PLACE', 'REGION']), entityId: optionalId, expectedVersionNumber: z.number().int().positive().nullable(), values: z.record(z.unknown()), reason: z.string().trim().min(1).max(500), parentChoice: parentChoice.optional() }).strict();
 const emptyProvenance = { origin: 'UNKNOWN', sourceId: null, note: null };
+export function currentPlaceValues(content:unknown){
+ const c=(content??{}) as Record<string,unknown>;
+ const fields=Object.fromEntries(placeValues.keyof().options.filter(k=>Object.hasOwn(c,k)).map(k=>[k,c[k]]));
+ return {otherTypeLabel:null,parentPlaceId:null,accommodationId:null,lodgingRole:null,displayName:null,internalNote:null,classification:{mode:'UNKNOWN',parentId:null,parentVersion:null},countryOrigin:'UNKNOWN',countryParent:null,accommodationParent:null,...fields,regionIds:Array.isArray(c.placeRegions)?c.placeRegions.map(r=>(r as {regionId:string}).regionId):[]};
+}
 export class CatalogPlaceService {
     constructor(private readonly tx: Prisma.TransactionClient) { }
     async index(kind: 'PLACE' | 'REGION') {

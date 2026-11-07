@@ -1,3 +1,4 @@
+import {CatalogJobResultRoute} from '../features/dataset/CatalogJobResultPanel';
 import {DatasetCompositionPage} from '../pages/dataset/DatasetCompositionPage';
 import {DatasetCsvPage} from '../pages/dataset/DatasetCsvPage';
 import {DatasetBulkPage} from '../pages/dataset/DatasetBulkPage';
@@ -187,6 +188,7 @@ export const router = createBrowserRouter([
         path: 'dataset',
         element: <Navigate to="/dataset/workspace" replace />,
       },
+      {path:'dataset/jobs',element:<RequireStaffOrAbove><CatalogJobResultRoute/></RequireStaffOrAbove>},
       {
         path: 'dataset/places',
         element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,

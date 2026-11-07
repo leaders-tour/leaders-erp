@@ -1,3 +1,5 @@
+import {fieldJobPlan} from './catalog-field-jobs.service';
+import {managedJobResult,managedJobCsv,managedRetryOptions,managedRetryPlan} from './catalog-job-result.service';
 import {compositionPlan,compositionExport,compositionJob} from './catalog-composition.service';
 import {csvPlan,csvExport,csvJob} from './catalog-csv.service';
 import {bulkIndex,bulkPlan,bulkJobResult} from './catalog-bulk.service';
@@ -111,6 +113,22 @@ export const catalogResolver = {
     catalogPlaceWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);const service=new CatalogPlaceService(ctx.prisma);return {places:await service.index('PLACE'),regions:await service.index('REGION'),accommodations:await ctx.prisma.accommodation.findMany({select:{id:true,name:true,region:true,destination:true}})};},
     catalogParentPlacePreview:(_p:unknown,args:{parentId:string;current:Record<string,unknown>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).parentPreview(args.parentId,args.current);},
     catalogAccommodationEvidence:(_p:unknown,args:{id:string;filters:Record<string,string>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).accommodation(args.id,args.filters);},
+    catalogFieldJobPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();const plan=await ctx.prisma.$transaction(tx=>fieldJobPlan(tx,args.input,actor));return {planHash:plan.planHash,comparisons:plan.comparisons,routes:plan.rows.filter(r=>r.operation==='FIELD_ROUTE_ROW').map(r=>r.payload.name)};},
+    catalogManagedJob:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>managedJobResult(tx,args.id,actor));},
+    catalogManagedJobCsv:async(_p:unknown,args:{id:string;reviewOnly:boolean},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>managedJobCsv(tx,args.id,actor,args.reviewOnly));},
+    catalogManagedRetryOptions:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>managedRetryOptions(tx,args.id,actor));},
+    catalogManagedRetryPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{
+      const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();
+      const plan=await ctx.prisma.$transaction(tx=>managedRetryPlan(tx,args.input,actor));
+      for(const row of plan.prepared)if(row.operation==='COMPOSITION_APPLY'){
+        const simulation=await compositionPlan(ctx.prisma,row.payload.input,actor);
+        if(simulation.planHash!==row.payload.planHash)throw new DomainError('STALE_PREVIEW','구성 기준이 변경되었습니다. 다시 검증해주세요.');
+        if((simulation.counts as {errors:number}).errors)throw new DomainError('REVIEW_REQUIRED',((simulation.results as Array<{message?:string}>).find(r=>r.message)?.message??'구성 내용을 다시 확인해주세요.'));
+        const item=plan.preview.find(r=>r.rowKey===row.rowKey);
+        if(item)item.comparison={...(item.comparison as object),composition:(simulation.results as Array<Record<string,unknown>>).map(r=>({name:r.name,beforeCount:r.beforeCount,afterCount:r.afterCount,status:r.status}))};
+      }
+      return {jobId:plan.jobId,preview:plan.preview,planHash:plan.planHash};
+    },
     catalogCompositionPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return compositionPlan(ctx.prisma,args.input,actor);},
     catalogCompositionExport:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>compositionExport(tx,args.input,actor));},
     catalogCompositionJob:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>compositionJob(tx,args.id,actor));},

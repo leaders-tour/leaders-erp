@@ -1,15 +1,15 @@
+import {CatalogJobResultPanel} from '../../features/dataset/CatalogJobResultPanel';
 import {ZodError} from 'zod';
 import {gql,useLazyQuery,useQuery} from '@apollo/client';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
-import {bulkKinds,bulkKindLabels,bulkEditorHref,bulkFields,csvFields,csvFieldLabels,parseCatalogCsv,csvWrite,csvImportSchema,csvMappedRows,CSV_MAX_BYTES,CSV_VERSION,ELEMENT_ACTION_TYPES,type BulkKind,type CsvImportInput} from '@tour/validation';
+import {bulkKinds,bulkKindLabels,bulkFields,csvFields,csvFieldLabels,parseCatalogCsv,csvWrite,csvImportSchema,csvMappedRows,CSV_MAX_BYTES,CSV_VERSION,ELEMENT_ACTION_TYPES,type BulkKind,type CsvImportInput} from '@tour/validation';
 import {useAuth} from '../../features/auth/context';
 import {useCatalogWorkspaceCommands} from '../../features/dataset/catalog-workspace-hooks';
 import {DatasetButton,DatasetPageHeader,datasetControlClass} from '../../features/dataset/ui';
 const PLAN=gql`query CsvPlan($input:JSON!){catalogCsvPlan(input:$input)}`;
 const EXPORT=gql`query CsvExport($input:JSON!){catalogCsvExport(input:$input)}`;
 const PLACES=gql`query CsvPlaceOptions{catalogBulkIndex(input:{kind:"PLACE"})}`;
-const JOB=gql`query CsvJob($id:ID!){catalogCsvJob(id:$id)}`;
 const card='grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-5';
 const control=datasetControlClass+' !h-11 !w-full !min-w-0';
 const names:Record<string,string>={NEW:'신규 초안',UPDATE:'기존 수정',UNCHANGED:'동일값',EXCLUDED:'직원 제외',ERROR:'오류',REVIEW:'확인 필요',SUCCEEDED:'완료',CONDITION_SKIPPED:'제외',FAILED:'실패',PENDING:'대기',RUNNING:'처리 중',RESULT_UNKNOWN:'결과 확인 중',PARTIAL:'일부 완료'};
@@ -55,9 +55,7 @@ function CsvWorkspace({kind}:{kind:BulkKind}){
  <footer className={card+' md:grid-cols-[minmax(0,1fr)_auto]'}><div><strong>원본 신규 {preview?.counts.new??0}개 · 수정 {preview?.counts.update??0}개 적용 예정</strong><p className="mt-2 text-sm text-slate-500">선택한 오류·확인 필요가0이어야 적용할 수 있습니다. 파일·연결·정정·선택 변경 시 다시 검증합니다.</p></div><DatasetButton variant="primary" disabled={busy||!confirmed||!commands.preview||!admin||!!preview?.counts.errors||!!preview?.counts.review||!((preview?.counts.new??0)+(preview?.counts.update??0))} onClick={()=>void apply()}>{busy?'처리 중…':`신규 ${preview?.counts.new??0}개 · 수정 ${preview?.counts.update??0}개 적용`}</DatasetButton></footer>
  {jobId&&<CsvResult key={jobId+nonce} id={jobId}/>}</div>;
 }
-interface Job{status:string;rows:Array<{kind:BulkKind;file:{filename:string;formatVersion:string;mapping:string[]};rowNumber:number;mode:string;name:string;id:string|null;inputId:string|null;newKey:string;version:number|null;status:string;message:string|null;commandId:string|null}>;}
-function CsvResult({id}:{id:string}){const q=useQuery<{catalogCsvJob:Job}>(JOB,{variables:{id},fetchPolicy:'network-only'}),commands=useCatalogWorkspaceCommands(),job=q.data?.catalogCsvJob;const finished=job?.rows.every(r=>['SUCCEEDED','UNCHANGED','CONDITION_SKIPPED'].includes(r.status));return <section className={card} aria-label="CSV 적용 결과"><h2 className="text-lg font-semibold">CSV 적용 결과</h2><p className="break-all text-sm">작업 ID {id} · {finished?'완료 · 동일/제외 포함':names[job?.status??'']??job?.status}</p>{q.error&&<p role="alert">{q.error.message}</p>}{job?.rows[0]&&<p className="break-all text-sm text-slate-500">파일 {job.rows[0].file.filename} · {job.rows[0].file.formatVersion} · 열 연결 {job.rows[0].file.mapping.length}개 · 공란 유지</p>}{job?.rows.map(r=><article key={r.rowNumber} className="grid gap-2 rounded-lg border border-slate-100 p-3 text-sm"><strong>레코드 {r.rowNumber} · {r.name} · {names[r.status]??r.status}</strong><p className="break-all">임시 신규키 {r.newKey||'해당 없음'} · 입력 ID {r.inputId||'신규'} → 실제 저장 ID {r.id||'저장 없음/미확인'} · {r.version?`v${r.version}`:['PENDING','RUNNING','RESULT_UNKNOWN'].includes(r.status)?'저장 결과 확인 필요':'새 저장 버전 없음'}</p>{r.message&&<p>{r.message}</p>}{r.id&&<Link className="inline-flex min-h-11 items-center text-violet-700 underline" to={bulkEditorHref(r.kind,r.id)}>저장된 원본 확인</Link>}{r.commandId&&<Link className="inline-flex min-h-11 items-center text-violet-700 underline" to={`/dataset/history?work=${r.commandId}`}>직원 작업 이력</Link>}</article>)}<div className="flex flex-wrap gap-3"><DatasetButton onClick={()=>void q.refetch()}>CSV 작업 상태 다시 조회</DatasetButton>{job&&!['SUCCEEDED','PARTIAL','FAILED'].includes(job.status)&&<DatasetButton disabled={commands.loading} onClick={()=>void commands.runJob(id).then(()=>q.refetch())}>같은 CSV 작업 계속 실행</DatasetButton>}</div></section>;}
-
+function CsvResult({id}:{id:string}){return <CatalogJobResultPanel id={id} title="CSV 적용 결과"/>;}
 function CsvCellEditor({label,field,value,typeCode,places,onChange}:{label:string;field:string;value:string;typeCode:string;places:Array<{id:string;name:string;version:number;status:string}>;onChange:(value:string)=>void}){
  const choices:Record<string,string>={};
  const fixed:Record<string,string[]>={formatVersion:['CSV1'],kind:bulkKinds.options,mode:['NEW','UPDATE'],durationMode:['FIXED','REFERENCE','FORMULA','UNSET','DEFERRED','NONE'],durationUnit:['MIN','HOUR'],durationRule:['ROUTE_DURATION','CONNECTED_END'],placeType:['LODGING','RESTAURANT','EXPERIENCE','MEETING','GATE','MART','HOSPITAL','AIRPORT','OTHER','AREA'],distanceUnit:['KM'],travelTimeUnit:['HOUR']};

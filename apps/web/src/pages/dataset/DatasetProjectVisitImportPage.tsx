@@ -1,3 +1,6 @@
+import {FieldJobReview,useFieldJob} from '../../features/dataset/FieldJobReview';
+import {usePlaceWorkspace} from '../../features/dataset/place-workspace-hooks';
+import {useAuth} from '../../features/auth/context';
 import { Input, Table, Td, Th } from '@tour/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -5,9 +8,6 @@ import { useAccommodations } from '../../features/accommodation/hooks';
 import {
   useCatalogPlaces,
   useCatalogRegions,
-  useCatalogRoutes,
-  useCreateCatalogPlace,
-  useCreateCatalogRoute,
   type CatalogPlaceRow,
 } from '../../features/dataset/hooks';
 import {
@@ -26,7 +26,6 @@ import {
   findNearbyLodgingAccommodation,
   haversineMeters,
   pickNameFromGeocodeResults,
-  planImportRoutes,
   suggestImportRow,
   toImportRow,
   type ProjectVisitImportRow,
@@ -80,16 +79,6 @@ function compactSelectClass() {
   return `${datasetControlClass} h-8 min-w-[8rem] px-2 text-xs`;
 }
 
-interface ApplySummary {
-  placeCreated: number;
-  placeReused: number;
-  placeFailed: number;
-  routeCreated: number;
-  routeSkipped: number;
-  routeFailed: number;
-  errors: string[];
-}
-
 export function DatasetProjectVisitImportPage(): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
   const projectIdFromUrl = searchParams.get('projectId') ?? '';
@@ -100,14 +89,12 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
   const [mapFocusNonce, setMapFocusNonce] = useState(0);
   const [geocodedIds, setGeocodedIds] = useState<Set<string>>(new Set());
-  const [applying, setApplying] = useState(false);
-  const [applyError, setApplyError] = useState<string | null>(null);
-  const [applySummary, setApplySummary] = useState<ApplySummary | null>(null);
+  const fieldJob=useFieldJob(),placeHeads=usePlaceWorkspace(),admin=useAuth().employee?.role==='ADMIN';
+  const applying=fieldJob.busy;
 
   const projectsQuery = useLeaderstepsActiveProjects(undefined, { all: true });
   const placesQuery = useCatalogPlaces();
   const regionsQuery = useCatalogRegions();
-  const routesQuery = useCatalogRoutes();
   const { accommodations } = useAccommodations({});
   const visitsQuery = useGuidePlaceVisits({ projectId: projectId || undefined });
   const locationsQuery = useGuideLiveLocations({
@@ -115,11 +102,8 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
     skip: !projectId,
     pollInterval: 0,
   });
-  const [createPlace] = useCreateCatalogPlace();
-  const [createRoute] = useCreateCatalogRoute();
 
   const places = placesQuery.data?.catalogPlaces ?? EMPTY_CATALOG_PLACES;
-  const routes = routesQuery.data?.catalogRoutes ?? [];
   const visits = visitsQuery.placeVisits;
   const projects = projectsQuery.projects;
   const liveLocations = locationsQuery.locations.length > 0 ? locationsQuery.locations : EMPTY_LIVE_LOCATIONS;
@@ -184,8 +168,6 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
     setSelectedVisitId(null);
     setMapFocusNonce(0);
     setGeocodedIds(new Set());
-    setApplySummary(null);
-    setApplyError(null);
   }, [projectId]);
 
   useEffect(() => {
@@ -302,7 +284,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
 
   const enabledCount = rows.filter((row) => row.enabled).length;
   const blocked = blockedImportRows(rows);
-  const canApply = Boolean(projectId) && enabledCount > 0 && blocked.length === 0 && !applying;
+  const canApply = admin && !placeHeads.loading && Boolean(projectId) && enabledCount > 0 && blocked.length === 0 && !applying;
 
   const selectProject = (nextId: string) => {
     setProjectId(nextId);
@@ -312,98 +294,12 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
     setSearchParams(next, { replace: true });
   };
 
-  const handleApply = async () => {
-    if (!canApply) {
-      if (blocked.length > 0) {
-        setApplyError(`이름 없는 행 ${blocked.length}개를 채우거나 끄세요.`);
-      }
-      return;
-    }
-    setApplying(true);
-    setApplyError(null);
-    setApplySummary(null);
-
-    const summary: ApplySummary = {
-      placeCreated: 0,
-      placeReused: 0,
-      placeFailed: 0,
-      routeCreated: 0,
-      routeSkipped: 0,
-      routeFailed: 0,
-      errors: [],
-    };
-    const resolved: Array<{ visitId: string; startedAt: string; name: string; placeId: string }> = [];
-
-    for (const row of rows.filter((item) => item.enabled)) {
-      if (row.reuseEnabled && row.reusePlaceId) {
-        const reused = places.find((place) => place.id === row.reusePlaceId);
-        resolved.push({
-          visitId: row.visitId,
-          startedAt: row.startedAt,
-          name: reused?.name ?? row.reusePlaceName ?? row.name.trim(),
-          placeId: row.reusePlaceId,
-        });
-        summary.placeReused += 1;
-        continue;
-      }
-      try {
-        const result = await createPlace({
-          variables: { input: buildPlaceCreateInput(row) },
-          refetchQueries: [],
-        });
-        const createdId = result.data?.createCatalogPlace?.id as string | undefined;
-        if (!createdId) {
-          throw new Error('장소 ID를 받지 못했습니다.');
-        }
-        resolved.push({
-          visitId: row.visitId,
-          startedAt: row.startedAt,
-          name: row.name.trim(),
-          placeId: createdId,
-        });
-        summary.placeCreated += 1;
-      } catch (error) {
-        summary.placeFailed += 1;
-        summary.errors.push(
-          `${row.name || row.visitId}: ${error instanceof Error ? error.message : '장소 등록 실패'}`,
-        );
-      }
-    }
-
-    const existingRoutes = routes.map((route) => ({
-      fromPlaceId: route.fromPlace.id,
-      toPlaceId: route.toPlace.id,
-    }));
-    const consecutive = resolved.length;
-    const possibleRoutes = Math.max(0, consecutive - 1);
-    const routeDrafts = planImportRoutes(resolved, existingRoutes);
-    summary.routeSkipped = possibleRoutes - routeDrafts.length;
-
-    for (const draft of routeDrafts) {
-      try {
-        await createRoute({
-          variables: {
-            input: {
-              name: draft.name,
-              fromPlaceId: draft.fromPlaceId,
-              toPlaceId: draft.toPlaceId,
-            },
-          },
-          refetchQueries: [],
-        });
-        summary.routeCreated += 1;
-      } catch (error) {
-        summary.routeFailed += 1;
-        summary.errors.push(
-          `${draft.name}: ${error instanceof Error ? error.message : '경로 등록 실패'}`,
-        );
-      }
-    }
-
-    await Promise.all([placesQuery.refetch(), routesQuery.refetch()]);
-    setApplySummary(summary);
-    setApplying(false);
-  };
+  const fieldInput={family:'VISIT',projectId:projectId||null,reason:'프로젝트 방문에서 선택한 장소·인접 경로 등록',rows:rows.filter(row=>row.enabled).map(row=>{
+    const placeId=row.reuseEnabled?row.reusePlaceId||null:null,head=placeHeads.data?.catalogPlaceWorkspace.places.find(p=>p.id===placeId);
+    return {sourceKey:row.visitId,name:head?.content.name??row.name.trim(),startedAt:Number.isFinite(Date.parse(row.startedAt))?new Date(row.startedAt).toISOString():row.startedAt,placeId,version:head?.version??null,reuse:!!placeId,values:placeId?{}:buildPlaceCreateInput(row)};
+  })};
+  const handleApply=()=>canApply?fieldJob.prepare(fieldInput):Promise.resolve();
+  const refresh=()=>{void Promise.all([placesQuery.refetch(),placeHeads.refetch()]);};
 
   return (
     <DatasetPageShell>
@@ -418,7 +314,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                 목록으로
               </Link>
               <DatasetButton type="button" variant="primary" disabled={!canApply} onClick={() => void handleApply()}>
-                {applying ? '적용 중…' : `적용 · 장소 ${enabledCount}`}
+                {applying ? '처리 중…' : `선택 비교 · 장소 ${enabledCount}`}
               </DatasetButton>
             </>
           }
@@ -461,23 +357,8 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
           )}
         </DatasetFilterBar>
 
-        {applyError ? <p className="text-sm text-rose-600">{applyError}</p> : null}
-        {applySummary ? (
-          <DatasetCard>
-            <div className="grid gap-1 px-4 py-3 text-sm text-slate-700">
-              <p>
-                장소 신규 {applySummary.placeCreated} · 재사용 {applySummary.placeReused} · 실패 {applySummary.placeFailed}
-                {' / '}
-                경로 신규 {applySummary.routeCreated} · 건너뜀 {applySummary.routeSkipped} · 실패 {applySummary.routeFailed}
-              </p>
-              {applySummary.errors.slice(0, 5).map((message) => (
-                <p key={message} className="text-xs text-rose-600">
-                  {message}
-                </p>
-              ))}
-            </div>
-          </DatasetCard>
-        ) : null}
+        {!admin&&<p className="text-sm text-slate-600">등록은 관리자 권한이 필요합니다.</p>}
+        <FieldJobReview job={fieldJob} input={fieldInput} onSaved={refresh}/>
 
         <DatasetCard>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
@@ -703,7 +584,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DatasetButton type="button" variant="primary" disabled={!canApply} onClick={() => void handleApply()}>
-            {applying ? '적용 중…' : `적용 · 장소 ${enabledCount}`}
+            {applying ? '처리 중…' : `선택 비교 · 장소 ${enabledCount}`}
           </DatasetButton>
         </div>
 

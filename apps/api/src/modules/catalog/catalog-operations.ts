@@ -1,3 +1,5 @@
+import {createFieldJob,fieldPlace,fieldRoute} from './catalog-field-jobs.service';
+import {createManagedRetry,createTelemetryJob,mayRunCatalogRows} from './catalog-job-result.service';
 import {createCompositionJob,applyComposition} from './catalog-composition.service';
 import {createCsvJob,applyCsvRow} from './catalog-csv.service';
 import {createBulkJob,applyBulkRow} from './catalog-bulk.service';
@@ -30,7 +32,7 @@ import { CatalogPinnedService } from './catalog-pinned.service';
 import { catalogPolicySchema } from './catalog-policy';
 import type { CatalogResolvedActor } from './catalog-command.types';
 
-export const catalogOperations = ['COMPOSITION_CREATE_JOB','COMPOSITION_APPLY','CSV_CREATE_JOB','CSV_SOURCE_ROW','BULK_CREATE_JOB','BULK_SOURCE_ROW','CONTENT_RESTORE','TEMP_CREATE','TEMP_SUBMIT','TEMP_REVIEW','USAGE_JOB_CREATE','USAGE_JOB_RETRY','USAGE_JOB_RUN','USAGE_APPLY_ROW','USAGE_APPLY','JOURNEY_TIME_SAVE','JOURNEY_DEFAULTS_SAVE','BLOCK_LEGACY_CONVERT','BLOCK_TIME_SAVE','MEAL_RELATIONS_SAVE','PHRASE_RULES_SAVE','CUSTOMER_DISPLAY_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_DUPLICATE','ELEMENT_SAVE','GPS_PRIMARY','GPS_REBUILD','GPS_RULE_SAVE','GPS_RULE_APPLY','GPS_SAMPLE_PLACE','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_APPLY','GPS_DECIDE','GPS_SEGMENT_EDIT','GPS_STOPS_SAVE','GPS_ROUTE_PROFILE','GPS_ROUTE_BIND','GPS_MERGE','GPS_FOLLOWUP','PLACE_SAVE','REGION_SAVE','CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
+export const catalogOperations = ['FIELD_JOB_CREATE','FIELD_PLACE_ROW','FIELD_ROUTE_ROW','JOB_RESULT_RETRY','TELEMETRY_JOB_CREATE','COMPOSITION_CREATE_JOB','COMPOSITION_APPLY','CSV_CREATE_JOB','CSV_SOURCE_ROW','BULK_CREATE_JOB','BULK_SOURCE_ROW','CONTENT_RESTORE','TEMP_CREATE','TEMP_SUBMIT','TEMP_REVIEW','USAGE_JOB_CREATE','USAGE_JOB_RETRY','USAGE_JOB_RUN','USAGE_APPLY_ROW','USAGE_APPLY','JOURNEY_TIME_SAVE','JOURNEY_DEFAULTS_SAVE','BLOCK_LEGACY_CONVERT','BLOCK_TIME_SAVE','MEAL_RELATIONS_SAVE','PHRASE_RULES_SAVE','CUSTOMER_DISPLAY_SAVE','ELEMENT_SET_APPLY','ELEMENT_SET_SAVE','ELEMENT_DUPLICATE','ELEMENT_SAVE','GPS_PRIMARY','GPS_REBUILD','GPS_RULE_SAVE','GPS_RULE_APPLY','GPS_SAMPLE_PLACE','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_APPLY','GPS_DECIDE','GPS_SEGMENT_EDIT','GPS_STOPS_SAVE','GPS_ROUTE_PROFILE','GPS_ROUTE_BIND','GPS_MERGE','GPS_FOLLOWUP','PLACE_SAVE','REGION_SAVE','CAPTURE','CONTENT','PLACEMENTS','LIFECYCLE','LATEST','POLICY','JOB_CREATE','JOB_RETRY','JOB_RUN','ADOPT_FIELDS','RESET_FIELDS','ROOT_CREATE','ROOT_SAVE','ROOT_CLONE','CREATE_SOURCE','MIGRATE_SOURCE','MIGRATION_JOB'] as const;
 export async function catalogOperation(tx: Prisma.TransactionClient, operation: string, payload: Record<string, unknown>, _actor: CatalogResolvedActor): Promise<unknown> {
   if(operation==='CONTENT_RESTORE')return restoreCommand(tx,payload,_actor);
   if(operation.startsWith('TEMP_'))return temporaryCommand(tx,operation,payload,_actor);
@@ -65,16 +67,21 @@ export async function catalogOperation(tx: Prisma.TransactionClient, operation: 
     case 'MIGRATION_JOB': return new CatalogMigrationService(tx).plan(_actor,String(payload.reason??'전체 기준 이관'));
     case 'ADOPT_FIELDS': case 'RESET_FIELDS': return catalogFieldCommand(tx,operation,payload);
     case 'ROOT_CREATE': case 'ROOT_SAVE': case 'ROOT_CLONE': return new CatalogUseService(tx).command(operation,payload,_actor);
+    case 'FIELD_JOB_CREATE': return createFieldJob(tx,payload,_actor);
+    case 'FIELD_PLACE_ROW': return fieldPlace(tx,payload,_actor);
+    case 'FIELD_ROUTE_ROW': return fieldRoute(tx,payload,_actor);
+    case 'JOB_RESULT_RETRY': return createManagedRetry(tx,payload,_actor);
+    case 'TELEMETRY_JOB_CREATE': return createTelemetryJob(tx,payload,_actor);
     case 'JOB_RETRY': return retryCatalogJob(tx,_actor,String(payload.jobId));
     case 'JOB_RUN': {
-      const job=await tx.catalogJob.findUnique({where:{id:String(payload.jobId)}});
-      if(!job||job.actorKey!==_actor.key)throw new DomainError('NOT_FOUND','작업을 찾을 수 없습니다.');return job;
+      const job=await tx.catalogJob.findUnique({where:{id:String(payload.jobId)},include:{rows:{select:{operation:true}}}});
+      if(!job||job.actorKey!==_actor.key)throw new DomainError('NOT_FOUND','작업을 찾을 수 없습니다.');if(!mayRunCatalogRows(_actor,job.rows)||_actor.role==='STAFF'&&!job.rows.every(r=>r.operation==='GPS_SAMPLE_PLACE'))throw new DomainError('FORBIDDEN','작업 실행 권한이 없습니다.');return job;
     }
     case 'JOB_CREATE': {
       const { rows }=payload;
       if(!Array.isArray(rows))throw new DomainError('VALIDATION_FAILED','작업 행이 필요합니다.');
       // Apply the same permission checks before durable queue registration.
-      for(const row of rows){const operation=String((row as {operation?:string}).operation);if(!(catalogOperations as readonly string[]).includes(operation)||operation.startsWith('JOB_')||operation.startsWith('USAGE_JOB_')||operation==='USAGE_APPLY_ROW'||operation==='BULK_CREATE_JOB'||operation==='CSV_CREATE_JOB'||operation==='COMPOSITION_CREATE_JOB')throw new DomainError('VALIDATION_FAILED','지원하지 않는 작업 행입니다.');}
+      for(const row of rows){const operation=String((row as {operation?:string}).operation);if(!(catalogOperations as readonly string[]).includes(operation)||operation.startsWith('JOB_')||operation.startsWith('FIELD_')||operation==='TELEMETRY_JOB_CREATE'||operation.startsWith('USAGE_JOB_')||operation==='USAGE_APPLY_ROW'||operation==='BULK_CREATE_JOB'||operation==='CSV_CREATE_JOB'||operation==='COMPOSITION_CREATE_JOB')throw new DomainError('VALIDATION_FAILED','지원하지 않는 작업 행입니다.');}
       return createCatalogJob(tx,_actor,{rows});
     }
     case 'CAPTURE': return new CatalogVersionService(tx).capture(payload as never);

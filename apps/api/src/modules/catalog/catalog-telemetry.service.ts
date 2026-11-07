@@ -1,5 +1,5 @@
 import { adaptLeaderstepsEvidence } from './catalog-telemetry-adapter';
-import { CatalogPlaceService } from './catalog-place.service';
+import { CatalogPlaceService,currentPlaceValues } from './catalog-place.service';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -33,6 +33,7 @@ function checked(row: {
     fail('NOT_FOUND', 'GPS 저장 근거가 없습니다.'); if (h(row.content) !== row.contentHash && hash(j(row.content)) !== row.contentHash)
     fail('INTEGRITY_ERROR', 'GPS 저장 근거 해시가 일치하지 않습니다.'); return row.content as any; }
 function result(value: any, changed: boolean, status?: string, before?: unknown) { return { ...value, _command: { status: status ?? (changed ? 'SUCCEEDED' : 'UNCHANGED'), changed }, _auditBefore: before ?? null, _auditAfter: value }; }
+const telemetryImportJobSchema=z.object({ rows: z.array(z.object({ projectId: id, context, groupKey: id.nullable(), expectedGeneration: z.number().int().min(0), event }).strict()).min(1).max(100), reason: z.string().min(1).max(500) }).strict();
 export class CatalogTelemetryService {
     constructor(private readonly db: Prisma.TransactionClient) { }
     async policy(version: number) { const row = await this.db.catalogTelemetryPolicy.findUnique({ where: { version } }); const content = checked(row); return { ...row!, values: parse(telemetryPolicySchema, content.values), origin: content.origin }; }
@@ -124,7 +125,7 @@ export class CatalogTelemetryService {
         count += Number(await this.segmentWrite(segment, { ...old, invalidated: true, invalidationReason: reason }));
     } return count; }
     async import(payload: Record<string, unknown>, actor: CatalogResolvedActor) {
-        const data = parse(z.object({ rows: z.array(z.object({ projectId: id, context, groupKey: id.nullable(), expectedGeneration: z.number().int().min(0), event }).strict()).min(1).max(100), reason: z.string().min(1).max(500) }).strict(), payload);
+        const data = parse(telemetryImportJobSchema, payload);
         const groups = new Map<string, {
             o: any;
             events: Map<string, TelemetryRawEvent>;
@@ -620,10 +621,48 @@ export class CatalogTelemetryService {
     async rule(payload: Record<string, unknown>) { const data = parse(z.object({ placeId: id, expectedVersion: z.number().int().positive(), mode: z.enum(['STAY', 'PASS']), radiusM: positive, minStayMinutes: finite.min(0).nullable(), reason: z.string().min(1).max(500) }).strict(), payload); if (data.mode === 'STAY' && data.minStayMinutes == null)
         fail('VALIDATION_FAILED', '체류 판정에는 최소 체류 기준이 필요합니다.'); const before = await this.db.catalogContentSource.findUnique({ where: { kind_entityId: { kind: 'PLACE', entityId: data.placeId } } }); const source = await new CatalogPlacementService(this.db).write({ kind: 'PLACE', entityId: data.placeId, expectedVersionNumber: data.expectedVersion, placements: [], reason: data.reason }, { visitJudgmentType: data.mode, visitRadiusM: data.radiusM, visitMinStayMinutes: data.mode === 'PASS' ? null : data.minStayMinutes }, 'GPS_PLACE_RULE_SAVED'); if (source!.currentVersionNumber === before?.currentVersionNumber)
         return result({ source }, false); return { ...result({ source }, true), _followup: { kind: 'REBUILD_DERIVATIONS', payload: { kind: 'PLACE', entityId: data.placeId } } }; }
-    async sample(payload: Record<string, unknown>, actor: CatalogResolvedActor) { const o = await this.occurrence(String(payload.occurrenceId)); await this.accessContext(o.context, actor); if (o.latestEvidence !== payload.expectedEvidence)
+    private async sampleBasis(payload: Record<string, unknown>, actor: CatalogResolvedActor) { const o = await this.occurrence(String(payload.occurrenceId)); await this.accessContext(o.context, actor); if (o.latestEvidence !== payload.expectedEvidence)
         fail('CONFLICT', '표본 근거가 바뀌었습니다.'); const points = (o.evidence?.events ?? []).flatMap((e: any) => e.points); const selected = points.find((p: any) => p.eventId === payload.pointId); if (!selected || selected.lat == null || selected.lng == null)
         fail('VALIDATION_FAILED', '현재 근거의 실제 좌표 표본을 선택해주세요.'); const values = payload.values as Record<string, unknown>; if (!values || values.latitude !== selected.lat || values.longitude !== selected.lng)
-        fail('VALIDATION_FAILED', '보정 좌표는 선택한 원시 표본과 같아야 합니다.'); const source = await new CatalogPlaceService(this.db).save('PLACE_SAVE', { kind: 'PLACE', entityId: payload.placeId ?? null, expectedVersionNumber: payload.expectedPlaceVersion ?? null, values: { ...values, coordinateProvenance: { origin: 'SAMPLE', sourceId: selected.eventId, note: 'GPS occurrence ' + o.id + ' evidence ' + o.latestEvidence } }, reason: payload.reason }); return { ...result({ source, occurrenceId: o.id, evidenceGeneration: o.latestEvidence }, source!.currentVersionNumber !== payload.expectedPlaceVersion), ...(source!.currentVersionNumber !== payload.expectedPlaceVersion ? {_followup: { kind: 'REBUILD_DERIVATIONS', payload: { kind: 'PLACE', entityId: source!.entityId } }} : {}) }; }
+        fail('VALIDATION_FAILED', '보정 좌표는 선택한 원시 표본과 같아야 합니다.'); return {o,selected,values}; }
+    async validateJobInput(operation:string,payload:Record<string,unknown>,actor:CatalogResolvedActor){
+        if(operation==='GPS_SAMPLE_PLACE'){
+            const {o}=await this.sampleBasis(payload,actor);
+            const place=payload.placeId?await this.db.catalogContentSource.findUnique({where:{kind_entityId:{kind:'PLACE',entityId:String(payload.placeId)}}}):null;
+            if(payload.placeId&&(!place||place.currentVersionNumber!==payload.expectedPlaceVersion))fail('CONFLICT','표본을 적용할 장소 버전이 바뀌었습니다.');
+            return {occurrenceId:o.id,evidenceGeneration:o.latestEvidence,placeVersion:place?.currentVersionNumber??null};
+        }
+        const d=parse(telemetryImportJobSchema,payload);
+        for(const row of d.rows)await this.accessContext(row.context,actor);
+        return {eventCount:d.rows.length};
+    }
+    async jobRetryInput(operation:string,old:Record<string,unknown>,edits:Record<string,unknown>,reason:string,actor:CatalogResolvedActor){
+        if(operation==='GPS_SAMPLE_PLACE'){
+            const o=await this.occurrence(String(old.occurrenceId));
+            await this.accessContext(o.context,actor);
+            const place=old.placeId?await this.db.catalogContentSource.findUnique({where:{kind_entityId:{kind:'PLACE',entityId:String(old.placeId)}},include:{currentVersion:true}}):null;
+            const oldValues=old.values as Record<string,unknown>,values=place?.currentVersion?{...currentPlaceValues(place.currentVersion.content),latitude:oldValues.latitude,longitude:oldValues.longitude}:{...oldValues,...edits};
+            const payload={...old,reason,expectedEvidence:o.latestEvidence,expectedPlaceVersion:place?.currentVersionNumber??null,values};
+            const current=await this.validateJobInput(operation,payload,actor);
+            return {payload,comparison:{previousEvidence:old.expectedEvidence,previousPlaceVersion:old.expectedPlaceVersion,current}};
+        }
+        const payload=parse(telemetryImportJobSchema,{...old,reason}),comparison=[];
+        for(const row of payload.rows){
+            await this.accessContext(row.context,actor);
+            const identity=await this.db.catalogTelemetryIdentity.findUnique({where:{source_eventId:{source:row.event.source,eventId:row.event.eventId}}});
+            const physical=identity?null:await this.db.catalogTelemetryOccurrence.findUnique({where:{physicalKey:h(row.groupKey?['MANUAL_GROUP',row.projectId,row.groupKey]:['SOURCE_EVENT',row.projectId,row.event.source,row.event.eventId])}});
+            let o=identity||physical?await this.occurrence(identity?.occurrenceId??physical!.id):null;
+            const superseded=(o?.context as {supersededBy?:string}|null)?.supersededBy;if(superseded)o=await this.occurrence(superseded);
+            if(o&&o.projectId!==row.projectId)fail('IDENTITY_CONFLICT','원천 이벤트의 프로젝트가 바뀔 수 없습니다.');
+            const previous=row.expectedGeneration, current=o?.latestEvidence??0, existing=o?.evidence?.events?.find((e:TelemetryRawEvent)=>e.source===row.event.source&&e.eventId===row.event.eventId);
+            if(previous!==current&&existing&&h(existing)!==h(row.event))fail('REVIEW_REQUIRED','같은 원천 기록이 변경됐습니다. 방문 검토에서 최신 원천을 다시 비교해주세요.');
+            row.expectedGeneration=current;comparison.push({projectId:row.projectId,previousGeneration:previous,currentGeneration:current,same:!!existing&&h(existing)===h(row.event)});
+        }
+        return {payload,comparison};
+    }
+    async sample(payload:Record<string,unknown>,actor:CatalogResolvedActor){
+        const {o,selected,values}=await this.sampleBasis(payload,actor);
+        const source = await new CatalogPlaceService(this.db).save('PLACE_SAVE', { kind: 'PLACE', entityId: payload.placeId ?? null, expectedVersionNumber: payload.expectedPlaceVersion ?? null, values: { ...values, coordinateProvenance: { origin: 'SAMPLE', sourceId: selected.eventId, note: 'GPS occurrence ' + o.id + ' evidence ' + o.latestEvidence } }, reason: payload.reason }); return { ...result({ source, occurrenceId: o.id, evidenceGeneration: o.latestEvidence }, source!.currentVersionNumber !== payload.expectedPlaceVersion), ...(source!.currentVersionNumber !== payload.expectedPlaceVersion ? {_followup: { kind: 'REBUILD_DERIVATIONS', payload: { kind: 'PLACE', entityId: source!.entityId } }} : {}) }; }
     async policyApply(payload: Record<string, unknown>, actor: CatalogResolvedActor) { const data = payload as any; if (data.basisHash !== h(await this.basis(data.targets)))
         fail('STALE_PREVIEW', '기준/근거가 바뀌었습니다.'); const approved = await this.savePolicy({ expectedVersion: data.expectedVersion, draftVersion: data.draftVersion }, actor, true); const policyVersion = approved.policy.version; const targets = parse(z.array(target).min(1).max(100), data.targets); const applied = await this.apply({ targets, policyVersion, retainProtected: data.retainProtected ?? false, basisHash: h(await this.basis(targets)), reason: data.reason }, actor); return { ...applied, approvedPolicy: approved.policy, _command: { status: 'SUCCEEDED', changed: true }, _auditBefore: { draftVersion: data.draftVersion }, _auditAfter: { policy: approved.policy, rows: applied.rows } }; }
     async history(payload: Record<string, unknown>, actor: CatalogResolvedActor) { if (payload.kind === 'SEGMENT') {

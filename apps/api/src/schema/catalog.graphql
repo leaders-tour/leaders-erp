@@ -897,6 +897,11 @@ type CatalogSourceSummary {
   content: JSON!
 }
 extend type Query {
+  catalogFieldJobPlan(input: JSON!): JSON!
+  catalogManagedJob(id: ID!): JSON!
+  catalogManagedJobCsv(id: ID!, reviewOnly: Boolean!): JSON!
+  catalogManagedRetryOptions(id: ID!): JSON!
+  catalogManagedRetryPlan(input: JSON!): JSON!
   catalogCompositionPlan(input: JSON!): JSON!
   catalogCompositionExport(input: JSON!): JSON!
   catalogCompositionJob(id: ID!): JSON!

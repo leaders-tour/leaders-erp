@@ -1,10 +1,11 @@
+import {CatalogJobResultPanel} from '../../features/dataset/CatalogJobResultPanel';
 import type { RadiusPoint } from '../../features/dataset/telemetry-radius';
 import { useTelemetryViewState, filterTelemetryRequest, type TelemetryFilters } from '../../features/dataset/telemetry-view-state';
 import { TelemetryRadiusComparison } from './TelemetryRadiusComparison';
 import { TelemetryGeometry, TelemetryReplay } from './TelemetryGeometry';
 import { placeValues, type WorkspaceSource } from '../../features/dataset/place-workspace';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/context';
 import { usePlaceWorkspace } from '../../features/dataset/place-workspace-hooks';
 import { useCatalogSourceIndex, useCatalogWorkspaceCommands } from '../../features/dataset/catalog-workspace-hooks';
@@ -18,6 +19,7 @@ const minutes = (v: Row | null) => v ? `${v.min}–${v.max}분` : '미확인';
 const tabs = [{ id: 'visits', label: '방문 판정' }, { id: 'segments', label: '이동·정차' }, { id: 'routes', label: '예상값' }, { id: 'import', label: '원천 가져오기' }, { id: 'policy', label: '판정 기준' }];
 export function TelemetryTechnicalWorkspace():JSX.Element{const{employee}=useAuth();return <TelemetryWorkspaceContent key={employee?.id??'unknown'}/>;}
 function TelemetryWorkspaceContent(): JSX.Element {
+    const [jobParams,setJobParams]=useSearchParams();
     const { employee } = useAuth(), commands = useCatalogWorkspaceCommands(), places = usePlaceWorkspace(), routes = useCatalogSourceIndex('ROUTE');
     const [view,setView]=useTelemetryViewState(employee?.id??'unknown','diagnostics');
     const {tab,filters,zone,selected,mapIds,detailId,policyVersion}=view;
@@ -53,11 +55,12 @@ function TelemetryWorkspaceContent(): JSX.Element {
     async function plan(op: string, payload: Row) { if (!reason.trim()) {
         setError('변경 사유를 입력해주세요.');
         return;
-    } setPreparedKey(comparisonKey);await commands.plan(op, { ...payload, reason }); }
-    async function apply(){setError('');setRefreshing(true);try{const receipt=await commands.apply();if(receipt?.status==='FAILED')setError(receipt.errorMessage??'저장하지 못했습니다. 같은 비교로 재시도해주세요.');if(receipt&&['SUCCEEDED','UNCHANGED','CONDITION_SKIPPED'].includes(receipt.status)){const followup=receipt.result?.followupId;if(followup)setTaskIds(ids=>[...new Set([...ids,followup])]);setComparison(null);setImportPreview(null);await Promise.all([workspace.refetch(),routes.refetch(),places.refetch()]);}}finally{setRefreshing(false);}}
+    } setPreparedKey(comparisonKey);await commands.plan(['GPS_IMPORT','GPS_SAMPLE_PLACE'].includes(op)?'TELEMETRY_JOB_CREATE':op, ['GPS_IMPORT','GPS_SAMPLE_PLACE'].includes(op)?{operation:op,input:payload,reason}:{...payload,reason}); }
+    async function apply(){setError('');setRefreshing(true);try{const receipt=await commands.apply();if(receipt?.status==='FAILED')setError(receipt.errorMessage??'저장하지 못했습니다. 같은 비교로 재시도해주세요.');if(receipt&&['SUCCEEDED','UNCHANGED','CONDITION_SKIPPED'].includes(receipt.status)){if(receipt.operation==='TELEMETRY_JOB_CREATE'){const id=String(receipt.result.id),next=new URLSearchParams(jobParams);next.set('jobId',id);setJobParams(next);await commands.runJob(id);}const followup=receipt.result?.followupId;if(followup)setTaskIds(ids=>[...new Set([...ids,followup])]);setComparison(null);setImportPreview(null);await Promise.all([workspace.refetch(),routes.refetch(),places.refetch()]);}}finally{setRefreshing(false);}}
     const busy = commands.loading || comparing || workspace.loading || refreshing;
     return <DatasetPageShell><fieldset aria-label="방문·이동 검토 작업" data-telemetry-workspace aria-busy={commands.loading||workspace.loading||refreshing} disabled={commands.loading||workspace.loading||refreshing} className="min-w-0 [&_pre]:max-w-full [&_pre]:overflow-auto [&_p]:break-words [&_fieldset]:min-w-0 [&_label]:min-w-0"><DatasetPageHeader breadcrumb="자료 / GPS 근거" title="방문·이동 검토" description="원시 기록과 판정, 확인한 정차를 나누어 검토합니다. 새 근거는 기존 수동값을 자동으로 덮어쓰지 않습니다." actions={<Link to="/dataset/places">장소 관리</Link>}/>
  <Card className="my-4 p-4"><p>원천 기기 ID·전용 수신시각: 현재 미지원 · 원천 읽기는 관리자 설정으로 별도 활성화 · 지도 길찾기 예상값은 미연동</p><p>기존 숫자는 검토용 초안입니다. 승인 전에는 변경 비교만 할 수 있습니다.</p></Card>
+ {jobParams.get('jobId')&&<CatalogJobResultPanel key={jobParams.get('jobId')+String(refreshing)} id={jobParams.get('jobId')!} title="방문·표본 작업 결과" onSaved={()=>void Promise.all([workspace.refetch(),routes.refetch(),places.refetch()])}/>}
  <DatasetTabs items={tabs} activeId={tab} onChange={setTab}/>
  <Card className="my-4 grid gap-3 p-4 md:grid-cols-3"><label>프로젝트 ID<input className={control} aria-label="프로젝트 ID 필터" value={project} onChange={e => setProject(e.target.value)}/></label><label>시작 시각 (시간대 포함)<input className={control} aria-label="시작 시각 필터" value={from} onChange={e => setFrom(e.target.value)} placeholder="2026-10-29T00:00:00+09:00"/></label><label>종료 시각 (시간대 포함)<input className={control} aria-label="종료 시각 필터" value={to} onChange={e => setTo(e.target.value)}/></label><label>장소<select aria-label="장소 필터" className={control} value={placeId} onChange={e=>editFilter('placeId',e.target.value)}><option value="">전체</option>{placeRows.map(p=><option key={p.id} value={p.id}>{p.content.name}</option>)}</select></label><label>지역<select aria-label="지역 필터" className={control} value={regionId} onChange={e=>editFilter('regionId',e.target.value)}><option value="">전체</option>{(places.data?.catalogPlaceWorkspace.regions??[]).map(r=><option key={r.id} value={r.id}>{r.content.name}</option>)}</select></label><label>방문 상태<select aria-label="방문 상태 필터" className={control} value={status} onChange={e=>editFilter('status',e.target.value)}>{Object.entries({'':'전체',UNJUDGED:'미판정',REVIEW:'검토 필요',CONFIRMED:'자동 확인',MANUAL:'수동 연결',UNLINKED:'미연결',HOLD:'보류'}).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><Button onClick={() => void act(async () => { telemetryInstant(from); telemetryInstant(to); filterTelemetryRequest(view.draftFilters);patch({filters:{...view.draftFilters},detailId:''}); setSelected([]); setComparison(null); })}>조회</Button><label>표시 시간대<select className={control} aria-label="표시 시간대" value={zone} onChange={e => setZone(e.target.value)}>{['Asia/Ulaanbaatar', 'Asia/Seoul', 'UTC'].map(v => <option key={v}>{v}</option>)}</select></label><Button onClick={() => void act(() => workspace.refetch())} disabled={workspace.loading}>새로고침</Button></Card>
  {workspace.loading && <p role="status">근거를 불러오는 중…</p>}{workspace.error && <p role="alert">{workspace.error.message} · 새로고침으로 재시도해주세요.</p>}{data?.hasMore && <p role="alert">500개를 넘었습니다. 프로젝트와 기간을 좁혀 조회해주세요.</p>}
