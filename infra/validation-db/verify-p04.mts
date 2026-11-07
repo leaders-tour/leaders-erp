@@ -38,7 +38,19 @@ try {
     assert.equal(blocked.errorCode, 'POLICY_NOT_APPROVED');
     assert.equal(await db.catalogTelemetryDecision.count(), 0);
     await assert.rejects(other.execute({ requestId: id(), operation: 'GPS_POLICY_APPROVE', payload: { expectedVersion: 1, draftVersion: 1, reason: 'staff cannot approve' } }), (e: any) => e.code === 'FORBIDDEN');
-    await run('GPS_POLICY_APPROVE', { expectedVersion: 1, draftVersion: 1 });
+    const secondApprover = await db.employee.create({ data: {
+        name: 'P04 synthetic second approver', email: id() + '@example.invalid', passwordHash: 'synthetic', role: 'ADMIN',
+    } });
+    const approve = { expectedVersion: 1, draftVersion: 1, reason: 'concurrent approval verification' };
+    const approvals = await Promise.all([bus, new CatalogCommandService(db, { employeeId: secondApprover.id })]
+        .map(command => command.execute({ requestId: id(), operation: 'GPS_POLICY_APPROVE', payload: approve })));
+    assert.equal(approvals.filter(receipt => receipt.status === 'SUCCEEDED').length, 1);
+    assert.equal(approvals.filter(receipt => receipt.errorCode === 'CONFLICT').length, 1);
+    const winningApproval = approvals.find(receipt => receipt.status === 'SUCCEEDED')!;
+    assert.equal(await db.catalogCommandAudit.count({ where: { commandId: { in: approvals.map(receipt => receipt.id) } } }), 1);
+    assert.equal((await db.catalogCommandAudit.findUniqueOrThrow({ where: { commandId: winningApproval.id } })).employeeId,
+        approvals[0]!.id === winningApproval.id ? employee.id : secondApprover.id);
+    console.log('PASS concurrent GPS approval: one approved version, one conflict, one attributed audit.');
     let preview = await service.preview({ targets, policyVersion: 2 }, actor);
     assert.ok(preview.rows.every(r => r.after?.status === 'CONFIRMED'), JSON.stringify(preview.rows));
     const countBefore = await db.catalogTelemetryDecision.count();
@@ -151,7 +163,8 @@ try {
     await assert.rejects(other.preview('GPS_DECIDE', { id: privateId, policyVersion: 2, reason: 'private preview' }), (e: any) => e.code === 'NOT_FOUND');
     assert.ok(!(await service.workspace({}, await other.resolvedActor())).occurrences.some((o: any) => o.id === privateId));
     const sourceCalls: any[] = [];
-    const provider = { from(table: string) { const q: any = { then(resolve: any) { const data=table === 'place_visits' ? rawPayload.visits : table === 'projects' ? namedSource.projects : rawPayload.logs;return Promise.resolve({data,count:data.length,error:null}).then(resolve); } }; for (const method of ['select', 'in', 'lte', 'gte', 'order', 'limit', 'range'])
+    let unavailableTable: string | null = null;
+    const provider = { from(table: string) { const q: any = { then(resolve: any) { const data=table === 'place_visits' ? rawPayload.visits : table === 'projects' ? namedSource.projects : rawPayload.logs;return Promise.resolve(table === unavailableTable ? {data:null,count:null,error:{status:503}} : {data,count:data.length,error:null}).then(resolve); } }; for (const method of ['select', 'in', 'lte', 'gte', 'order', 'limit', 'range'])
             q[method] = (...args: any[]) => { sourceCalls.push([table, method, ...args]); return q; }; return q; } };
     const request = { projectIds: ['source-project'], from: '2026-10-29T00:00:00Z', to: '2026-10-29T02:00:00Z', marginMinutes: 10 };
     const fetched = await fetchLeaderstepsEvidence(request, provider);
@@ -160,6 +173,13 @@ try {
     assert.equal(fetched.fetch.deviceId, null);
     assert.ok(sourceCalls.some(c => c[0] === 'location_logs' && c[1] === 'select' && c[2].includes('accuracy')));
     assert.ok(sourceCalls.some(c => c[0] === 'location_logs' && c[1] === 'gte' && c[3] === Date.parse(request.from) - 600000));
+    const preservedEvidenceCount = await db.catalogTelemetryEvidence.count();
+    unavailableTable = 'location_logs';
+    await assert.rejects(fetchLeaderstepsEvidence(request, provider), (e: any) => e.code === 'EXTERNAL_SERVICE_ERROR');
+    assert.equal(await db.catalogTelemetryEvidence.count(), preservedEvidenceCount);
+    unavailableTable = null;
+    assert.deepEqual((await fetchLeaderstepsEvidence(request, provider)).logs, rawPayload.logs);
+    console.log('PASS provider failure: one unavailable GPS source blocks the read, preserves stored evidence, and allows a fresh fetch.');
     await assert.rejects(fetchLeaderstepsEvidence({ ...request, from: '2026-10-29T00:00:00' }, provider), (e: any) => e.code === 'VALIDATION_FAILED');
     await assert.rejects(fetchLeaderstepsEvidence(request), (e: any) => e.code === 'LIVE_SOURCE_NOT_VERIFIED');
     s=await service.effective(await db.catalogTelemetrySegment.findUniqueOrThrow({where:{id:s.id}}));

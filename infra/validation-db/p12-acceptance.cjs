@@ -23,14 +23,17 @@ const suites = {
   'p05-element-fields','p05-element-route','p05-element-safety','p05-values','p05-formulas','p05-operations',
   'p06-sets','p06-values','p06-display','p06-phrase-rules','p06-meal-relations','p06-editor-return',
   'p07-block-time','p07-timeline','p07-groups','p07-resources','p07-movement','p07-analysis','p07-editing',
-  'p08-journey-list','p08-journey-time','p08-journey-edit','p08-journey-analysis','p08-operating-cases','p08-journey-movement',
-  'p09-usage','p09-adoption','p09-adoption-boundaries','p09-adoption-job','p09-temporary','p09-history','p09-history-composition','p09-publication-g04',
+  'p08-journey-list','p08-journey-time','p08-journey-edit','p08-journey-analysis','p08-operating-cases-screen','p08-operating-cases','p08-journey-movement',
+  'p09-usage','p09-adoption','p09-adoption-boundaries','p09-adoption-job','p09-adoption-job-recovery','p09-temporary','p09-temporary-boundaries','p09-history','p09-history-composition','p09-publication-g04',
   'p10-bulk-scope','p10-frozen-preview','p10-csv','p10-csv-boundaries','p10-composition','p10-job-results','p10-native-regression','p10-selected-parents','p11-performance',
  ],
- clean: ['p04','p03','p02-complete','p02-runtime'],
+ clean: ['p01-invalidation','p04','p03','p02-complete','p02-runtime'],
 };
-const requested=process.argv.slice(2);
+const cliArgs=process.argv.slice(2);
+const retainedSource=cliArgs.includes('--retained-source');
+const requested=cliArgs.filter(arg=>arg!=='--retained-source');
 assert(requested.every(name=>Object.values(suites).flat().includes(name)), 'Unknown P12.2 suite');
+assert(!retainedSource||!requested.length||requested.includes('p04'), 'Retained source verification requires p04');
 function spawn(command,args,options={}){
  return spawnSync(command,args,{cwd:root,env,maxBuffer:64*1024*1024,...options});
 }
@@ -61,7 +64,7 @@ const out=fs.mkdtempSync(path.join(artifacts,'p12-2-run-'));
 fs.chmodSync(out,0o700);
 const created=[];
 const revision=run('git',['rev-parse','HEAD']).toString().trim();
-const report={revision,mysql:'8.4.8',fixtureSessionSortBufferBytes:8388608,startedAt:new Date().toISOString(),results:[]};
+const report={revision,mysql:'8.4.8',fixtureSessionSortBufferBytes:8388608,retainedSource,startedAt:new Date().toISOString(),results:[]};
 function saveReport(){
  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(report,null,2)+'\n',{mode:0o600});
 }
@@ -80,6 +83,7 @@ try{
  const tempArtifacts=path.join(checkout,'tmp/artifacts/validation-db');
  fs.mkdirSync(tempArtifacts,{recursive:true,mode:0o700});
  fs.copyFileSync(path.join(artifacts,'app-password'),path.join(tempArtifacts,'app-password'));
+ if(retainedSource)fs.copyFileSync(path.join(artifacts,'p04-live-source.json'),path.join(tempArtifacts,'p04-live-source.json'));
  for(const name of fs.readdirSync(artifacts)){
   if(/^p(?:0[5-9]|10)-[\w-]*(?:fixtures|test-ids|screen)\.json$/.test(name)||name==='p10-4-browser-evidence.json'){
    fs.copyFileSync(path.join(artifacts,name),path.join(tempArtifacts,name));
@@ -120,7 +124,8 @@ try{
    const start=Date.now();
    const processEnv={...env,P12_ACCEPTANCE_TARGET:target,
     P02_TEST_DATABASE:lane==='fixture'?preview:'leaders_validation_p02_test',
-    ...(lane==='fixture'?{P04_SCREEN_PREVIEW:'enabled'}:{})};
+    ...(lane==='fixture'?{P04_SCREEN_PREVIEW:'enabled'}:{}),
+    ...(name==='p04'&&retainedSource?{P04_LIVE_SNAPSHOT:'enabled'}:{})};
    const args=[path.join(checkout,'infra/validation-db',`verify-${name}.mts`)];
    if(name==='p10-composition-screen'){
     const ids=JSON.parse(fs.readFileSync(path.join(tempArtifacts,'p10-4-browser-evidence.json'),'utf8'));

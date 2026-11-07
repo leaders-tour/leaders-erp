@@ -8,11 +8,14 @@ import { createRequire } from 'node:module';
 import { CatalogService } from '../../apps/api/src/modules/catalog/catalog.service';
 const root = path.resolve(import.meta.dirname, '../..');
 const safeEnv = Object.fromEntries(['PATH', 'HOME', 'TMPDIR'].filter(k => process.env[k]).map(k => [k, process.env[k]!]));
-assert.equal(spawnSync(process.execPath, [path.join(root, 'infra/validation-db/run.cjs'), 'inspect'], { env: safeEnv, stdio: 'pipe' }).status, 0, 'Local DB preflight failed');
-const { PrismaClient } = createRequire(path.join(root, 'infra/prisma/package.json'))('@prisma/client');
-const secret = fs.readFileSync(path.join(root, 'tmp/artifacts/validation-db/app-password'), 'utf8').trim();
-assert.match(secret, /^[a-f0-9]{64}$/);
-const db = new PrismaClient({ datasources: { db: { url: `mysql://validation:${secret}@127.0.0.1:13316/leaders_validation` } } });
+function standaloneLocalClient() {
+  assert.equal(spawnSync(process.execPath, [path.join(root, 'infra/validation-db/run.cjs'), 'inspect'], { env: safeEnv, stdio: 'pipe' }).status, 0, 'Local DB preflight failed');
+  const { PrismaClient } = createRequire(path.join(root, 'infra/prisma/package.json'))('@prisma/client');
+  const secret = fs.readFileSync(path.join(root, 'tmp/artifacts/validation-db/app-password'), 'utf8').trim();
+  assert.match(secret, /^[a-f0-9]{64}$/);
+  return new PrismaClient({ datasources: { db: { url: `mysql://validation:${secret}@127.0.0.1:13316/leaders_validation` } } });
+}
+const db = process.env.P12_ACCEPTANCE_TARGET ? (await import('./p02-test-client.mjs')).db : standaloneLocalClient();
 const tag='P016-'+randomUUID();
 const createdLogs:string[]=[];
 const audited=db.$extends({query:{catalogChangeLog:{async create({args,query}:any){const row=await query(args);createdLogs.push(row.id);return row;}}}});

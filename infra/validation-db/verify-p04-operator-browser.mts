@@ -82,8 +82,11 @@ export async function verifyP04OperatorBrowser(page: any, db: any, fixture: any,
     assert.equal(await page.$eval('[aria-label="이동 기록"]',(el:any)=>el.value),fixture.secondSegmentId,'card focuses its physical observation');
     assert.equal(await page.$eval(`[data-route-card="${fixture.secondRouteId}"] input`,(el:any)=>el.checked),false,'focus does not enable visibility');
     await page.click(`[data-route-card="${fixture.secondRouteId}"] input`);
+    const restoredTrack = `line[data-track-id="${fixture.secondSegmentId}"]`;
+    await page.waitForSelector(restoredTrack);
     await page.click(`[data-route-card="${fixture.routeId}"] .op-route-focus`);
-    await page.click(`line[data-track-id="${fixture.secondSegmentId}"]`);
+    await page.waitForSelector(restoredTrack);
+    await page.click(restoredTrack);
     assert.equal(await page.$eval('[aria-label="이동 기록"]',(el:any)=>el.value),fixture.secondSegmentId,'map line focuses physical observation');
     await page.click(`[data-route-card="${fixture.secondRouteId}"] input`);
     await page.click(`[data-route-card="${fixture.routeId}"] input`);

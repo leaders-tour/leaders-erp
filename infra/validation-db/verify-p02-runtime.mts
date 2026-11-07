@@ -65,5 +65,40 @@ try{
  const systemLeaf=await new CatalogService(db).createElement({name:'system leaf',kind:'MEETING'});
  const system=await new CatalogCommandService(db,{system:'catalog-migration'}).execute({requestId:id(),operation:'CAPTURE',payload:{kind:'ELEMENT',entityId:systemLeaf.id,expectedVersionNumber:null,reason:'system baseline'}});
  assert.equal((await db.catalogCommandAudit.findUniqueOrThrow({where:{commandId:system.id}})).systemActor,'catalog-migration');
+ let reachedAudit=false;
+ const delayedAudit=db.$extends({query:{catalogCommandAudit:{async create({args,query}) {
+  reachedAudit=true;
+  await new Promise(resolve=>setTimeout(resolve,400));
+  return query(args);
+ }}}});
+ let shortenNextTransaction=true;
+ let transactionError:unknown;
+ const timeoutClient=new Proxy(delayedAudit,{get(target,key){
+  if(key!=='$transaction')return Reflect.get(target,key);
+  return async (operation:any,options:any)=>{
+   if(!shortenNextTransaction)return target.$transaction(operation,options);
+   shortenNextTransaction=false;
+   try {
+    return await target.$transaction(operation,{...options,timeout:250});
+   } catch (error) {
+    transactionError=error;
+    throw error;
+   }
+  };
+ }});
+ const timeoutPayload={kind:'ELEMENT',entityId:systemLeaf.id,expectedVersionNumber:1,reason:'verify timeout rollback',values:{name:'saved after retry'}};
+ const timeoutRequestId=id();
+ const timedOut=await new CatalogCommandService(timeoutClient,{employeeId:staff.id}).execute({requestId:timeoutRequestId,operation:'CONTENT',payload:timeoutPayload});
+ assert.equal(reachedAudit,true);
+ assert.equal((transactionError as {code?:string})?.code,'P2028');
+ assert.equal(timedOut.status,'FAILED');
+ assert.equal(await db.catalogContentVersion.count({where:{sourceEntityId:systemLeaf.id}}),1);
+ assert.equal(await db.catalogCommandAudit.count({where:{targetId:systemLeaf.id}}),1);
+ assert.equal((await s.execute({requestId:timeoutRequestId,operation:'CONTENT',payload:timeoutPayload})).id,timedOut.id);
+ const retriedTimeout=await s.execute({requestId:id(),retryOfId:timedOut.id,operation:'CONTENT',payload:timeoutPayload});
+ assert.equal(retriedTimeout.status,'SUCCEEDED');
+ assert.equal(await db.catalogContentVersion.count({where:{sourceEntityId:systemLeaf.id}}),2);
+ assert.equal(await db.catalogCommandAudit.count({where:{targetId:systemLeaf.id}}),2);
+ console.log('PASS transaction timeout: rollback before commit, same failed receipt, one linked retry/version/audit.');
  console.log('PASS P02 runtime: concurrent dedup/conflict; unchanged receipts; stale previews; actual DB roles; audit failure rollback; linked retry; lost commit acknowledgment; durable dependency jobs/exclusions/reuse; policies; real employee/system history.');
 }finally{await db.$disconnect();}
