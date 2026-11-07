@@ -72,6 +72,21 @@ export async function verifyP04OperatorBrowser(page: any, db: any, fixture: any,
     assert.equal((await db.catalogCommandRequest.findUniqueOrThrow({ where: { id: retried.id } })).retryOfId, failed.id);
     assert.equal((await db.catalogFollowup.findUniqueOrThrow({ where: { id: task.id } })).status, 'SUCCEEDED');
     await click('경로 관리로');
+    if(fixture.returnSegmentId){
+        const routeHeader='.op-route-header';
+        await input('이동 기록',fixture.returnSegmentId);
+        await page.waitForSelector(`[data-route-card="${fixture.returnRouteId}"]`);
+        await page.waitForSelector(`line[data-track-id="${fixture.returnSegmentId}"]`);
+        const reverse=await page.$eval(routeHeader,(el:HTMLElement)=>Array.from(el.querySelectorAll('b'),part=>part.textContent));
+        await input('이동 기록',fixture.segmentId);
+        await page.waitForSelector(`line[data-track-id="${fixture.segmentId}"]`);
+        const forward=await page.$eval(routeHeader,(el:HTMLElement)=>Array.from(el.querySelectorAll('b'),part=>part.textContent));
+        assert.equal(reverse.length,2);
+        assert.notEqual(reverse[0],reverse[1]);
+        assert.deepEqual(forward,reverse.slice().reverse());
+        assert.equal(await page.$(`line[data-track-id="${fixture.returnSegmentId}"]`),null);
+        console.log('PASS F01 selecting opposite directions updates map track and ordered route endpoints immediately');
+    }
     await page.waitForSelector(`[data-route-card="${fixture.secondRouteId}"]`);
     const writesBeforeMap=await db.catalogCommandRequest.count();
     assert.equal((await page.$$eval('line[data-track-id]',(lines:any[])=>new Set(lines.map(l=>l.dataset.trackId)).size)),2,'two independent physical tracks rendered');

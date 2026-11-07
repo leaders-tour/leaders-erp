@@ -25,7 +25,7 @@ const suites = {
   'p07-block-time','p07-timeline','p07-groups','p07-resources','p07-movement','p07-analysis','p07-editing',
   'p08-journey-list','p08-journey-time','p08-journey-edit','p08-journey-analysis','p08-operating-cases-screen','p08-operating-cases','p08-journey-movement',
   'p09-usage','p09-adoption','p09-adoption-boundaries','p09-adoption-job','p09-adoption-job-recovery','p09-temporary','p09-temporary-boundaries','p09-history','p09-history-composition','p09-publication-g04',
-  'p10-bulk-scope','p10-frozen-preview','p10-csv','p10-csv-boundaries','p10-composition','p10-job-results','p10-native-regression','p10-selected-parents','p11-performance',
+  'p12-remaining','p10-bulk-scope','p10-frozen-preview','p10-csv','p10-csv-boundaries','p10-composition','p10-job-results','p10-native-regression','p10-selected-parents','p11-performance',
  ],
  clean: ['p01-invalidation','p04','p03','p02-complete','p02-runtime'],
 };
