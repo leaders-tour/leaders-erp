@@ -88,3 +88,5 @@ export * from './catalog-history';
 export * from './catalog-bulk';
 
 export * from "./catalog-csv";
+
+export * from "./catalog-composition-csv";

@@ -9,7 +9,7 @@ import {CatalogPlacementService,catalogPlacementInputSchema} from './catalog-pla
 import {CatalogPinnedService,pinnedPlacementInput} from './catalog-pinned.service';
 import {retainedCatalogReferences,setApplicationReferences} from './catalog-reference';
 const schema=z.object({kind:z.literal('ELEMENT'),entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),name:z.string().trim().min(1).max(120),customerText:z.string().max(2000).nullable(),definition:catalogSetDefinitionSchema,placements:z.array(catalogPlacementInputSchema).max(200),reason:z.string().trim().min(1).max(500),group:z.object({name:z.string().trim().min(1).max(120),keys:z.array(z.string()).min(2).max(200)}).strict().optional()}).strict();
-export async function saveElementSet(tx:Prisma.TransactionClient,payload:unknown,applyValues=false){
+export async function saveElementSet(tx:Prisma.TransactionClient,payload:unknown,applyValues=false, draftSelections:Array<{childEntityId:string;childVersionNumber:number}>=[]){
  const parsed=schema.safeParse(payload);if(!parsed.success)throw createValidationError('세트의 이름·권역·구성·기준 버전을 확인해주세요.',parsed.error);
  const input=parsed.data;
  if(input.placements.some(p=>p.role!=='SET_MEMBER'||p.childKind!=='ELEMENT'||p.dayOffset!==0||p.fromKey!==null||p.toKey!==null))throw new DomainError('VALIDATION_FAILED','일정요소 세트에는 같은 레이어의 요소·세트만 넣을 수 있습니다.');
@@ -35,7 +35,7 @@ export async function saveElementSet(tx:Prisma.TransactionClient,payload:unknown
  for(const item of input.placements){
   const tree=await new CatalogPinnedService(tx).resolve('ELEMENT',item.childEntityId,item.childVersionNumber);trees.set(item.clientKey,tree);
   const prior=inputs.find(p=>p.placementId===item.placementId&&item.placementId!==null);
-  if(!prior){const child=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId:item.childEntityId}}});if(child?.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY')throw new DomainError('VALIDATION_FAILED','새 구성에는 사용 준비된 원본만 선택할 수 있습니다.');}
+  if(!prior){const child=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'ELEMENT',entityId:item.childEntityId}}});if(!draftSelections.some(s=>s.childEntityId===item.childEntityId&&s.childVersionNumber===item.childVersionNumber)&&(child?.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY'))throw new DomainError('VALIDATION_FAILED','새 구성에는 사용 준비된 원본만 선택할 수 있습니다.');}
   actualIds.set(item.clientKey,item.placementId??randomUUID());
  }
  for(const [key,value]of Object.entries(input.definition.applications??{})){
@@ -83,7 +83,7 @@ export async function saveElementSet(tx:Prisma.TransactionClient,payload:unknown
  }
  for(const item of placements)if(!inputs.some(p=>p.placementId===item.placementId))await tx.catalogPlacementIdentity.create({data:{id:item.placementId,ownerKind:'ELEMENT',ownerEntityId:source!.entityId,role:'SET_MEMBER'}});
  retained.push(...setApplicationReferences({setDefinition:{...input.definition,applications}}));
- const result=await new CatalogPlacementService(tx).write({kind:'ELEMENT',entityId:source!.entityId,expectedVersionNumber:source!.currentVersionNumber!,reason:input.reason,placements},{name:input.name,customerText:input.customerText,setDefinition:{...input.definition,applications}},applyValues?'ELEMENT_SET_VALUES_SAVED':'ELEMENT_SET_SAVED',retained,grouped?[{childEntityId:grouped.id,childVersionNumber:grouped.number}]:[]);
+ const result=await new CatalogPlacementService(tx).write({kind:'ELEMENT',entityId:source!.entityId,expectedVersionNumber:source!.currentVersionNumber!,reason:input.reason,placements},{name:input.name,customerText:input.customerText,setDefinition:{...input.definition,applications}},applyValues?'ELEMENT_SET_VALUES_SAVED':'ELEMENT_SET_SAVED',retained,[...draftSelections,...(grouped?[{childEntityId:grouped.id,childVersionNumber:grouped.number}]:[])]);
  return {...result,...(grouped?{groupedEntityId:grouped.id}: {})};
 }
 export async function assertElementSetReady(tx:Prisma.TransactionClient,entityId:string,number:number,content:Record<string,unknown>){

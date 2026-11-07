@@ -1,3 +1,4 @@
+import {compositionPlan,compositionExport,compositionJob} from './catalog-composition.service';
 import {csvPlan,csvExport,csvJob} from './catalog-csv.service';
 import {bulkIndex,bulkPlan,bulkJobResult} from './catalog-bulk.service';
 import {catalogHistory,historyDetail,historyTarget,restoreOptions,buildRestore,managementPlan} from './catalog-history.service';
@@ -110,6 +111,9 @@ export const catalogResolver = {
     catalogPlaceWorkspace: async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);const service=new CatalogPlaceService(ctx.prisma);return {places:await service.index('PLACE'),regions:await service.index('REGION'),accommodations:await ctx.prisma.accommodation.findMany({select:{id:true,name:true,region:true,destination:true}})};},
     catalogParentPlacePreview:(_p:unknown,args:{parentId:string;current:Record<string,unknown>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).parentPreview(args.parentId,args.current);},
     catalogAccommodationEvidence:(_p:unknown,args:{id:string;filters:Record<string,string>},ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogPlaceService(ctx.prisma).accommodation(args.id,args.filters);},
+    catalogCompositionPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return compositionPlan(ctx.prisma,args.input,actor);},
+    catalogCompositionExport:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>compositionExport(tx,args.input,actor));},
+    catalogCompositionJob:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>compositionJob(tx,args.id,actor));},
     catalogCsvPlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>csvPlan(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogCsvExport:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>csvExport(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogCsvJob:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>csvJob(tx,args.id,actor),{isolationLevel:'RepeatableRead',timeout:60000});},

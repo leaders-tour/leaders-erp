@@ -7,7 +7,7 @@ import {CatalogVersionService,canonical,hash} from './catalog-version.service';
 import {DomainError} from '../../lib/errors';
 const schema=z.object({kind:z.literal('JOURNEY'),entityId:z.string().min(1).max(191),expectedVersionNumber:z.number().int().positive(),name:z.string().trim().min(1).max(120),dayCount:z.number().int().min(1).max(60),nightCount:z.number().int().min(0).max(60),definition:journeyTimeSchema,blockEdits:journeyBlockEditsSchema.optional(),analysis:journeyAnalysisSchema.optional(),placements:z.array(catalogPlacementInputSchema).max(200),excludedPlacementIds:z.array(z.string().min(1).max(191)).max(200).default([]),replacedPlacementIds:z.array(z.string().min(1).max(191)).max(200).default([]),reason:z.string().trim().min(1).max(500)}).strict();
 export const journeyDraftSchema=schema.omit({kind:true,entityId:true,expectedVersionNumber:true,reason:true});
-export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown,options:{pinned?:boolean;previousTree?:Awaited<ReturnType<CatalogPinnedService['resolve']>>}={}){
+export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown,options:{pinned?:boolean;previousTree?:Awaited<ReturnType<CatalogPinnedService['resolve']>>;draftSelections?:Array<{childEntityId:string;childVersionNumber:number}>}={}){
  const d=schema.parse(raw),source=await new CatalogVersionService(tx).getSource('JOURNEY',d.entityId);
  if(!source?.currentVersion||!options.pinned&&(source.currentVersionNumber!==d.expectedVersionNumber||!source.legacyBaseMatchesCurrent))throw new DomainError('CONFLICT','여정 기준이 변경되었습니다. 현재 초안을 유지하고 다시 비교해주세요.');
  const baseTree=await new CatalogPinnedService(tx).resolve('JOURNEY',d.entityId,d.expectedVersionNumber);
@@ -27,7 +27,7 @@ export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown
   if(replaced){const priorTree=await new CatalogPinnedService(tx).resolve('BLOCK',previous!.childEntityId,previous!.childVersionNumber);if(priorTree.nodes.some(n=>blockSourceClockLocked(n.content)))throw new DomainError('REVIEW_REQUIRED','고정 운행편을 포함한 블록 교체는 기준 운행편 검토가 필요합니다.');}
   const child=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:'BLOCK',entityId:p.childEntityId}}});
   const retainedUse=options.previousTree?.nodes.some(n=>n.placementPath.length===1&&n.placementId===p.placementId&&n.entityId===p.childEntityId&&n.versionNumber===p.childVersionNumber);
-  if((!previous||replaced)&&!retainedUse&&(!child||child.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY'))throw new DomainError('REVIEW_REQUIRED','사용 준비·사용 중인 블록을 선택해주세요.');
+  if((!previous||replaced)&&!options.draftSelections?.some(s=>s.childEntityId===p.childEntityId&&s.childVersionNumber===p.childVersionNumber)&&!retainedUse&&(!child||child.usageStatus!=='ACTIVE'||child.draftCompleteness!=='READY'))throw new DomainError('REVIEW_REQUIRED','사용 준비·사용 중인 블록을 선택해주세요.');
   const tree=await new CatalogPinnedService(tx).resolve('BLOCK',p.childEntityId,p.childVersionNumber),root=tree.nodes.find(n=>!n.placementPath.length)!;
   const local:JourneyBlockEdit|undefined=d.blockEdits?.find(e=>e.placementKey===p.clientKey||e.placementKey===p.placementId);
   let chosen=root,movementTree=tree;
@@ -46,10 +46,10 @@ export async function previewJourneyTime(tx:Prisma.TransactionClient,raw:unknown
  const {assertJourneyConnections}=await import('./catalog-journey-movement.service');await assertJourneyConnections(tx,d.blockEdits??[],blocks,report,journeyBlockEditsSchema.parse((options.previousTree??baseTree).nodes[0]?.content.journeyBlockEdits??[]).flatMap(e=>e.connections.map(remapLink)));
  return {data:d,report};
 }
-export async function saveJourneyTime(tx:Prisma.TransactionClient,raw:unknown){
- const {data:d,report}=await previewJourneyTime(tx,raw);
+export async function saveJourneyTime(tx:Prisma.TransactionClient,raw:unknown,draftSelections:Array<{childEntityId:string;childVersionNumber:number}>=[]){
+ const {data:d,report}=await previewJourneyTime(tx,raw,{draftSelections});
  if(report.errors.length)throw new DomainError('VALIDATION_FAILED',report.errors.join(' · '));
  if(d.analysis?.customer.length||d.analysis?.commonCosts.length){const {journeyDraftTree}=await import('./catalog-journey-edit.service');const {kind:_kind,entityId:_id,expectedVersionNumber:_v,reason:_r,...draft}=d;await journeyDraftTree(tx,d.entityId,d.expectedVersionNumber,draft);}
  const placements=d.placements.map(p=>({...p,dayOffset:report.rows.find(r=>r.key===p.clientKey)!.dayOffset}));
- return new CatalogPlacementService(tx).write({...d,placements},{name:d.name,nightCount:d.nightCount,dayCount:d.dayCount,journeyTime:d.definition,journeyBlockEdits:d.blockEdits??[],journeyAnalysis:d.analysis},'JOURNEY_TIME_SAVED');
+ return new CatalogPlacementService(tx).write({...d,placements},{name:d.name,nightCount:d.nightCount,dayCount:d.dayCount,journeyTime:d.definition,journeyBlockEdits:d.blockEdits??[],journeyAnalysis:d.analysis},'JOURNEY_TIME_SAVED',undefined,draftSelections);
 }

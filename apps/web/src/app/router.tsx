@@ -1,3 +1,4 @@
+import {DatasetCompositionPage} from '../pages/dataset/DatasetCompositionPage';
 import {DatasetCsvPage} from '../pages/dataset/DatasetCsvPage';
 import {DatasetBulkPage} from '../pages/dataset/DatasetBulkPage';
 import {DatasetHistoryPage} from '../pages/dataset/DatasetHistoryPage';
@@ -234,6 +235,7 @@ export const router = createBrowserRouter([
         path: 'dataset/workspace',
         element: <RequireStaffOrAbove><DatasetWorkspacePage /></RequireStaffOrAbove>,
       },
+      {path:'dataset/composition-import',element:<RequireStaffOrAbove><DatasetCompositionPage /></RequireStaffOrAbove>},
       {path:'dataset/import',element:<RequireStaffOrAbove><DatasetCsvPage /></RequireStaffOrAbove>},
       {path:'dataset/bulk',element:<RequireStaffOrAbove><DatasetBulkPage /></RequireStaffOrAbove>},
       {path:'dataset/history',element:<RequireStaffOrAbove><DatasetHistoryPage /></RequireStaffOrAbove>},
