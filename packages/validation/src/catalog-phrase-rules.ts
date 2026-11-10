@@ -1,3 +1,4 @@
+import {renderCustomerTemplate,type CustomerVariable} from './catalog-customer-template';
 import {z} from 'zod';
 import {setSourceMinutes,effectiveSetApplications,setPathKey,type SetCalculationNode} from './catalog-set-values';
 export const PHRASE_FIELDS={relation:'식사의 연결 관계',participants:'참여자 관계',destination:'이동 도착지',meal:'식사 구분',duration:'소요시간 · 분',arrival:'이동 도착 · 분',start:'식사 시작 · 분',end:'식사 종료 · 분'} as const;
@@ -23,7 +24,7 @@ export const phraseRulesSchema=z.object({schemaVersion:z.literal(1),priority:z.l
 });
 export type PhraseRules=z.infer<typeof phraseRulesSchema>;
 export type PhraseRule=z.infer<typeof phraseRuleSchema>;
-export type PhraseContext=Partial<Record<PhraseField,string|number|null>>;
+export type PhraseContext=Partial<Record<PhraseField|CustomerVariable,string|number|null>>;
 export type PhraseState='MATCH'|'NO_MATCH'|'UNKNOWN';
 export function phraseCondition(c:PhraseCondition,context:PhraseContext):{state:PhraseState;details:string[]}{
  if(c.kind!=='ROW'){const rs=c.children.map(x=>phraseCondition(x,context)),states=rs.map(r=>r.state);return {state:c.kind==='ALL'?(states.includes('NO_MATCH')?'NO_MATCH':states.includes('UNKNOWN')?'UNKNOWN':'MATCH'):(states.includes('MATCH')?'MATCH':states.includes('UNKNOWN')?'UNKNOWN':'NO_MATCH'),details:rs.flatMap(r=>r.details)};}
@@ -34,7 +35,7 @@ export function phraseCondition(c:PhraseCondition,context:PhraseContext):{state:
  return {state:match?'MATCH':'NO_MATCH',details:[`${PHRASE_FIELDS[c.field]}: ${value} → ${match?'충족':'불충족'}`]};
 }
 export function testPhraseRules(raw:unknown,context:PhraseContext,fallback:string,scope:string|null=null,evidenceIssues:string[]=[]){
- const input=z.object({relation:z.enum(['AFTER','DURING','INDEPENDENT']).nullable().optional(),participants:z.enum(['SAME','PARTIAL','DIFFERENT']).nullable().optional(),destination:z.string().max(500).nullable().optional(),meal:z.string().max(100).nullable().optional(),duration:z.number().finite().min(0).max(100000).nullable().optional(),arrival:z.number().finite().min(0).max(100000).nullable().optional(),start:z.number().finite().min(0).max(100000).nullable().optional(),end:z.number().finite().min(0).max(100000).nullable().optional()}).strict().safeParse(context);
+ const input=z.object({relation:z.enum(['AFTER','DURING','INDEPENDENT']).nullable().optional(),participants:z.enum(['SAME','PARTIAL','DIFFERENT']).nullable().optional(),destination:z.string().max(500).nullable().optional(),meal:z.string().max(100).nullable().optional(),duration:z.number().finite().min(0).max(100000).nullable().optional(),arrival:z.number().finite().min(0).max(100000).nullable().optional(),start:z.number().finite().min(0).max(100000).nullable().optional(),end:z.number().finite().min(0).max(100000).nullable().optional(),activity:z.string().max(500).nullable().optional(),startPlace:z.string().max(500).nullable().optional(),endPlace:z.string().max(500).nullable().optional(),place:z.string().max(500).nullable().optional(),lodging:z.string().max(500).nullable().optional(),distance:z.number().finite().min(0).nullable().optional(),nights:z.number().finite().min(0).nullable().optional()}).strict().safeParse(context);
  if(!input.success)return {status:'ERROR' as const,candidate:null,selected:null,results:[],issues:['시험 입력의 자료형·관계 코드·시각 범위를 확인해주세요.']};
  if(evidenceIssues.length)return {status:'UNKNOWN' as const,candidate:null,selected:null,results:[],issues:evidenceIssues};
  const parsed=phraseRulesSchema.safeParse(raw);if(!parsed.success)return {status:'ERROR' as const,candidate:null,selected:null,results:[],issues:parsed.error.issues.map(i=>i.message)};
@@ -47,7 +48,7 @@ export function testPhraseRules(raw:unknown,context:PhraseContext,fallback:strin
  const first=results.find(r=>r.state!=='NO_MATCH');
  if(first?.state==='UNKNOWN')return {status:'UNKNOWN' as const,candidate:null,selected:null,results,issues:['상위 우선 조건이 미정입니다. '+first.details.filter(d=>d.endsWith('미정')).join(' · ')]};
  const selected=first?rules.find(r=>r.id===first.id)!:null,template=selected?.template??fallback,missing:string[]=[];
- const candidate=template.replace(/\{\{(destination|meal|duration)\}\}/g,(_,key:PhraseField)=>{const v=context[key];if(v===undefined||v===null||v===''){missing.push(PHRASE_FIELDS[key]);return '';}return String(v);});
+ const rendered=renderCustomerTemplate(template,context),candidate=rendered.text;missing.push(...rendered.missing);
  if(missing.length)return {status:'UNKNOWN' as const,candidate:null,selected:selected?.id??null,results,issues:['누락 변수: '+missing.join(', ')]};
  return {status:selected?'MATCH' as const:'FALLBACK' as const,candidate,selected:selected?.id??null,results,issues:[]};
 }
@@ -58,5 +59,5 @@ export function phraseContextFromNode(node:SetCalculationNode,nodes:SetCalculati
  const definition=node.content.elementDefinition as {type?:string;action?:string;fields?:Record<string,unknown>}|undefined;
  const application=effectiveSetApplications(nodes,{})[setPathKey(node.path)]??{};
  const meals:Record<string,string>={BREAKFAST:'아침',LUNCH:'점심',DINNER:'저녁'};
- return {meal:definition?.type==='MEAL'?meals[definition.action??'']??null:null,duration:Object.hasOwn(application,'duration')?application.duration??null:setSourceMinutes(application.resetFields?.includes('duration')?{...node,fields:[]}:node),relation:null,participants:null,destination:null,arrival:null,start:null,end:null};
+ return {activity:typeof node.content.name==='string'?node.content.name:null,meal:definition?.type==='MEAL'?meals[definition.action??'']??null:null,duration:Object.hasOwn(application,'duration')?application.duration??null:setSourceMinutes(application.resetFields?.includes('duration')?{...node,fields:[]}:node),relation:null,participants:null,destination:null,arrival:null,start:null,end:null};
 }

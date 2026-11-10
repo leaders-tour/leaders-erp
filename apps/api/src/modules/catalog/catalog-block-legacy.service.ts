@@ -36,7 +36,7 @@ export async function previewLegacyBlock(tx:Prisma.TransactionClient,raw:unknown
   }
   const saved=blockTimeSchema.safeParse(c.blockTime);
   if(saved.success&&(saved.data.timezone!==definition.timezone||saved.data.baseDate!==null))blockers.push('하위 블록의 시간대·실제 기준 날짜를 변환 과정에서 바꾸지 않습니다. 여정에서 원본 블록을 연결해주세요.');
-  if(saved.success&&(saved.data.groups||saved.data.resources||saved.data.movement||saved.data.analysis))blockers.push('하위 블록에 조·자원·분석 설정이 있습니다. 이를 평탄화하지 말고 여정에서 원본 블록을 연결해주세요.');
+  if(saved.success&&(saved.data.groups||saved.data.resources||saved.data.movement||saved.data.analysis||Object.keys(saved.data.applications??{}).length))blockers.push('하위 블록에 조·자원·분석 또는 하위 활동 수정값이 있습니다. 이를 평탄화하지 말고 여정에서 원본 블록을 연결해주세요.');
   const legacy=(c.placements??[]) as Array<{id:string;elementId:string;dayIndex:number;startLabel:string|null}>;
   const links=v.schemaVersion===2?pinned.map(p=>({id:p.placementId,elementId:p.childEntityId,version:p.childVersionNumber,day:p.dayOffset+1,start:(()=>{const f=p.fields.find(f=>f.fieldKey==='START_TIME');const value=f?effectivePinnedField(f).value:null;return typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<1440?String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0'):null;})(),fields:pinnedPlacementInput([p])[0]!.fields})):legacy.map(p=>({id:p.id,elementId:p.elementId,version:null,day:p.dayIndex,start:p.startLabel,fields:[]}));
   const eventIds=new Map(saved.success?saved.data.events.map(e=>[e.executionId,uuid(JSON.stringify([...path,e.placementKey]))]):[]);

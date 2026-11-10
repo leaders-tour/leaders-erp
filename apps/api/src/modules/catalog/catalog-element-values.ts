@@ -1,7 +1,7 @@
 import {assertElementSetReady} from './catalog-set.service';
 import type {CatalogContentVersion,CatalogVersionReference,Prisma,PrismaClient} from '@prisma/client';
 import {z} from 'zod';
-import {analyzeElementDefinition,elementReferenceSelections,type ElementFields,type ReferenceValue} from '@tour/validation';
+import {analyzeElementDefinition,elementReferenceSelections,confirmedPlaceLocale,type ElementLocaleReference,type ElementFields,type ReferenceValue} from '@tour/validation';
 import {DomainError} from '../../lib/errors';
 const schema=z.object({entityId:z.string().min(1).max(191).nullable(),expectedVersionNumber:z.number().int().positive().nullable(),definition:z.unknown()}).strict();
 export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaClient,input:unknown,options:{pinned?:boolean}={}){
@@ -15,7 +15,7 @@ export async function elementValueAnalysis(tx:Prisma.TransactionClient|PrismaCli
 }
 export async function evaluateElementVersion(tx:Prisma.TransactionClient,definition:unknown,version:CatalogContentVersion|null,refs:CatalogVersionReference[]){
  const fields=(definition&&typeof definition==='object'?(definition as {fields?:ElementFields}).fields:{})??{};
- const positions:Record<string,{exists:boolean;id:string;version?:number}>={};
+ const positions:Record<string,ElementLocaleReference>={};
  let route:{id:string;version:number;content:Record<string,unknown>}|null=null;
  for(const ref of elementReferenceSelections(fields)){
   const key=ref.fieldPath.split('.').at(-1)!;
@@ -24,7 +24,8 @@ export async function evaluateElementVersion(tx:Prisma.TransactionClient,definit
    const head=retained?null:await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:ref.kind as 'PLACE'|'REGION'|'ROUTE',entityId:ref.id}}});
    const number=retained?.referenceVersionNumber??(head?.usageStatus==='ACTIVE'?head.currentVersionNumber:null);
    const version=number?await tx.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:ref.kind as 'PLACE'|'REGION'|'ROUTE',sourceEntityId:ref.id,number}}}):null;
-   positions[key]={exists:!!version,id:ref.id,...(version?{version:version.number}:{})};
+   const content=version?.content as Record<string,unknown>|undefined;
+   positions[key]={exists:!!version,id:ref.id,...(version?{version:version.number}:{}),...(content?{name:typeof content.name==='string'?content.name:undefined,...(ref.kind==='PLACE'?confirmedPlaceLocale(content):ref.kind==='REGION'?{country:typeof content.country==='string'&&content.country.trim()?content.country:null}:{})}:{})};
    if(key==='routeId'&&version)route={id:ref.id,version:version.number,content:version.content as Record<string,unknown>};
   }else{
    const old=(version?.content as {elementReferenceEvidence?:Record<string,{id?:string;accommodationId?:string}>}|undefined)?.elementReferenceEvidence?.[ref.fieldPath];

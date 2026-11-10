@@ -14,7 +14,7 @@ export function replaceBlockElement(draft:BlockDraft,key:string,id:string,versio
   // Preserve the execution/time/participation, but never carry adoptions or prose from a different source.
   const event=draft.definition.events.find(e=>e.placementKey===key)!;
   const analysis=draft.definition.analysis;
-  return {...draft,items:draft.items.map(i=>i.clientKey===key?{...i,childEntityId:id,childVersionNumber:version,fields:[]}:i),editedPlacementIds:[...new Set([...(draft.editedPlacementIds??[]),...(current.placementId?[current.placementId]:[])])],definition:{...draft.definition,...(analysis?{analysis:{...analysis,customer:analysis.customer.filter(c=>c.executionId!==event.executionId)}}:{})}};
+  return {...draft,items:draft.items.map(i=>i.clientKey===key?{...i,childEntityId:id,childVersionNumber:version,fields:[]}:i),editedPlacementIds:[...new Set([...(draft.editedPlacementIds??[]),...(current.placementId?[current.placementId]:[])])],definition:{...draft.definition,...(draft.definition.applications?{applications:Object.fromEntries(Object.entries(draft.definition.applications).filter(([path])=>JSON.parse(path)[0]!==key))}:{}),...(analysis?{analysis:{...analysis,customer:analysis.customer.filter(c=>c.executionId!==event.executionId)}}:{})}};
 }
 export function shiftBlockSelection(draft:BlockDraft,keys:string[],delta:number,locked:Set<string>):BlockDraft {
   if(!keys.length||!Number.isInteger(delta)||Math.abs(delta)>43200)throw Error('선택 배치와 이동할 분을 확인해주세요.');

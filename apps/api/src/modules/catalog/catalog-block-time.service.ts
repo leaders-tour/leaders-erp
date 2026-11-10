@@ -1,3 +1,4 @@
+import {assertBlockNestedApplications} from './catalog-block-nested';
 import {assertBlockMovements} from './catalog-block-movement.service';
 import type {CatalogResolvedActor} from './catalog-command.types';
 import {assertBlockGroupPlaces,assertBlockResourceRoutes} from './catalog-block-groups.service';
@@ -42,10 +43,12 @@ export async function saveBlockTime(tx:Prisma.TransactionClient,raw:unknown,acto
   const childTree=await new CatalogPinnedService(tx).resolve('ELEMENT',p.childEntityId,p.childVersionNumber);
   if((!prior||replaced)&&childTree.nodes.some(n=>blockSourceClockLocked(n.content))&&(event.start.mode!=='UNSET'||event.end.mode!=='UNSET'))throw new DomainError('VALIDATION_FAILED','운행편 고정 시각은 원본 기준과 연결을 먼저 검토해주세요.');
   if(prior&&oldDefinition?.success&&childTree.nodes.some(n=>blockSourceClockLocked(n.content))){const oldEvent=oldDefinition.data.events.find(e=>e.placementKey===prior.placementId),timing=(e:typeof event|undefined)=>e?{start:e.start,end:e.end,durationMinutes:e.durationMinutes}:null;if(hash(canonical(timing(oldEvent)))!==hash(canonical(timing(event)))||oldDefinition.data.timezone!==d.definition.timezone||oldDefinition.data.baseDate!==d.definition.baseDate)throw new DomainError('VALIDATION_FAILED','운행편의 고정 시각을 배치 편집으로 덮어쓰지 않습니다. 기준 원본을 검토해주세요.');}
+  await assertBlockNestedApplications(tx,d.definition,p.clientKey,childTree);
   ids.set(p.clientKey,p.placementId??randomUUID());
  }
  let owner=source;if(!owner){const native=await new CatalogService(tx).createBlock({name:d.name,dayCount:d.definition.dayCount,status:'INACTIVE'});owner=await new CatalogVersionService(tx).capture({kind:'BLOCK',entityId:native.id,expectedVersionNumber:null,reason:d.reason});}
  for(const p of d.placements)if(!p.placementId)await tx.catalogPlacementIdentity.create({data:{id:ids.get(p.clientKey)!,ownerKind:'BLOCK',ownerEntityId:owner!.entityId,role:'BLOCK_ELEMENT'}});
- const definition={...d.definition,events:d.definition.events.map(e=>({...e,placementKey:ids.get(e.placementKey)!}))};
+ const applications=d.definition.applications?Object.fromEntries(Object.entries(d.definition.applications).map(([key,value])=>{const path=JSON.parse(key) as string[];return [JSON.stringify([ids.get(path[0]!)!,...path.slice(1)]),value];})):undefined;
+ const definition={...d.definition,...(applications?{applications}:{}),events:d.definition.events.map(e=>({...e,placementKey:ids.get(e.placementKey)!}))};
  return new CatalogPlacementService(tx).write({kind:'BLOCK',entityId:owner!.entityId,expectedVersionNumber:owner!.currentVersionNumber!,reason:d.reason,placements:d.placements.map(p=>{const result=results.find(r=>r.placementKey===p.clientKey)!;return {...p,placementId:ids.get(p.clientKey)!,dayOffset:result.startDay!==null?result.startDay-1:p.dayOffset};})},{name:d.name,dayCount:definition.dayCount,blockTime:definition,...(conversion?{legacyConversion:conversion.origin}:{})},conversion?'BLOCK_LEGACY_CONVERTED':'BLOCK_TIME_SAVED',conversion?[conversion.reference]:undefined,[...draftSelections,...(conversion?d.placements.map(p=>({childEntityId:p.childEntityId,childVersionNumber:p.childVersionNumber})):[])]);
 }

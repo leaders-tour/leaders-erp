@@ -92,3 +92,9 @@ export * from "./catalog-csv";
 export * from "./catalog-composition-csv";
 
 export * from "./catalog-performance";
+
+export * from "./catalog-customer-template";
+
+export * from './catalog-element-cost-policy';
+
+export * from './catalog-element-locale';

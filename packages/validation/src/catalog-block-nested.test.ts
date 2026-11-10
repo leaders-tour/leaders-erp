@@ -1,0 +1,9 @@
+import {it,expect} from 'vitest';
+import {newBlockTime,blockTimeSchema} from './catalog-block-time';
+import {calculateBlock} from './catalog-block-analysis';
+import {removeBlockEvents} from './catalog-block-timeline';
+const id='00000000-0000-4000-8000-000000000001';
+function fixture(){return {d:{...newBlockTime(),events:[{executionId:id,placementKey:'set',start:{mode:'FIXED' as const,day:1,minute:600},end:{mode:'UNSET' as const},durationMinutes:60}]},nodes:[{path:['set'],entityId:'same-set',version:1,content:{name:'set',composition:'SET'}},{path:['set','meal'],entityId:'same-meal',version:1,content:{name:'meal',composition:'SINGLE',elementDefinition:{type:'MEAL',fields:{duration:{mode:'FIXED',unit:'MIN',amount:30},costMode:'NONE'}}}}]};}
+it('overrides only the nested occurrence and preserves source values and schedule until explicit application',()=>{const {d,nodes}=fixture(),before=structuredClone(nodes);const result=calculateBlock({...d,applications:{'["set","meal"]':{duration:45,cost:{amount:0,currency:'MNT'}}}},nodes);expect(result.events[0]).toMatchObject({sourceMinutes:30,childMinutes:45,appliedMinutes:60});expect(result.costs[0]).toMatchObject({amount:0,state:'ZERO'});expect(nodes).toEqual(before);});
+it('rejects root or missing-owner application paths and removes only excluded occurrence edits',()=>{const {d}=fixture();expect(blockTimeSchema.safeParse({...d,applications:{'["set"]':{duration:10}}}).success).toBe(false);expect(blockTimeSchema.safeParse({...d,applications:{'["other","meal"]':{duration:10}}}).success).toBe(false);const next=removeBlockEvents({...d,applications:{'["set","meal"]':{duration:45}}},[id]);expect(next.applications).toEqual({});});
+it('reports unknown nested movement timing instead of zero minutes',()=>{const {d,nodes}=fixture();nodes[1]!.content.elementDefinition!.type='MOVEMENT';const result=calculateBlock(d,nodes);expect(result.travel).toMatchObject({minutes:null,distanceKm:null,count:1});});

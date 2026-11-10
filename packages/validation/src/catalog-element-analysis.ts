@@ -1,27 +1,30 @@
+import {elementLocaleValue,type ElementLocaleReference,type ElementLocaleResult} from './catalog-element-locale';
+import {elementCostEntryEnabled} from './catalog-element-cost-policy';
 import {operationDefinitionIssues,elementOperationsSchema} from './catalog-operations';
 import {catalogElementDefinitionSchema} from './catalog-element-definition';
-import {ELEMENT_FIELDS,applicableElementFields,type ElementField,type ElementFields} from './catalog-element-fields';
+import {ELEMENT_FIELDS,applicableElementFields,isUnintegratedElementField,type ElementField,type ElementFields} from './catalog-element-fields';
 import {evaluateCatalogQuantity,type CatalogValueResult,type ReferenceValue} from './catalog-value';
-export interface ElementValueContext {costFormulaConfigured?:boolean;reference?:(rule:string)=>ReferenceValue;positions?:Record<string,{exists:boolean;id:string;version?:number}>;source?:{id:string;version:number}}
-export interface ElementAnalysisRow extends CatalogValueResult {key:string;label:string;required:boolean;mode:string}
+export interface ElementValueContext {costFormulaConfigured?:boolean;reference?:(rule:string)=>ReferenceValue;positions?:Record<string,ElementLocaleReference>;source?:{id:string;version:number}}
+export interface ElementAnalysisRow extends ElementLocaleResult {key:string;label:string;required:boolean;mode:string}
 export interface ElementAnalysis {ready:boolean;issues:Array<{key:string;message:string}>;rows:ElementAnalysisRow[];requiredKeys:string[]}
-const core=['startLocation','endLocation','duration','countryRule','timezoneRule','provision','customerCharge','costMode'];
+const core=['startLocation','endLocation','duration','countryRule','timezoneRule','provision'];
 export function requiredElementFields(type:string,action:string,fields:ElementFields){
  const extra:Record<string,string[]>={MEETING:['counterpartRole'],BOARDING:['transport'],MOVEMENT:['routeMode','distance'],MEAL:['mealStyle','mealExecution'],SIGHTSEEING:action==='GUIDED'?['guideLanguage','guideRole']:[],EXPERIENCE:['locationShape','sessionMode'],LODGING_PROCEDURE:['lodgingMode','procedureTime'],OVERNIGHT:['lodgingMode','billingBasis','nights','rooms','guests','stayBoundary','fatigueAggregation'],FREE_REST:['endMode','rejoinRequired'],WAITING:['endMode']};
- const keys=[...core,...(extra[type]??[])];
+ const keys=[...core,...(elementCostEntryEnabled(type)?['customerCharge','costMode']:[]),...(extra[type]??[])];
  if(type==='EXPERIENCE'&&fields.locationShape==='PATH')keys.push('routeMode','distance');
  if(fields.costMode==='FORMULA'&&type==='MOVEMENT'&&action==='VEHICLE')keys.push('fuelCost');
  if(fields.routeMode==='REGISTERED')keys.push('routeId');
- if(fields.ticketRequired==='YES')keys.push('ticketType');
- if(fields.sessionMode==='ROTATION')keys.push('capacity','sessionDuration');
+ // Ticket need remains meaningful; the unavailable ticket catalog is not a readiness input.
+ if(fields.sessionMode==='ROTATION'){keys.push('sessionDuration');const ops=elementOperationsSchema.safeParse(fields.operations);if(!ops.success||!ops.data.capacity)keys.push('capacity');}
  if(fields.sessionMode==='QUANTITY')keys.push('experienceAmount');
  if(type==='OVERNIGHT'&&fields.stayBoundary==='RELATIVE')keys.push('stayStartDay','stayStartClock','stayEndDay','stayEndClock');
  if(fields.lodgingMode==='FIXED')keys.push('accommodationId');
  if(fields.rejoinRequired==='YES')keys.push('rejoinLocation');
  if(fields.endMode==='CLOCK')keys.push('endClock');
- return [...new Set(keys)];
+ return [...new Set(keys)].filter(key=>!isUnintegratedElementField(key));
 }
-function ordinary(field:ElementField,value:unknown,context:ElementValueContext):CatalogValueResult{
+function ordinary(field:ElementField,value:unknown,context:ElementValueContext,fields:ElementFields):ElementLocaleResult{
+ if(field.key==='countryRule'||field.key==='timezoneRule'){const locale=elementLocaleValue(field.key,fields,context.positions);if(locale)return locale;}
  const out=(state:CatalogValueResult['state'],message:string,extra:Partial<CatalogValueResult>={}):CatalogValueResult=>({state,amount:null,unit:null,message,origin:null,conversion:null,...extra});
  if(value===undefined)return out(field.kind==='external'?'UNINTEGRATED':'UNSET',field.kind==='external'?'이 기준정보는 아직 연동되지 않았습니다.':'항목을 설정해주세요.');
  if(value==='DEFERRED')return out('DEFERRED','실제 조건은 배치에서 결정합니다.');
@@ -54,8 +57,8 @@ export function analyzeElementDefinition(value:unknown,context:ElementValueConte
  const evaluateField=createElementQuantityEvaluator(fields,context,active);
  const cost=evaluateField('fuelCost'),ops=elementOperationsSchema.safeParse(fields.operations);const operationIssues=fields.operations===undefined?[]:operationDefinitionIssues(fields.operations,fields,true,{values:Object.fromEntries(active.filter(f=>f.kind==='quantity').map(f=>[f.key,evaluateField(f.key)]))});context={...context,costFormulaConfigured:fields.costMode==='ITEMIZED'?ops.success&&ops.data.costs.length>0&&operationIssues.length===0:keys.has('fuelCost')&&['VALUE','ZERO','REFERENCE_CONFIGURED'].includes(cost.state)};
  for(const message of operationIssues)issues.push({key:'operations',message});
- const rows:ElementAnalysisRow[]=ELEMENT_FIELDS.filter(field=>keys.has(field.key)&&(field.kind==='quantity'||required.has(field.key)||Object.hasOwn(fields,field.key)||field.kind==='external')).map(field=>{
-  const result=field.kind==='quantity'?evaluateField(field.key):ordinary(field,fields[field.key],context);
+ const rows:ElementAnalysisRow[]=ELEMENT_FIELDS.filter(field=>field.kind!=='external'&&keys.has(field.key)&&(field.kind==='quantity'||required.has(field.key)||Object.hasOwn(fields,field.key))).map(field=>{
+  const result=field.kind==='quantity'?evaluateField(field.key):ordinary(field,fields[field.key],context,fields);
   if(result.origin?.kind==='DIRECT'&&context.source)result.origin={...result.origin,id:context.source.id,version:context.source.version};
   return {...result,key:field.key,label:field.label,required:required.has(field.key),mode:String((fields[field.key] as {mode?:string}|undefined)?.mode??field.kind)};
  });

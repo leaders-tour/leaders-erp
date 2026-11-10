@@ -26,12 +26,12 @@ export const ELEMENT_FIELDS: ElementField[] = [
   all('operations','운영조건','operations',{section:'conditions'}),
   all('startLocation', '시작 위치', 'position', { section: 'location' }),
   all('endLocation', '종료 위치', 'position', { section: 'location' }),
-  choice('countryRule', '국가 기준', undefined, { PLACE: '고정 장소의 국가 참조', REGION: '지역·권역 조건의 국가 참조', DEFERRED: '배치 후 결정' }, { section: 'location' }),
+  choice('countryRule', '국가 기준', undefined, { AUTO: '장소에서 자동 확인', PLACE: '고정 장소의 국가 참조', REGION: '지역·권역 조건의 국가 참조', DEFERRED: '배치 후 결정' }, { section: 'location' }),
   ref('regionCondition', '지역·권역 조건', 'REGION', undefined, { section: 'location', hint: '장소에서 가져온 국가·지역과 별도로 원본의 선택 조건을 지정합니다.' }),
   ref('parentDestination', '상위 목적지', 'PLACE', undefined, { section: 'location' }),
-  choice('timezoneRule', '기본 시간대', undefined, { PLACE: '선택 장소의 현지 시간대', ULAANBAATAR: 'Asia/Ulaanbaatar', HOVD: 'Asia/Hovd', SEOUL: 'Asia/Seoul', UTC: 'UTC', DEFERRED: '배치 후 결정' }, { section: 'location' }),
+  choice('timezoneRule', '기본 시간대', undefined, { AUTO: '장소에서 자동 확인', PLACE: '선택 장소의 현지 시간대', ULAANBAATAR: 'Asia/Ulaanbaatar', HOVD: 'Asia/Hovd', SEOUL: 'Asia/Seoul', UTC: 'UTC', DEFERRED: '배치 후 결정' }, { section: 'location' }),
   quantity('duration', '예상 소요시간', undefined, minute, { rules: { ROUTE_DURATION: '연결 경로의 소요시간', CONNECTED_END: '연결 일정의 종료조건' }, section: 'location' }),
-  quantity('distance', '예상 거리', ['MOVEMENT', 'EXPERIENCE'], distance, { rules: { ROUTE_DISTANCE: '연결 경로의 거리' }, when: { field: 'locationShape', values: ['PATH'] }, section: 'location' }),
+  quantity('distance', '예상 거리', ['MOVEMENT', 'EXPERIENCE', 'SIGHTSEEING'], distance, { rules: { ROUTE_DISTANCE: '연결 경로의 거리' }, when: { field: 'locationShape', values: ['PATH'] }, section: 'location' }),
   choice('counterpartRole', '미팅 상대 역할', ['MEETING'], { GUIDE: '가이드', DRIVER: '기사', LOCAL_STAFF: '현지 담당자' }),
   all('meetingTasks', '필요한 진행 항목', 'multi', { types: ['MEETING'], options: { HEADCOUNT: '인원 확인', ORIENTATION: '안내' } }),
   choice('transport', '교통수단', ['BOARDING'], transport),
@@ -42,7 +42,7 @@ export const ELEMENT_FIELDS: ElementField[] = [
   quantity('vehicleCount', '차량 수', ['MOVEMENT'], { VEHICLE: '대' }, { integer: true, actions: ['VEHICLE'] }),
   quantity('fuelEfficiency', '연비', ['MOVEMENT'], { KM_PER_L: 'km/L', L_PER_100KM: 'L/100km' }, { actions: ['VEHICLE'] }),
   choice('fuelType', '유종', ['MOVEMENT'], { GASOLINE: '휘발유', DIESEL: '경유', LPG: 'LPG', ELECTRIC: '전기' }, { actions: ['VEHICLE'] }),
-  quantity('fuelCost', '유류비', ['MOVEMENT'], { MNT:'MNT',USD:'USD',KRW:'KRW' }, {actions:['VEHICLE'],when:{field:'costMode',values:['FORMULA']},section:'conditions',hint:'유류비 규칙 예시입니다. 차량 계약에 포함된 원가와 중복 합산하지 않습니다.'}),
+  quantity('fuelCost', '유류비', ['MOVEMENT'], { MNT:'MNT',USD:'USD',KRW:'KRW' }, {actions:['VEHICLE'],section:'conditions',hint:'유류비 규칙 예시입니다. 차량 계약에 포함된 원가와 중복 합산하지 않습니다.'}),
   quantity('fuelUnitPrice', '유류 단가', ['MOVEMENT'], { MNT_PER_L: 'MNT/L', USD_PER_L: 'USD/L' }, { actions: ['VEHICLE'], hint: '수식에 필요한 경우만 설정하며 유류비 포함 여부는 별도로 확인합니다.' }),
   external('scheduledService', '운행편 기준', ['MOVEMENT'], { actions: ['TRAIN', 'FLIGHT', 'VESSEL'] }),
   external('serviceClass', '운행편 등급·좌석 조건', ['MOVEMENT'], { actions: ['TRAIN', 'FLIGHT', 'VESSEL'] }),
@@ -61,7 +61,7 @@ export const ELEMENT_FIELDS: ElementField[] = [
   choice('guideLanguage', '해설 언어', ['SIGHTSEEING'], { KO: '한국어', EN: '영어', MN: '몽골어', RU: '러시아어', ZH: '중국어' }, { actions: ['GUIDED'] }),
   choice('guideRole', '해설 역할', ['SIGHTSEEING'], { GUIDE: '가이드', LOCAL_GUIDE: '현지 해설사' }, { actions: ['GUIDED'] }),
   all('admissionClosing', '입장 마감 현지시각', 'clock', { types: ['SIGHTSEEING'] }),
-  choice('locationShape', '진행 위치 형태', ['EXPERIENCE'], { FIXED: '고정 장소', PATH: '경로형' }),
+  choice('locationShape', '진행 위치 형태', ['EXPERIENCE', 'SIGHTSEEING'], { FIXED: '고정 장소', PATH: '경로형' }),
   external('experienceProvider', '체험 제공 업체', ['EXPERIENCE']), external('experienceProduct', '상품·코스', ['EXPERIENCE']),
   all('participationLimits', '참여 제한조건', 'limits', { types: ['EXPERIENCE'] }),
   choice('sessionMode', '회차·체험량 방식', ['EXPERIENCE'], { SINGLE: '단일 진행', ROTATION: '회차형', QUANTITY: '수량형' }),
@@ -97,6 +97,8 @@ export const ELEMENT_FIELDS: ElementField[] = [
   choice('customerCharge', '고객 비용 포함 처리', undefined, { INCLUDED: '기본 견적 포함', EXTRA: '별도 청구', DIRECT: '고객 직접 결제', NONE: '청구 없음', DEFERRED: '배치 후 결정' }, { section: 'conditions' }),
   choice('costMode', '원가 결정 방식', undefined, { ITEMIZED:'원가 항목별 처리', NONE: '원가 없음', DEFERRED: '미정', REFERENCE: '단가 참조', FORMULA: '계산 규칙' }, { section: 'conditions', hint: '제공 의무·고객 청구와 독립된 원가의 입력 방식입니다. 금액·수식은 비용 규칙에서 별도로 설정합니다.' }),
 ];
+/** Placeholder integrations are retained as historical data, not editable requirements. */
+export function isUnintegratedElementField(key:string){return ELEMENT_FIELDS.some(field=>field.key===key&&field.kind==='external');}
 export function applicableElementFields(type: string, action: string, fields: ElementFields) {
   return ELEMENT_FIELDS.filter(field => (!field.types || field.types.includes(type as ElementActionType)) && (!field.actions || field.actions.includes(action)) && (!field.when || field.key === 'distance' && type === 'MOVEMENT' || field.key === 'routeMode' && type === 'MOVEMENT' || field.when.values.includes(String(fields[field.when.field] ?? ''))));
 }
@@ -104,7 +106,7 @@ export function pruneElementFields(type: string, action: string, fields: Element
   let current = { ...fields };
   for (let i = 0;i <= ELEMENT_FIELDS.length;i++) {
     const allowed = new Set(applicableElementFields(type, action, current).map(field => field.key));
-    const next = Object.fromEntries(Object.entries(current).filter(([key]) => allowed.has(key)));
+    const next = Object.fromEntries(Object.entries(current).filter(([key]) => (allowed.has(key)||isUnintegratedElementField(key))));
     if (Object.keys(next).length === Object.keys(current).length) return next;
     current = next;
   }
@@ -120,7 +122,7 @@ export function elementFieldIssues(type: string, action: string, fields: Element
   const issues: Array<{ key: string; message: string }> = [], allowed = new Map(applicableElementFields(type, action, fields).map(field => [field.key, field]));
   const issue = (key: string, message: string) => issues.push({ key, message });
   for (const [key, value] of Object.entries(fields)) {
-    const field = allowed.get(key); if (!field) { issue(key, '현재 유형·조건에 해당하지 않는 항목입니다.'); continue; }
+    const field = allowed.get(key)??ELEMENT_FIELDS.find(f=>f.key===key&&f.kind==='external'); if (!field) { issue(key, '현재 유형·조건에 해당하지 않는 항목입니다.'); continue; }
     let schema: z.ZodTypeAny;
     switch (field.kind) {
       case 'choice': schema = z.string().refine(v => Object.hasOwn(field.options ?? {}, v)); break;
