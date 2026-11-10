@@ -65,6 +65,8 @@ export interface Segment {
         elapsed: TelemetryRange | null;
         moving: TelemetryRange | null;
         distanceKm: number | null;
+        autoIncludeTime?: boolean;
+        autoIncludeDistance?: boolean;
         rawPath: TelemetryPoint[];
         displayPath: TelemetryPoint[];
         displaySimplified: boolean;

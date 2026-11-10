@@ -1,24 +1,10 @@
 import { useState } from 'react';
-import { clock, day, minuteRange, type Occurrence, type Segment } from './types';
+import { clock, minuteRange, type Segment } from './types';
 export type CorrectionPlan = (operation: string, payload: Record<string, unknown>, title: string) => Promise<void>;
 function localTime(at: number) { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at), get = (key: string) => parts.find(p => p.type === key)?.value; return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`; }
 function instant(value: string) { if (!value)
     return null; const n = Date.parse(value + '+08:00'); if (!Number.isFinite(n))
     throw Error('유효한 날짜와 시각을 입력해주세요.'); return n; }
-export function TimeCorrection({ row, policyVersion, plan }: {
-    row: Occurrence;
-    policyVersion: number;
-    plan: CorrectionPlan;
-}) { const [a, setA] = useState(''), [d, setD] = useState(''), [error, setError] = useState(''); const raw = row.evidence?.events[0]; return <div className="op-correction"><p className="op-note">울란바토르 현지 시각 기준입니다. 확인한 시각만 입력하고 원시 기록은 그대로 보존합니다.</p><div className="op-correction-summary"><div><small>현재 도착 추정</small><b>{clock(row.decision?.arrival?.min)}~{clock(row.decision?.arrival?.max)}</b></div><div><small>현재 출발 추정</small><b>{clock(row.decision?.departure?.min)}~{clock(row.decision?.departure?.max)}</b></div></div><label>확인한 도착 시각<input aria-label="확인한 도착 시각" type="datetime-local" value={a} onChange={e => setA(e.target.value)}/></label><label>확인한 출발 시각<input aria-label="확인한 출발 시각" type="datetime-local" value={d} onChange={e => setD(e.target.value)}/></label><button className="op-button op-primary" disabled={!a && !d} onClick={() => { try {
-    setError('');
-    const arrival = instant(a), departure = instant(d);
-    if (arrival != null && departure != null && arrival > departure)
-        throw Error('도착 시각은 출발보다 늦을 수 없습니다.');
-    void plan('GPS_DECIDE', { id: row.id, expectedEvidence: row.latestEvidence, expectedDecision: row.latestDecision, policyVersion, fields: { ...(arrival == null ? {} : { arrival: { min: arrival, max: arrival } }), ...(departure == null ? {} : { departure: { min: departure, max: departure } }) }, reset: [] }, '확인한 시각 저장');
-}
-catch (e) {
-    setError((e as Error).message);
-} }}>확인한 시각 저장</button><button className="op-button" onClick={() => void plan('GPS_DECIDE', { id: row.id, expectedEvidence: row.latestEvidence, expectedDecision: row.latestDecision, policyVersion, fields: {}, reset: ['arrival', 'departure'] }, '시각 직접 보완 해제')}>시각 보완 해제 · 자동 근거로 돌아가기</button>{error && <p className="op-feedback error" role="alert">{error}</p>}<details><summary>원시 시각과 현재 보완 근거</summary><p>{day(raw?.startedAt)} · 원시 시작 {clock(raw?.startedAt)} / 원시 종료 {clock(raw?.endedAt)}</p>{['arrival', 'departure'].map(key => { const v = row.decision?.manual[key]; return v ? <p key={key}>{key === 'arrival' ? '도착' : '출발'} 직접 보완 · {v.reason}</p> : null; })}</details></div>; }
 const reasons = { UNCLASSIFIED: '미분류', MEAL: '식사', SIGHTSEEING: '관광', FUEL: '주유', TRAFFIC: '교통 정체', OTHER: '기타' };
 export function StopCorrection({ segment, plan }: {
     segment: Segment;

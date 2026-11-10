@@ -2,7 +2,7 @@ import {BulkLink} from '../../features/dataset/BulkLink';
 import {UsageLink} from '../../features/dataset/UsageLink';
 import {nextPlaceDraftValues} from '../../features/dataset/place-editor-draft';
 import {PlaceWorkspaceEditor} from './PlaceWorkspaceEditor';
-import { TelemetryPlaceLayers } from './TelemetryPlaceLayers';
+import { TelemetryRecordLinks } from './TelemetryRecordLinks';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/context';
@@ -13,6 +13,7 @@ import { usePlaceViewState, type PlaceViewState } from '../../features/dataset/p
 import { toggleVisibleSelection, allVisibleSelected } from '../../features/dataset/selection';
 import { DatasetButton, DatasetCard, DatasetPageHeader, DatasetPageShell, datasetControlClass as control } from '../../features/dataset/ui';
 import { CATALOG_PLACE_TYPES, PLACE_TYPE_LABEL } from '../../features/dataset/labels';
+import { DatasetRegionWorkspace } from './DatasetRegionWorkspace';
 import { DatasetPlaceMap } from './DatasetPlaceMap';
 import type { CatalogPlaceRow } from '../../features/dataset/hooks';
 const emptyData: PlaceWorkspace = { places: [], regions: [], accommodations: [] };
@@ -21,6 +22,12 @@ const originLabels:Record<string,string>={UNKNOWN:'원천 미확인',MAP:'지도
 const usageLabels:Record<string,string>={READY:'조회 완료',EMPTY:'이용 기록 없음',FILTER_EMPTY:'조건에 맞는 이용 기록 없음',UNINTEGRATED:'미연동'};
 const roleLabels:Record<string,string>={REPRESENTATIVE:'대표',ENTRANCE:'출입구',PICKUP:'픽업',MEETING:'미팅',RESTAURANT:'식당',OTHER:'기타'};
 const columnLabels: Record<string, string> = { name: '이름', id: 'ID', type: '유형', country: '국가', regions: '분류', coordinates: '좌표', accommodation: '숙소 연결' };
+// Preview payloads are canonicalized by the API; object key order is not meaningful.
+function regionPayloadKey(value: unknown): string {
+    if (Array.isArray(value)) return '[' + value.map(regionPayloadKey).join(',') + ']';
+    if (value && typeof value === 'object') return '{' + Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => JSON.stringify(key) + ':' + regionPayloadKey(item)).join(',') + '}';
+    return JSON.stringify(value) ?? 'null';
+}
 export function DatasetPlaceWorkspacePage() { const { employee } = useAuth(); const [params] = useSearchParams(); const scope = params.get('scope') ?? 'source'; return <PlaceWorkspaceContent key={`${employee?.id}:${scope}`} employeeId={employee?.id ?? 'unknown'} scope={scope}/>; }
 function PlaceWorkspaceContent({ employeeId, scope }: {
     employeeId: string;
@@ -30,15 +37,31 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
     const [params] = useSearchParams();
     const [wideTable, setWideTable] = useState(false);
     const [fitNonce, setFitNonce] = useState(0);
+    const [selectedRegionId, setSelectedRegionId] = useState('');
+    const [regionPlaceId, setRegionPlaceId] = useState<string | null>(null);
     const [state, setState] = usePlaceViewState(employeeId, scope);
     const data = query.data?.catalogPlaceWorkspace ?? emptyData;
     const [reason, setReason] = useState(''), [regionEdit, setRegionEdit] = useState<string | null>(null), [formNonce, setFormNonce] = useState(0);
+    const [regionFilters, setRegionFilters] = useState({ search: '', country: '', parentId: '' });
+    const [reviewedRegionPayload, setReviewedRegionPayload] = useState<string | null>(null);
+    const regionRevision = useRef(0);
+    const invalidateRegionReview = () => { regionRevision.current += 1; setReviewedRegionPayload(null); commands.discardPreview(); };
+    const regionKeyword = regionFilters.search.trim().toLocaleLowerCase();
+    const matchingRegions = data.regions.filter(row =>
+      (!regionFilters.country || row.content.country === regionFilters.country) &&
+      (!regionFilters.parentId || row.content.parentRegionId === regionFilters.parentId) &&
+      (!regionKeyword || [row.id, row.content.name, ...(row.content.aliases ?? [])].join(' ').toLocaleLowerCase().includes(regionKeyword)));
+    const activeRegionId = selectedRegionId
+      ? matchingRegions.find(row => row.id === selectedRegionId)?.id ?? ''
+      : (matchingRegions.find(row => row.usageStatus === 'ACTIVE') ?? matchingRegions[0])?.id ?? '';
+    const regionReviewValid = state.tab === 'regions' && !!regionEdit && !!reviewedRegionPayload &&
+      commands.preview?.operation === 'REGION_SAVE' && regionPayloadKey(commands.preview.payload) === reviewedRegionPayload;
     const continueRegistration = useRef(false);
     const scroll = useRef<HTMLDivElement>(null), restored = useRef(false);
     const editing = location.pathname.endsWith('/new') || location.pathname.endsWith('/edit');
     const token = params.get('returnToken');
     const requestedRegion=params.get('regionId');
-    useEffect(()=>{if(requestedRegion)setRegionEdit(requestedRegion);},[requestedRegion]);
+    useEffect(()=>{if(requestedRegion){setSelectedRegionId(requestedRegion);setRegionEdit(requestedRegion);}},[requestedRegion]);
     const requestedTab=params.get('tab');useEffect(()=>{if(requestedTab==='regions'||requestedTab==='places')setState(old=>({...old,tab:requestedTab}));},[requestedTab,setState]);
     const source = route.placeId ? data.places.find(row => row.id === route.placeId) ?? null : null;
     const filtered = useMemo(() => filterPlaceSources(data.places, data.regions, state.filters, state.selected), [data.places, data.regions, state.filters, state.selected]);
@@ -46,7 +69,7 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
     const outside = state.selected.filter(id => !filtered.some(row => row.id === id)).length;
     const mapRows = useMemo(() => filtered.filter(row=>placeCoordinateState(row.content)==='PRESENT').filter(row => !state.regionLayerId || (row.content.placeRegions ?? []).some((r: {regionId: string}) => r.regionId === state.regionLayerId)), [filtered, state.regionLayerId]);
     const mapPlaces = useMemo(() => mapRows.map(row => ({ ...row.content, id: row.id, code: row.content.code ?? '', status: row.usageStatus, regionIds: [], regions: [], region: null, parentPlace: null, accommodation: null }) as unknown as CatalogPlaceRow), [mapRows]);
-    const detail = data.places.find(row => row.id === state.detailId) ?? null;
+    const detail = data.places.find(row => row.id === (state.tab === 'regions' ? regionPlaceId : state.detailId) && (state.tab !== 'regions' || (row.content.placeRegions ?? []).some((r: { regionId: string }) => r.regionId === activeRegionId))) ?? null;
     const patch = (value: Partial<PlaceViewState>) => setState(old => ({ ...old, ...value }));
     const filter = (key: string, value: unknown) => setState(old => ({ ...old, filters: { ...old.filters, [key]: value, page: key === 'page' ? Number(value) : 1 } }));
     useLayoutEffect(() => { if (!editing && !query.loading && scroll.current && !restored.current) {
@@ -58,7 +81,7 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
         p.set('returnToken', token); return '?' + p; };
     const goList = () => navigate('/dataset/places' + suffix());
     const draftKey = `catalog.placeDraft.v1:${employeeId}:${scope}:${route.placeId ?? 'new'}:${token ?? 'none'}`;
-    async function apply() { const receipt = await commands.apply(); if (!receipt || !['SUCCEEDED', 'UNCHANGED'].includes(receipt.status))
+    async function apply() { if (commands.preview?.operation === 'REGION_SAVE' && !regionReviewValid) return; const receipt = await commands.apply(); if (!receipt || !['SUCCEEDED', 'UNCHANGED'].includes(receipt.status))
         return; const refreshed = await query.refetch().catch(()=>undefined); if (receipt.operation === 'PLACE_SAVE') {
         try {
             sessionStorage.removeItem(draftKey);
@@ -92,6 +115,7 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
             sessionStorage.removeItem(`catalog.regionDraft:${employeeId}:${scope}:${regionEdit ?? 'new'}`);
         }
         catch { }
+        setSelectedRegionId(receipt.result.entityId);
         setRegionEdit(null);
     } }
     function cancel() { if (token) {
@@ -107,20 +131,53 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
         return c.placeType==='OTHER'?`기타 · ${c.otherTypeLabel??'유형명 미확인'}`:PLACE_TYPE_LABEL[c.placeType as keyof typeof PLACE_TYPE_LABEL]; if (column === 'country')
         return c.country; if (column === 'regions')
         return (c.placeRegions ?? []).map((r: any) => data.regions.find(v => v.id === r.regionId)?.content.name ?? r.regionId).join(', ') || '분류 없음'; if (column === 'coordinates')
-        return placeCoordinateState(c)==='MISSING'?'좌표 미등록':placeCoordinateState(c)==='INVALID'?'좌표 검토 필요':`${c.latitude}, ${c.longitude}`; return c.accommodationId ? `${data.accommodations.find(v => v.id === c.accommodationId)?.name ?? c.accommodationId} · ${c.lodgingRole ?? '용도 미검토'}` : '연결 없음'; }
+        return placeCoordinateState(c)==='MISSING'?'좌표 미등록':placeCoordinateState(c)==='INVALID'?'좌표 검토 필요':`${c.latitude}, ${c.longitude}`; return c.accommodationId ? `${data.accommodations.find(v => v.id === c.accommodationId)?.name ?? c.accommodationId} · ${roleLabels[c.lodgingRole] ?? '용도 미확인'}` : '연결 없음'; }
     const selectPlace = (id: string) => patch({ mapId: id, detailId: id });
+    const openRegionEditor = (id: string) => {
+        if (id === regionEdit) return;
+        invalidateRegionReview();
+        setReason('');
+        setRegionEdit(id);
+    };
     const clearFilters = () => setState(old => ({ ...old, filters: { ...old.filters, search: '', country: '', regionId: '', type: '', coordinates: '', accommodation: '', status: '', selectedOnly: false, page: 1 } }));
     const registered = filtered.filter(row => placeCoordinateState(row.content) === 'PRESENT').length;
     const missing = filtered.filter(row => placeCoordinateState(row.content) !== 'PRESENT').length;
     const fields = 'grid min-w-0 gap-2 text-sm font-medium text-slate-600';
     const selectClass = control + ' !block !h-11 !w-full !min-w-0 !rounded-lg !text-sm';
     const selectedPlace = data.places.find(row => row.id === state.mapId);
-    return <DatasetPageShell><div className="mx-auto grid max-w-[1600px] gap-5">
-  <DatasetPageHeader breadcrumb="일정 데이터 관리 / 장소 · 지역 · 경로" title={editing ? (source ? '장소 편집' : '장소 등록') : '장소 관리 · 지도'} description={editing ? '장소의 위치와 연결 정보를 확인하고 변경 내용을 저장합니다.' : '지도에서 장소를 찾고, 지역과 연결 정보를 함께 확인하세요.'} actions={!editing ? <><BulkLink kind={state.tab==='regions'?'REGION':'PLACE'} ids={state.tab==='places'?state.selected:[]}/><DatasetButton onClick={() => navigate('/dataset/telemetry')}>방문 · 이동 확인</DatasetButton><DatasetButton variant="primary" className="!bg-slate-900 !text-white" onClick={() => navigate('/dataset/places/new' + suffix())}>+ 장소 등록</DatasetButton></> : undefined}/>
-  {!editing && regionEdit && <label className={fields}>변경 사유<input aria-label="변경 사유" className={selectClass} value={reason} onChange={e => setReason(e.target.value)} placeholder="어떤 내용을 왜 변경하는지 입력해주세요"/></label>}
-  {query.error ? <p role="alert">자료 조회 오류: {query.error.message}<DatasetButton onClick={() => void query.refetch()}>다시 조회</DatasetButton></p> : query.loading ? <p role="status">장소를 불러오는 중입니다…</p> : editing ? (route.placeId && !source ? <p role="alert">장소가 없거나 기준 이관이 필요합니다.<DatasetButton onClick={goList}>목록 복귀</DatasetButton></p> : <PlaceWorkspaceEditor key={`${draftKey}:${formNonce}`} source={source} data={data} draftKey={draftKey} onStatusChanged={()=>query.refetch()} reason={reason} onReason={setReason} loading={commands.loading} allowContinue={!token} preview={commands.preview?.operation==='PLACE_SAVE'} onConfirm={() => void apply()} onDiscard={commands.discardPreview} onPlan={(values, parentChoice, next) => {continueRegistration.current=next;commands.discardPreview();void commands.plan('PLACE_SAVE', { kind: 'PLACE', entityId: source?.id ?? null, expectedVersionNumber: values.baseVersion, values: values.content, reason, ...(parentChoice ? { parentChoice } : {}) });}} onCancel={() => {commands.discardPreview();cancel();}} onReload={() => { commands.discardPreview();try { sessionStorage.removeItem(draftKey); } catch { } void query.refetch().then(() => setFormNonce(n => n + 1)).catch(()=>undefined); }}/>) : <>
-  <div className="flex flex-wrap items-center justify-between gap-3"><nav aria-label="장소 관리 화면" className="flex gap-2"><DatasetButton aria-pressed={state.tab === 'places'} variant={state.tab === 'places' ? 'primary' : 'ghost'} onClick={() => patch({ tab: 'places' })}>장소</DatasetButton><DatasetButton aria-pressed={state.tab === 'regions'} variant={state.tab === 'regions' ? 'primary' : 'ghost'} onClick={() => patch({ tab: 'regions' })}>지역 · 권역</DatasetButton></nav><div className="flex gap-2"><DatasetButton aria-pressed={!wideTable} variant={!wideTable ? 'soft' : 'ghost'} onClick={() => setWideTable(false)}>지도 + 목록</DatasetButton><DatasetButton aria-pressed={wideTable} variant={wideTable ? 'soft' : 'ghost'} onClick={() => setWideTable(true)}>표 넓게 보기</DatasetButton></div></div>
-  <DatasetCard className="!rounded-xl p-5"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    return <DatasetPageShell><div className="place-workspace mx-auto grid max-w-[1600px] gap-5">
+  <DatasetPageHeader breadcrumb="일정 데이터 관리 / 장소 · 지역 · 경로" title={editing ? (source ? '장소 편집' : '장소 등록') : state.tab === 'regions' ? '지역 · 권역 관리 · 지도' : '장소 관리 · 지도'} description={editing ? '장소의 위치와 연결 정보를 확인하고 변경 내용을 저장합니다.' : state.tab === 'regions' ? '지역별로 분류된 장소를 지도와 목록에서 함께 확인하세요.' : '지도에서 장소를 찾고, 지역과 연결 정보를 함께 확인하세요.'} actions={!editing ? <><BulkLink kind={state.tab==='regions'?'REGION':'PLACE'} ids={state.tab==='places'?state.selected:[]}/><DatasetButton onClick={() => navigate('/dataset/telemetry')}>방문 · 이동 확인</DatasetButton><DatasetButton variant="primary" className="!bg-slate-900 !text-white" onClick={() => state.tab === 'regions' ? openRegionEditor('new') : navigate('/dataset/places/new' + suffix())}>{state.tab === 'regions' ? '+ 지역 등록' : '+ 장소 등록'}</DatasetButton></> : undefined}/>
+  {query.error ? <p role="alert">자료 조회 오류: {query.error.message}<DatasetButton onClick={() => void query.refetch()}>다시 조회</DatasetButton></p> : query.loading ? <p role="status">장소를 불러오는 중입니다…</p> : editing ? (route.placeId && !source ? <p role="alert">장소를 찾을 수 없습니다. 목록을 새로 불러와주세요.<DatasetButton onClick={goList}>목록으로</DatasetButton></p> : <PlaceWorkspaceEditor key={`${draftKey}:${formNonce}`} source={source} data={data} draftKey={draftKey} onStatusChanged={()=>query.refetch()} reason={reason} onReason={setReason} loading={commands.loading} allowContinue={!token} preview={commands.preview?.operation==='PLACE_SAVE'} onConfirm={() => void apply()} onDiscard={commands.discardPreview} onPlan={(values, parentChoice, next) => {continueRegistration.current=next;commands.discardPreview();void commands.plan('PLACE_SAVE', { kind: 'PLACE', entityId: source?.id ?? null, expectedVersionNumber: values.baseVersion, values: values.content, reason, ...(parentChoice ? { parentChoice } : {}) });}} onCancel={() => {commands.discardPreview();cancel();}} onReload={() => { commands.discardPreview();try { sessionStorage.removeItem(draftKey); } catch { } void query.refetch().then(() => setFormNonce(n => n + 1)).catch(()=>undefined); }}/>) : <>
+  <div className="flex flex-wrap items-center justify-between gap-3"><nav aria-label="장소 관리 화면" className="flex gap-2"><DatasetButton aria-pressed={state.tab === 'places'} variant={state.tab === 'places' ? 'primary' : 'ghost'} onClick={() => { invalidateRegionReview(); patch({ tab: 'places' }); }}>장소</DatasetButton><DatasetButton aria-pressed={state.tab === 'regions'} variant={state.tab === 'regions' ? 'primary' : 'ghost'} onClick={() => { invalidateRegionReview(); patch({ tab: 'regions' }); }}>지역 · 권역</DatasetButton></nav><div className="flex gap-2"><DatasetButton aria-pressed={!wideTable} variant={!wideTable ? 'soft' : 'ghost'} onClick={() => setWideTable(false)}>지도 + 목록</DatasetButton><DatasetButton aria-pressed={wideTable} variant={wideTable ? 'soft' : 'ghost'} onClick={() => setWideTable(true)}>표 넓게 보기</DatasetButton></div></div>
+  {state.tab === 'regions' ? <DatasetRegionWorkspace
+    data={data}
+    regionId={activeRegionId}
+    filters={regionFilters}
+    onFilters={filters => { invalidateRegionReview(); setRegionFilters(filters); setRegionPlaceId(null); setRegionEdit(null); }}
+    placeId={regionPlaceId}
+    wideTable={wideTable}
+    onSelectRegion={id => { setSelectedRegionId(id); setRegionPlaceId(null); setRegionEdit(null); invalidateRegionReview(); }}
+    onSelectPlace={id => { setRegionPlaceId(id); selectPlace(id); }}
+    onEditRegion={openRegionEditor}
+    placeEditorUrl={id => `/dataset/places/${id}/edit` + suffix()}
+    editor={regionEdit && (regionEdit === 'new' || data.regions.some(row => row.id === regionEdit)) && <DatasetCard className="grid gap-3 p-5"><fieldset disabled={commands.loading} className="grid gap-3" onChange={invalidateRegionReview}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">{regionEdit === 'new' ? '지역 등록' : '지역 정보 편집'}</h2>
+        <DatasetButton onClick={() => { setRegionEdit(null); invalidateRegionReview(); }}>편집 닫기</DatasetButton>
+      </div>
+      <label className={fields}>변경 사유<input className={selectClass} value={reason} onChange={e => setReason(e.target.value)}/></label>
+      <RegionEditor key={regionEdit} draftKey={`catalog.regionDraft:${employeeId}:${scope}:${regionEdit}`}
+        source={data.regions.find(row => row.id === regionEdit) ?? null} data={data} disabled={commands.loading || !reason.trim()}
+        onPlan={async (values, version) => {
+          invalidateRegionReview();
+          const revision = regionRevision.current;
+          const payload = { kind: 'REGION', entityId: regionEdit === 'new' ? null : regionEdit, expectedVersionNumber: version, values, reason };
+          await commands.plan('REGION_SAVE', payload);
+          if (revision === regionRevision.current) setReviewedRegionPayload(regionPayloadKey(payload));
+        }}/></fieldset>
+    </DatasetCard>}
+  /> : <>
+  <DatasetCard className="!rounded-xl p-5"><h2 className="place-section-heading">검색 조건</h2><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
    <label className={fields + ' xl:col-span-2'}>장소 검색<input aria-label="장소 검색" placeholder="장소 이름 · 지역 별칭 · ID로 검색" className={selectClass} value={state.filters.search} onChange={e => filter('search', e.target.value)}/></label>
    <label className={fields}>국가<select aria-label="국가 필터" className={selectClass} value={state.filters.country} onChange={e => filter('country', e.target.value)}><option value="">전체 국가</option>{[...new Set(data.places.map(row => row.content.country))].sort().map(country => <option key={country}>{country}</option>)}</select></label>
    <label className={fields}>지역 · 권역<select aria-label="분류 필터" className={selectClass} value={state.filters.regionId} onChange={e => filter('regionId', e.target.value)}><option value="">전체 지역</option>{data.regions.map(r => <option key={r.id} value={r.id}>{r.content.name}</option>)}</select></label>
@@ -133,38 +190,30 @@ function PlaceWorkspaceContent({ employeeId, scope }: {
    <label className={fields}>정렬<select aria-label="정렬" className={selectClass} value={state.filters.sort} onChange={e => filter('sort', e.target.value)}>{[['name','장소 이름'],['id','장소 ID'],['country','국가'],['placeType','장소 유형']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={state.filters.descending} onChange={e => filter('descending', e.target.checked)}/>내림차순</label>
   </div><fieldset className="mt-4 border-t border-slate-100 pt-4"><legend className="text-sm font-medium text-slate-600">넓은 표의 표시 열 · 순서</legend><div className="flex flex-wrap gap-3">{placeColumns.map(column => <label className="flex min-h-11 items-center gap-2 text-sm" key={column}><input type="checkbox" checked={state.columns.includes(column)} onChange={e => patch({ columns: e.target.checked ? [...state.columns, column] : state.columns.filter(c => c !== column) })}/>{columnLabels[column]}</label>)}</div><div className="flex flex-wrap gap-2">{state.columns.map((column, i) => <DatasetButton key={column} aria-label={`${column} 열 앞으로`} disabled={!i} onClick={() => { const next = [...state.columns]; [next[i - 1], next[i]] = [next[i]!, next[i - 1]!]; patch({ columns: next }); }}>{columnLabels[column]} ←</DatasetButton>)}</div></fieldset></details></DatasetCard>
   <div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-slate-600">검색 결과 <strong className="text-slate-900">{filtered.length}</strong>건 · 작업 선택 <strong>{state.selected.length}</strong>건{outside > 0 && <span className="text-amber-700"> · 필터 밖 {outside}건</span>}</p><details className="relative"><summary className="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">작업 대상 선택</summary><div className="absolute right-0 z-20 mt-2 grid w-64 gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"><DatasetButton onClick={() => patch({ selected: [...toggleVisibleSelection(new Set(state.selected), visible.map(r => r.id))] })}>현재 페이지 선택/해제</DatasetButton><DatasetButton onClick={() => patch({ selected: [...new Set([...state.selected, ...filtered.map(r => r.id)])] })}>검색 결과 전체 선택</DatasetButton><DatasetButton onClick={() => patch({ selected: [] })}>선택 전체 해제</DatasetButton><label className="flex min-h-11 items-center gap-2 text-sm"><input aria-label="선택만 보기" type="checkbox" checked={state.filters.selectedOnly} onChange={e => filter('selectedOnly', e.target.checked)}/>선택만 보기</label></div></details></div>
-  {state.tab === 'regions' && <RegionWorkspace draftScope={`${employeeId}:${scope}`} data={data} editing={regionEdit} setEditing={setRegionEdit} disabled={commands.loading || !reason.trim()} onPlan={(source, values) => void commands.plan('REGION_SAVE', { kind: 'REGION', entityId: source?.id ?? null, expectedVersionNumber: source?.version ?? null, values, reason })}/>}
   <div className={wideTable ? 'grid min-w-0 gap-5' : 'grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,1fr)]'}>
   <DatasetCard className={(wideTable ? 'hidden' : '') + ' !rounded-xl'}><div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4"><label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input aria-label="장소 지도 표시" type="checkbox" checked={state.layers.includes('places')} onChange={e => patch({ layers: e.target.checked ? ['places'] : [] })}/>장소 핀</label><DatasetButton variant="ghost" onClick={() => setFitNonce(n => n + 1)}>전체 범위</DatasetButton><label className="flex min-w-0 items-center gap-2 text-sm"><span className="whitespace-nowrap">지역 범위</span><select aria-label="지역 지도 ID" className={selectClass + ' !w-40'} value={state.regionLayerId} onChange={e => patch({ regionLayerId: e.target.value })}><option value="">전체 장소</option>{data.regions.map(r => <option key={r.id} value={r.id}>{r.content.name}</option>)}</select></label></div>
   <div className="border-b border-slate-100 bg-violet-50 px-4 py-3 text-sm text-violet-800">{selectedPlace ? <>선택 장소 · <strong>{selectedPlace.content.name}</strong>{placeCoordinateState(selectedPlace.content) !== 'PRESENT' && ' · 좌표 미등록, 지도 핀 없음'}</> : '핀 또는 장소 이름을 누르면 상세를 함께 확인할 수 있습니다.'}</div>
   {state.layers.includes('places') && mapRows.length > 0 ? <div className="h-[360px] xl:h-[560px]"><DatasetPlaceMap places={mapPlaces} selectedId={state.mapId} onSelect={selectPlace} mapTypeId="roadmap" fitNonce={fitNonce}/></div> : <p className="flex h-80 items-center justify-center text-sm text-slate-500">{state.layers.includes('places') ? '현재 조건에 지도에 표시할 좌표가 없습니다. 장소 목록에서 위치를 확인해주세요.' : '장소 핀 표시가 꺼져 있습니다.'}</p>}
-  <details className="border-t border-slate-100 p-4"><summary className="cursor-pointer py-2 text-sm font-medium text-slate-600">현장 기록 레이어</summary><p className="my-3 text-xs leading-5 text-slate-500">지역은 연결된 장소 핀으로 표시합니다. 행정 경계 자료는 아직 연결되지 않았습니다.</p><TelemetryPlaceLayers regionId={state.regionLayerId}/></details></DatasetCard>
+  <TelemetryRecordLinks/></DatasetCard>
   <DatasetCard className="min-w-0 !rounded-xl"><div className="flex items-center justify-between gap-2 border-b border-slate-100 p-5"><div><h2 className="text-lg font-semibold text-slate-900">장소 목록</h2><p className="mt-1 text-xs text-slate-500">좌표 등록 {registered} · 미등록/검토 {missing}</p></div><label className="flex min-h-11 items-center gap-2 text-sm text-slate-500"><input aria-label="현재 페이지 모두 선택" type="checkbox" checked={allVisibleSelected(new Set(state.selected), visible.map(r => r.id))} onChange={() => patch({ selected: [...toggleVisibleSelection(new Set(state.selected), visible.map(r => r.id))] })}/>페이지 선택</label></div>
   <div ref={scroll} aria-label="장소 목록 스크롤" className={wideTable ? 'overflow-x-auto' : 'max-h-[600px] overflow-y-auto'} onScroll={e => {if(restored.current)patch({ scroll: e.currentTarget.scrollTop });}}>
   {wideTable ? <table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="p-4">선택</th>{state.columns.map(c => <th className="whitespace-nowrap p-4" key={c}>{columnLabels[c]}</th>)}<th className="p-4">관리</th></tr></thead><tbody>{visible.map(row => <tr key={row.id} data-place-id={row.id} className={state.mapId === row.id ? 'bg-violet-50' : 'border-t border-slate-100 hover:bg-slate-50'}><td className="p-4"><input aria-label={`${row.content.name} 작업 선택`} type="checkbox" checked={state.selected.includes(row.id)} onChange={() => patch({ selected: [...toggleVisibleSelection(new Set(state.selected), [row.id])] })}/></td>{state.columns.map(c => <td key={c} className="max-w-64 break-words p-4">{c === 'name' ? <button className="min-h-11 text-left font-semibold text-violet-700 underline-offset-4 hover:underline" onClick={() => selectPlace(row.id)}>{cell(row,c)}</button> : cell(row,c)}</td>)}<td className="p-4"><DatasetButton onClick={() => navigate(`/dataset/places/${row.id}/edit` + suffix())}>편집</DatasetButton>{token && <DatasetButton onClick={() => navigate(finishPlaceReturn(token, employeeId, row.id))}>초안에 선택</DatasetButton>}</td></tr>)}</tbody></table> : <ul className="divide-y divide-slate-100 p-2">{visible.map(row => <li key={row.id} data-place-id={row.id} className={'flex items-start gap-3 rounded-lg p-3 ' + (state.mapId === row.id ? 'bg-violet-50 ring-1 ring-inset ring-violet-200' : 'hover:bg-slate-50')}><label className="flex min-h-11 w-6 shrink-0 items-center justify-center"><input aria-label={`${row.content.name} 작업 선택`} type="checkbox" checked={state.selected.includes(row.id)} onChange={() => patch({ selected: [...toggleVisibleSelection(new Set(state.selected), [row.id])] })}/></label><div className="min-w-0 flex-1"><button className="min-h-11 w-full break-words text-left text-sm font-semibold leading-6 text-violet-700 underline-offset-4 hover:underline" onClick={() => selectPlace(row.id)}>{row.content.name}</button><p className="text-xs leading-5 text-slate-500">{cell(row,'type')} · {cell(row,'regions')}</p><div className="mt-2 flex flex-wrap gap-2 text-xs"><span className={'rounded-md px-2 py-1 ' + (row.usageStatus === 'ACTIVE' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600')}>{row.usageStatus === 'ACTIVE' ? '사용 중' : '사용 안 함'}</span>{placeCoordinateState(row.content) !== 'PRESENT' && <span className="rounded-md bg-amber-50 px-2 py-1 text-amber-800">{placeCoordinateState(row.content) === 'INVALID' ? '좌표 검토 필요' : '좌표 미등록'}</span>}{row.content.accommodationId && <span className="rounded-md bg-blue-50 px-2 py-1 text-blue-800">숙소 연결</span>}</div></div><DatasetButton variant="ghost" className="!px-2" aria-label={`${row.content.name} 편집`} onClick={() => navigate(`/dataset/places/${row.id}/edit` + suffix())}>편집</DatasetButton>{token && <DatasetButton onClick={() => navigate(finishPlaceReturn(token, employeeId, row.id))}>초안에 선택</DatasetButton>}</li>)}</ul>}
   {!visible.length && <div className="grid justify-items-center gap-3 px-5 py-16 text-center"><h3 className="font-semibold text-slate-900">조건에 맞는 장소가 없습니다</h3><p className="text-sm text-slate-500">검색어나 필터를 바꿔 다시 찾아보세요.</p><DatasetButton onClick={clearFilters}>필터 초기화</DatasetButton></div>}</div>
   <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-4"><DatasetButton disabled={page <= 1} onClick={() => filter('page', page - 1)}>이전</DatasetButton><span className="text-sm text-slate-500">{page} / {Math.max(1, Math.ceil(filtered.length / pageSize))}</span><DatasetButton disabled={page * pageSize >= filtered.length} onClick={() => filter('page', page + 1)}>다음</DatasetButton></div></DatasetCard></div>
-  {detail ? <section aria-label="선택 장소 상세" className="rounded-xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs font-semibold text-violet-700">선택 장소</p><h2 className="text-xl font-semibold text-slate-900">{detail.content.name}</h2><p className="mt-2 text-sm text-slate-500">{cell(detail,'country')} / {cell(detail,'regions')} · {cell(detail,'type')}</p></div><div className="flex gap-2"><DatasetButton onClick={() => patch({ detailId: null })}>상세 닫기</DatasetButton><DatasetButton variant="primary" onClick={() => navigate(`/dataset/places/${detail.id}/edit` + suffix())}>장소 편집</DatasetButton></div></div><div className="mt-5 grid gap-3 md:grid-cols-2"><div className="rounded-lg bg-emerald-50 p-4"><h3 className="text-sm font-semibold text-emerald-900">방문 판정 범위</h3><p className="mt-2 text-sm text-emerald-900">반경 {detail.content.visitRadiusM == null ? '미정' : `${detail.content.visitRadiusM}m`} · 최소 체류 {detail.content.visitMinStayMinutes == null ? '미정' : `${detail.content.visitMinStayMinutes}분`}</p><p className="mt-2 text-xs leading-5 text-emerald-800">장소 위치와 방문 판정은 별도로 관리합니다.</p></div><div className="rounded-lg bg-slate-50 p-4"><h3 className="text-sm font-semibold text-slate-900">연결 정보</h3><p className="mt-2 text-sm text-slate-600">{detail.content.parentPlaceId ? `상위 장소 · ${data.places.find(row => row.id === detail.content.parentPlaceId)?.content.name ?? '이름 확인 필요'}` : '독립 장소'}</p><p className="mt-2 text-sm text-slate-600">{cell(detail,'accommodation')}</p></div></div><details className="mt-4 border-t border-slate-100 pt-4"><summary className="cursor-pointer py-2 text-sm font-medium text-slate-600">위치 · 연결 숙소 · 저장 정보 자세히 보기</summary><PlaceDetail source={detail} filters={state.rateFilters} setFilters={rateFilters => patch({ rateFilters })} onEdit={() => navigate(`/dataset/places/${detail.id}/edit` + suffix())} returnTo={location.pathname + location.search}/></details></section> : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">지도 핀이나 장소 이름을 선택하면 여기에 상세 정보가 표시됩니다.</p>}
+  </>}
+  {detail ? <section aria-label="선택 장소 상세" className="rounded-xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs font-semibold text-violet-700">선택 장소</p><h2 className="text-xl font-semibold text-slate-900">{detail.content.name}</h2><p className="mt-2 text-sm text-slate-500">{cell(detail,'country')} / {cell(detail,'regions')} · {cell(detail,'type')}</p></div><div className="flex gap-2"><DatasetButton onClick={() => state.tab === 'regions' ? setRegionPlaceId(null) : patch({ detailId: null })}>상세 닫기</DatasetButton><DatasetButton variant="primary" onClick={() => navigate(`/dataset/places/${detail.id}/edit` + suffix())}>장소 편집</DatasetButton></div></div><div className="mt-5 grid gap-3 md:grid-cols-2"><div className="rounded-lg bg-emerald-50 p-4"><h3 className="text-sm font-semibold text-emerald-900">방문 판정 범위</h3><p className="mt-2 text-sm text-emerald-900">반경 {detail.content.visitRadiusM == null ? '개별 설정 없음' : `${detail.content.visitRadiusM}m`} · {detail.content.visitJudgmentType === 'PASS' ? '통과형 · 최소 체류시간 없음' : `최소 체류 ${detail.content.visitMinStayMinutes == null ? '개별 설정 없음' : `${detail.content.visitMinStayMinutes}분`}`}</p><p className="mt-2 text-xs leading-5 text-emerald-800">개별 설정이 없는 항목은 판정 기준 화면에서 공통 기준을 확인하세요.</p></div><div className="rounded-lg bg-slate-50 p-4"><h3 className="text-sm font-semibold text-slate-900">연결 정보</h3><p className="mt-2 text-sm text-slate-600">{detail.content.parentPlaceId ? `상위 장소 · ${data.places.find(row => row.id === detail.content.parentPlaceId)?.content.name ?? '이름 확인 필요'}` : '독립 장소'}</p><p className="mt-2 text-sm text-slate-600">{cell(detail,'accommodation')}</p></div></div><details className="mt-4 border-t border-slate-100 pt-4"><summary className="cursor-pointer py-2 text-sm font-medium text-slate-600">위치 · 연결 숙소 · 저장 정보 자세히 보기</summary><PlaceDetail key={detail.id} source={detail} filters={state.rateFilters} setFilters={rateFilters => patch({ rateFilters })} onEdit={() => navigate(`/dataset/places/${detail.id}/edit` + suffix())} returnTo={location.pathname + location.search}/></details></section> : state.tab === 'places' && <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">지도 핀이나 장소 이름을 선택하면 여기에 상세 정보가 표시됩니다.</p>}
   <details className="text-sm text-slate-500"><summary className="cursor-pointer py-3">고급 관리</summary><Link className="inline-block py-3 text-violet-700 underline" to="/dataset/workspace">버전 작업공간 열기</Link></details>
   </>}
-  {commands.preview && commands.preview.operation !== 'PLACE_SAVE' ? <DatasetCard className="my-4 p-4"><h2>저장 전 고정 비교안</h2><p>비교 후 입력을 변경했다면 미리보기를 다시 만들어주세요.</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(commands.preview.payload, null, 2)}</pre><DatasetButton disabled={commands.loading} onClick={() => void apply()}>비교안 저장</DatasetButton></DatasetCard> : null}
+  {regionReviewValid && commands.preview ? <DatasetCard className="my-4 p-4"><h2>저장 내용 확인</h2><p>아래 내용을 저장합니다. 입력을 고치면 저장 내용을 다시 확인해야 합니다.</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(commands.preview.payload, null, 2)}</pre><DatasetButton disabled={commands.loading} onClick={() => void apply()}>변경 내용 저장</DatasetButton></DatasetCard> : null}
   {commands.message ? <p role="status">{commands.message}</p> : null}
  </div></DatasetPageShell>;
 }
-function RegionWorkspace({ draftScope, data, editing, setEditing, disabled, onPlan }: {
-    draftScope: string;
-    data: PlaceWorkspace;
-    editing: string | null;
-    setEditing: (id: string | null) => void;
-    disabled: boolean;
-    onPlan: (source: WorkspaceSource | null, values: any) => void;
-}) { const source = data.regions.find(row => row.id === editing) ?? null; return <DatasetCard className="my-4 p-4"><h2>지역 별칭·상위 지역·현장 권역 연결</h2><DatasetButton onClick={() => setEditing('new')}>새 지역</DatasetButton>{data.regions.map(row => <div key={row.id}><DatasetButton onClick={() => setEditing(row.id)}>{row.content.name} · {row.id}</DatasetButton><span> 별칭 {(row.content.aliases ?? []).join(', ')} · 현장키 {(row.content.fieldRegionKeys ?? []).join(', ') || '미연결'}</span></div>)}{editing&&(editing==='new'||source) ? <RegionEditor key={editing} draftKey={`catalog.regionDraft:${draftScope}:${editing}`} source={source} data={data} disabled={disabled} onPlan={(values, version) => onPlan(source ? { ...source, version } : null, values)}/> : null}</DatasetCard>; }
 function RegionEditor({ draftKey, source, data, disabled, onPlan }: {
     draftKey: string;
     source: WorkspaceSource | null;
     data: PlaceWorkspace;
     disabled: boolean;
-    onPlan: (values: any, version: number) => void;
+    onPlan: (values: any, version: number | null) => void;
 }) { const [saved] = useState(() => { try {
     return JSON.parse(sessionStorage.getItem(draftKey) ?? 'null');
 }
@@ -186,8 +235,49 @@ function PlaceDetail({ source, filters, setFilters, onEdit, returnTo }: {
     const evidence = state.data?.catalogAccommodationEvidence;
     useEffect(() => { if (c.accommodationId)
         void read({ variables: { id: c.accommodationId, filters } }).catch(()=>undefined); }, [c.accommodationId, filters, read]);
-    return <DatasetCard className="my-4 grid gap-3 p-4"><h2>장소 상세: {c.name}</h2><UsageLink kind="PLACE" id={source.id}/><p>{source.id} · 고정 버전 {source.version} · {c.latitude == null ? '좌표 미등록' : `${c.latitude}, ${c.longitude}`} · 출처 {originLabels[c.coordinateProvenance?.origin??'UNKNOWN']??'원천 미확인'}</p><DatasetButton onClick={onEdit}>장소 편집</DatasetButton><Link to={`/dataset/versions?kind=PLACE&id=${source.id}&version=${source.version}`}>저장 당시 근거 조회</Link>
- {c.accommodationId ? <><h3>실제 숙소·객실·요금</h3><div className="grid gap-3 md:grid-cols-3"><label>조회 날짜<input aria-label="요금 날짜" type="date" className={control} value={filters.date} onChange={e => setFilters({ ...filters, date: e.target.value })}/></label>{[['season', '시즌', ['', 'OFF', 'PEAK']], ['currency', '통화', ['', 'MNT', 'USD']], ['level', '등급', ['', 'LV2', 'LV3', 'LV4', 'LV5']], ['rateKind', '요금 종류', ['', 'PURCHASE', 'SALE']]].map(([key, label, options]) => <label key={key as string}>{label as string}<select aria-label={label as string} className={control} value={filters[key as string]} onChange={e => setFilters({ ...filters, [key as string]: e.target.value })}>{(options as string[]).map(value => <option key={value} value={value}>{value || '선택 안 함'}</option>)}</select></label>)}<label>객실<select aria-label="객실" className={control} value={filters.roomId} onChange={e => setFilters({ ...filters, roomId: e.target.value })}><option value="">전체</option>{evidence?.source.options.map((row: any) => <option key={row.id} value={row.id}>{row.roomType} · {row.level}</option>)}</select></label></div>
- {state.loading ? <p role="status">숙소 원본 조회 중</p> : state.error ? <p role="alert">숙소 조회 오류: {state.error.message}<DatasetButton onClick={() => void read({ variables: { id: c.accommodationId, filters } }).catch(()=>undefined)}>숙소 다시 조회</DatasetButton></p> : evidence ? <><p>숙소 ID {evidence.source.id} · {evidence.source.name} · 영업일 원본 {evidence.source.openingDate ?? '없음'}~{evidence.source.closingDate ?? '없음'}</p>{evidence.unsupported.map((message: string) => <p key={message}>연결 불가: {message}</p>)}<p>날짜별 적용기간 근거 없음 · 금액 없음은 0원이 아닙니다. 기존 이용 요금은 이 조회로 갱신하지 않습니다.</p>{evidence.rows.length ? <table className="text-sm"><thead><tr>{['객실/등급', '선택 요금', '통화/단위', '원본 비수기/성수기', '근거 버전'].map(t => <th key={t}>{t}</th>)}</tr></thead><tbody>{evidence.rows.map((row: any) => <tr key={row.id}><td>{row.roomType} · {row.level}</td><td>{row.priceState==='UNSUPPORTED_FILTER'?'조건 연결 불가':row.priceState==='SEASON_NOT_SELECTED'?'시즌 선택 전':row.price==null?'값 없음':row.price}</td><td>{row.currency} · {row.unit ?? '단위 미지정'}</td><td>{row.offSeason ?? '값 없음'} / {row.peakSeason ?? '값 없음'}</td><td>{row.sourceVersion}</td></tr>)}</tbody></table> : <p>조건에 맞는 객실·요금 자료가 없습니다.</p>}<Link to={`/accommodations/${c.accommodationId}?${new URLSearchParams({ ...filters, returnTo })}`}>조회 조건을 유지하고 숙소 관리로</Link><p>이용기록: {usageLabels[evidence.usage.state]??'상태 확인 필요'} · {evidence.usage.message}</p><p>이용 기록 {evidence.usage.total??0}건{evidence.usage.hasMore?' · 최근100건 표시':''}</p>{evidence.usage.rows?.map((row:any)=><p key={row.id}>{row.lodgingNameSnapshot} · {row.checkInDate}~{row.checkOutDate} · {row.nights}박 · {row.roomCount}객실 · 당시 1박 저장값 {row.pricePerNightKrw??'값 없음'} KRW · 당시 합계 {row.totalPriceKrw??'값 없음'} KRW</p>)}<p>리뷰: {evidence.reviews.state==='UNINTEGRATED'?'미연동':evidence.reviews.state} · {evidence.reviews.message}</p></> : null}</> : <p>연결된 숙소 없음 · 이용기록/리뷰 원천은 미연동입니다.</p>}
- </DatasetCard>;
+    const optionNames: Record<string, string> = { OFF: '비수기', PEAK: '성수기', PURCHASE: '매입 · 구분 확인 필요', SALE: '판매 · 구분 확인 필요' };
+    const current = evidence?.source.id === c.accommodationId ? evidence : null;
+    return <div className="place-evidence grid gap-4">
+      <section className="place-evidence-block">
+        <h3>위치와 저장 정보</h3>
+        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <div><dt className="text-slate-500">좌표</dt><dd>{placeCoordinateState(c) === 'PRESENT' ? `${c.latitude}, ${c.longitude}` : '좌표 미등록 또는 확인 필요'}</dd></div>
+          <div><dt className="text-slate-500">입력 출처</dt><dd>{originLabels[c.coordinateProvenance?.origin ?? 'UNKNOWN'] ?? '확인 필요'}</dd></div>
+          <div><dt className="text-slate-500">장소 ID</dt><dd className="break-all">{source.id}</dd></div>
+          <div><dt className="text-slate-500">저장 버전</dt><dd>{source.version}</dd></div>
+        </dl>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <DatasetButton onClick={onEdit}>장소 편집</DatasetButton>
+          <UsageLink kind="PLACE" id={source.id}/>
+          <Link className="underline" to={`/dataset/versions?kind=PLACE&id=${source.id}&version=${source.version}`}>저장 당시 정보 보기</Link>
+        </div>
+      </section>
+      {c.accommodationId ? <>
+        <section className="place-evidence-block">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-semibold">연결 숙소 · {current?.source.name ?? '숙소 정보 조회'}</h3>
+            <Link className="underline" to={`/accommodations/${c.accommodationId}?${new URLSearchParams({ ...filters, returnTo })}`}>숙소 상세 보기 →</Link>
+          </div>
+          <h3>객실 · 요금</h3>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label>조회 날짜<input aria-label="요금 날짜" type="date" className={control} value={filters.date} onChange={e => setFilters({ ...filters, date: e.target.value })}/></label>
+            {([['season', '시즌', ['', 'OFF', 'PEAK']], ['currency', '통화', ['', 'MNT', 'USD']], ['level', '등급', ['', 'LV2', 'LV3', 'LV4', 'LV5']], ['rateKind', '요금 종류', ['', 'PURCHASE', 'SALE']]] as [string,string,string[]][]).map(([key,label,options]) => <label key={key}>{label}<select aria-label={label} className={control} value={filters[key]} onChange={e => setFilters({ ...filters, [key]: e.target.value })}>{options.map(value => <option key={value} value={value}>{optionNames[value] ?? (value || '선택 안 함')}</option>)}</select></label>)}
+            <label>객실<select aria-label="객실" className={control} value={filters.roomId} onChange={e => setFilters({ ...filters, roomId: e.target.value })}><option value="">전체 객실</option>{current?.source.options.map((row:any) => <option key={row.id} value={row.id}>{row.roomType} · {row.level}</option>)}</select></label>
+          </div>
+          <p className="place-evidence-note my-4">등록된 성수기·비수기 요금입니다. 날짜별 적용기간과 매입·판매 구분은 확인이 필요합니다.</p>
+          {state.loading ? <p role="status">숙소 정보를 불러오는 중입니다…</p> : state.error ? <p role="alert">숙소 정보를 불러오지 못했습니다.<DatasetButton onClick={() => void read({ variables: { id:c.accommodationId, filters } }).catch(()=>undefined)}>숙소 다시 조회</DatasetButton></p> : current ? <>
+            {current.unsupported.map((message:string) => <p className="mb-2 text-sm text-amber-800" key={message}>확인 필요 · {message}</p>)}
+            {current.rows.length ? <div className="overflow-x-auto"><table><thead><tr>{['객실 / 등급','선택 요금','통화 / 단위','비수기 / 성수기','요금 버전'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{current.rows.map((row:any) => <tr key={row.id}><td>{row.roomType} · {row.level}</td><td>{row.priceState==='UNSUPPORTED_FILTER'?'조건 확인 필요':row.priceState==='SEASON_NOT_SELECTED'?'시즌을 선택하세요':row.price==null?'미등록':row.price.toLocaleString('ko-KR')}</td><td>{row.currency} · {row.unit ?? '단위 미등록'}</td><td>{row.offSeason ?? '미등록'} / {row.peakSeason ?? '미등록'}</td><td>{row.sourceVersion}</td></tr>)}</tbody></table></div> : <p>조건에 맞는 객실·요금 자료가 없습니다.</p>}
+          </> : null}
+        </section>
+        {!state.loading && !state.error && current && <div className="grid gap-4 lg:grid-cols-2">
+          <section className="place-evidence-block"><h3>이용기록 · {usageLabels[current.usage.state] ?? '확인 필요'}</h3>
+            <p className="place-evidence-note">{current.usage.message}</p>
+            {current.usage.total != null && <p className="my-3 text-sm">이용 기록 {current.usage.total}건{current.usage.hasMore ? ' · 최근 100건 표시' : ''}</p>}
+            {current.usage.rows?.map((row:any) => <article className="border-t border-slate-100 py-3 text-sm" key={row.id}><b>{row.lodgingNameSnapshot}</b><p>{row.checkInDate} ~ {row.checkOutDate} · {row.nights}박 · {row.roomCount}객실</p><p className="mt-1 text-slate-500">당시 1박 {row.pricePerNightKrw ?? '미등록'} KRW · 합계 {row.totalPriceKrw ?? '미등록'} KRW</p></article>)}
+          </section>
+          <section className="place-evidence-block"><h3>리뷰 · {current.reviews.state === 'UNINTEGRATED' ? '미연동' : current.reviews.state}</h3><p className="place-evidence-note">{current.reviews.message}</p></section>
+        </div>}
+      </> : <section className="place-evidence-block"><h3>연결 숙소 없음</h3><p>숙소와 연결하면 객실과 요금을 함께 확인할 수 있습니다.</p></section>}
+    </div>;
 }

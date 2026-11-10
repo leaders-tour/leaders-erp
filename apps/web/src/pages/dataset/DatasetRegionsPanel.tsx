@@ -357,15 +357,7 @@ export function DatasetRegionsPanel({
                   />
                   경로
                 </label>
-                <label className="inline-flex items-center gap-1.5 text-slate-400">
-                  <input
-                    type="checkbox"
-                    className={datasetTheme.checkbox}
-                    checked={false}
-                    onChange={() => onStub('현장 기록 레이어는 방문 판정 이후 연결합니다.')}
-                  />
-                  현장 기록
-                </label>
+
                 <label className="inline-flex items-center gap-1.5 text-slate-400">
                   <input
                     type="checkbox"

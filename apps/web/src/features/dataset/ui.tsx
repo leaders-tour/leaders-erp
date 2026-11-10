@@ -14,7 +14,7 @@ export function DatasetPageShell({ children }: { children: ReactNode }): JSX.Ele
 
 export function DatasetPageHeader({ breadcrumb, title, description, actions }: DatasetPageHeaderProps): JSX.Element {
   return (
-    <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <header data-dataset-header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="grid gap-1.5">
         <p className="text-xs font-medium text-[#8B83B8]">{breadcrumb}</p>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
@@ -106,6 +106,7 @@ export function DatasetButton({
 
   return (
     <button
+      data-dataset-button={variant}
       className={`inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-medium shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${variantClass} ${className}`}
       {...props}
     />
@@ -129,7 +130,7 @@ export function StubButton({
 }
 
 export function DatasetCard({ children, className = '' }: { children: ReactNode; className?: string }): JSX.Element {
-  return <div className={`overflow-hidden ${datasetTheme.card} ${className}`}>{children}</div>;
+  return <div data-dataset-card className={`overflow-hidden ${datasetTheme.card} ${className}`}>{children}</div>;
 }
 
 export function DatasetField({

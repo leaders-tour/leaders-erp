@@ -27,7 +27,7 @@ export class CatalogCommandService {
   }
   authorize(actor:CatalogResolvedActor,operation:string){
     if(actor.role==='OPS_STAFF')throw new DomainError('FORBIDDEN','카탈로그 변경 권한이 없습니다.');
-    if(['FIELD_JOB_CREATE','FIELD_PLACE_ROW','FIELD_ROUTE_ROW','COMPOSITION_CREATE_JOB','COMPOSITION_APPLY','CSV_CREATE_JOB','CSV_SOURCE_ROW','BULK_CREATE_JOB','BULK_SOURCE_ROW','TEMP_REVIEW','GPS_PRIMARY','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_MERGE','GPS_FOLLOWUP','LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
+    if(['FIELD_JOB_CREATE','FIELD_PLACE_ROW','FIELD_ROUTE_ROW','COMPOSITION_CREATE_JOB','COMPOSITION_APPLY','CSV_CREATE_JOB','CSV_SOURCE_ROW','BULK_CREATE_JOB','BULK_SOURCE_ROW','TEMP_REVIEW','GPS_PRIMARY','GPS_ROUTE_REPRESENTATIVE','GPS_POLICY_APPLY','GPS_IMPORT','GPS_POLICY_SAVE','GPS_POLICY_APPROVE','GPS_MERGE','GPS_FOLLOWUP','LIFECYCLE','POLICY','MIGRATE_SOURCE','MIGRATION_JOB','JOB_CREATE','JOB_RETRY'].includes(operation)&&!['ADMIN','SYSTEM'].includes(actor.role))throw new DomainError('FORBIDDEN','승인·상태·대량 관리에는 관리자 권한이 필요합니다.');
     if(!(catalogOperations as readonly string[]).includes(operation))throw new DomainError('VALIDATION_FAILED','지원하지 않는 카탈로그 명령입니다.');
   }
   async locked<T>(work:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{

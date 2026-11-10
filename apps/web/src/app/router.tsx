@@ -210,6 +210,10 @@ export const router = createBrowserRouter([
         element: <RequireStaffOrAbove><DatasetTelemetryWorkspacePage /></RequireStaffOrAbove>,
       },
       {
+        path: 'dataset/telemetry/routes',
+        element: <RequireStaffOrAbove><DatasetTelemetryWorkspacePage /></RequireStaffOrAbove>,
+      },
+      {
         path: 'dataset/places/visit-links',
         element: <RequireStaffOrAbove><DatasetVisitLinksPage /></RequireStaffOrAbove>,
       },

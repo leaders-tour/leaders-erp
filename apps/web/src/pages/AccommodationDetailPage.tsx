@@ -752,8 +752,8 @@ export function AccommodationDetailPage(): JSX.Element {
   };
 
   return (
-    <section className="mx-auto grid max-w-5xl gap-8">
-      {safeCatalogReturn?<aside className="rounded-xl border p-4"><button onClick={()=>navigate(safeCatalogReturn)}>장소의 조회 조건으로 복귀</button><p>전달된 조회 조건: {['date','season','roomId','currency','level','rateKind'].map(key=>`${key}: ${catalogParams.get(key)||'미지정'}`).join(' · ')}</p><p>이 화면은 관리 원본 전체입니다. 날짜별 요금 적용기간은 원본에 없어 확정하지 않습니다.</p></aside>:null}
+    <section className={`mx-auto grid max-w-5xl gap-8 ${safeCatalogReturn ? 'place-workspace place-accommodation' : ''}`}>
+      {safeCatalogReturn?<aside className="rounded-xl border p-4"><button onClick={()=>navigate(safeCatalogReturn)}>← 장소 목록으로</button><p>전달된 조회 조건: {[['date','날짜'],['season','시즌'],['roomId','객실'],['currency','통화'],['level','등급'],['rateKind','요금 종류']].map(([key,label])=>`${label}: ${{OFF:'비수기',PEAK:'성수기',PURCHASE:'매입',SALE:'판매'}[catalogParams.get(key!) as string] || catalogParams.get(key!) || '미지정'}`).join(' · ')}</p><p>이 화면은 관리 원본 전체입니다. 날짜별 요금 적용기간은 원본에 없어 확정하지 않습니다.</p></aside>:null}
       <input
         ref={coverImageInputRef}
         type="file"

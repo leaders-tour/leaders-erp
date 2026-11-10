@@ -4,6 +4,12 @@ export const TELEMETRY_PREVIEW = gql `query CatalogTelemetryPreview($input:JSON!
 export const TELEMETRY_IMPORT_PREVIEW = gql `query CatalogTelemetryImportPreview($input:JSON!){catalogTelemetryImportPreview(input:$input)}`;
 export const TELEMETRY_HISTORY = gql `query CatalogTelemetryHistory($input:JSON!){catalogTelemetryHistory(input:$input)}`;
 export const TELEMETRY_ESTIMATE = gql `query CatalogTelemetryEstimate($routeId:ID!,$filters:JSON){catalogTelemetryEstimate(routeId:$routeId,filters:$filters)}`;
+const ROUTE_REPRESENTATIVES = gql`query CatalogTelemetryRouteRepresentatives($routeIds: [ID!]!) {
+    catalogTelemetryRouteRepresentatives(routeIds: $routeIds)
+}`;
+export function useTelemetryRouteRepresentatives(routeIds: string[]) {
+    return useQuery(ROUTE_REPRESENTATIVES, { variables: { routeIds }, skip: !routeIds.length, fetchPolicy: 'network-only' });
+}
 export function useTelemetryWorkspace(filters: Record<string, unknown>) { return useQuery(TELEMETRY_WORKSPACE, { variables: { filters }, fetchPolicy: 'network-only' }); }
 export function useTelemetryPreview() { return useLazyQuery(TELEMETRY_PREVIEW, { fetchPolicy: 'network-only' }); }
 export function useTelemetryImportPreview() { return useLazyQuery(TELEMETRY_IMPORT_PREVIEW, { fetchPolicy: 'network-only' }); }

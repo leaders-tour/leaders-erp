@@ -3,7 +3,7 @@ import { CatalogPlaceService,currentPlaceValues } from './catalog-place.service'
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { analyzeTelemetryVisit, telemetryQuality, telemetryElapsed, telemetryStops, telemetryReplay, resolveTelemetryEstimate, telemetryReviewDraft, type TelemetryRawEvent, type TelemetryPlace, type TelemetryPolicy, type TelemetryRange, type TelemetryStop, type TelemetryMeasure } from '@tour/domain';
+import { analyzeTelemetryVisit, telemetryQuality, telemetryElapsed, telemetryStops, telemetryReplay, resolveTelemetryEstimate, telemetryReviewDraft, type TelemetryPoint, type TelemetryRawEvent, type TelemetryPlace, type TelemetryPolicy, type TelemetryRange, type TelemetryStop, type TelemetryMeasure } from '@tour/domain';
 import { DomainError } from '../../lib/errors';
 import { canonical, hash } from './catalog-version.service';
 import { CatalogPlacementService } from './catalog-placement.service';
@@ -17,6 +17,18 @@ const positive = finite.positive();
 export const telemetryPolicySchema = z.object({ requireDeviceIdentity: z.boolean(), defaultRadiusM: positive.nullable(), maxGapMinutes: positive, maxSpeedKmh: positive, maxAccuracyM: positive.nullable(), minSamples: z.number().int().min(2).max(100).nullable(), boundaryToleranceMinutes: finite.min(0).nullable(), maxRangeWidthMinutes: finite.min(0).nullable(), representative: z.enum(['NONE', 'MIDPOINT']), allowMissingAccuracy: z.boolean(), overlap: z.enum(['REVIEW', 'PREFER_CHILD']), recentWeight: positive.max(100).nullable(), recentDays: positive.nullable(), stopRadiusM: positive, stopMinMinutes: positive }).strict();
 const target = z.object({ id, expectedEvidence: z.number().int().min(0), expectedDecision: z.number().int().min(0) }).strict();
 const range = z.object({ min: finite, max: finite }).strict().refine(v => v.min <= v.max);
+const visitDecisionInput = target.extend({
+    policyVersion: z.number().int().positive(),
+    fields: z.object({
+        placeId: id.nullable().optional(), arrival: range.nullable().optional(),
+        departure: range.nullable().optional(), hold: z.boolean().optional(),
+        role: z.enum(['DEPARTURE', 'ARRIVAL', 'STAY', 'PASS']).nullable().optional(),
+        reasonCode: z.enum(['OVERLAPPING_PLACES', 'GPS_GAP', 'REVISIT', 'FIELD_CONFIRMATION', 'OTHER']).optional(),
+    }).strict(),
+    reset: z.array(z.enum(['placeId', 'arrival', 'departure', 'hold', 'role', 'reasonCode'])).max(6),
+    reason: z.string().min(1).max(500),
+}).strict();
+type VisitDecisionInput = z.infer<typeof visitDecisionInput>;
 const j = (value: unknown) => canonical(JSON.parse(JSON.stringify(value)));
 // Prisma/MySQL JSON may shorten the final binary-float digit (106.80199999999999 → 106.802).
 // Preserve stored/raw values; compare finite fractions at 15 significant digits. Safe integers
@@ -239,10 +251,11 @@ export class CatalogTelemetryService {
         const out = result({ rows, policyVersion: p.version, derivation: changed ? 'PENDING' : 'UNCHANGED' }, changed);
         return changed ? { ...out, _followup: { kind: 'REBUILD_TELEMETRY', payload: { targets: nextTargets, basisHash: h(await this.basis(nextTargets)) } } } : out;
     }
-    async decide(payload: Record<string, unknown>, actor: CatalogResolvedActor) {
-        const data = parse(z.object({ id, expectedEvidence: z.number().int().positive(), expectedDecision: z.number().int().min(0), policyVersion: z.number().int().positive(), fields: z.object({ placeId: id.nullable().optional(), arrival: range.nullable().optional(), departure: range.nullable().optional(), hold: z.boolean().optional() }).strict(), reset: z.array(z.enum(['placeId', 'arrival', 'departure', 'hold'])).max(4), reason: z.string().min(1).max(500) }).strict(), payload);
+    private async proposeVisitDecision(data: VisitDecisionInput, actor: CatalogResolvedActor) {
         const o = await this.occurrence(data.id);
         await this.accessContext(o.context, actor);
+        if (o.context && (o.context as any).supersededBy)
+            fail('GROUPED', '병합된 이전 발생은 판정하지 않습니다.');
         if (o.latestEvidence !== data.expectedEvidence || o.latestDecision !== data.expectedDecision)
             fail('CONFLICT', '근거/판정이 바뀌었습니다.');
         const manual = { ...(o.decision?.manual ?? {}) };
@@ -253,16 +266,54 @@ export class CatalogTelemetryService {
                 fail('VALIDATION_FAILED', '같은 필드를 지정하면서 해제할 수 없습니다.');
             if (key === 'placeId' && value && !await this.db.catalogContentSource.findUnique({ where: { kind_entityId: { kind: 'PLACE', entityId: value as string } } }))
                 fail('NOT_FOUND', '수동 연결할 장소가 없습니다.');
-            if (!manual[key] || h(manual[key].value) !== h(value))
+            if (!manual[key] || h(manual[key].value) !== h(value) || (key === 'reasonCode' && manual[key].reason !== data.reason))
                 manual[key] = { value, employeeId: actor.employeeId, reason: data.reason, at: new Date().toISOString(), evidenceGeneration: o.latestEvidence };
         }
         const p = await this.policy(data.policyVersion), proposal = await this.propose({ ...o, decision: { ...o.decision, manual } }, p, p.values);
+        return { o, proposal };
+    }
+
+    async visitDecisionPreview(payload: Record<string, unknown>, actor: CatalogResolvedActor) {
+        const input = parse(visitDecisionInput, payload);
+        const { o, proposal } = await this.proposeVisitDecision(input, actor);
+        const selected = Object.keys(input.fields).length || input.reset.length ? proposal : o.decision;
+        const impact = await this.visitMovementImpact(o, selected);
+        const followup = await this.db.catalogFollowup.findFirst({
+            where: {
+                kind: 'REBUILD_TELEMETRY',
+                command: {
+                    operation: 'GPS_DECIDE',
+                    AND: [
+                        { payload: { path: '$.id', equals: o.id } },
+                        { payload: { path: '$.expectedDecision', equals: o.latestDecision - 1 } },
+                    ],
+                },
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            select: { id: true, status: true },
+        });
+        const latestAttempt = followup?.status === 'PENDING' ? await this.db.catalogCommandRequest.findFirst({
+            where: { operation: 'GPS_FOLLOWUP', payload: { path: '$.taskId', equals: followup.id } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            select: { status: true },
+        }) : null;
+        const derivation = latestAttempt?.status === 'FAILED' ? 'FAILED' : followup?.status ?? null;
+        return { movements: impact.movements, derivation };
+    }
+
+    async decide(payload: Record<string, unknown>, actor: CatalogResolvedActor) {
+        const { o, proposal } = await this.proposeVisitDecision(parse(visitDecisionInput, payload), actor);
+        const topologyChanged = (o.decision?.placeId ?? null) !== proposal.placeId ||
+            h(o.decision?.arrival ?? null) !== h(proposal.arrival) ||
+            h(o.decision?.departure ?? null) !== h(proposal.departure);
+        const additionalPairKeys = topologyChanged ? (await this.visitMovementImpact(o, proposal)).additionalPairKeys : [];
         const changed = await this.writeDecision(o, proposal, actor);
-        if (changed)
-            await this.invalidate([o.id], 'MANUAL_DECISION');
+        if (changed) await this.invalidate([o.id], 'MANUAL_DECISION');
         const out = result({ id: o.id, decision: proposal, derivation: changed ? 'PENDING' : 'UNCHANGED' }, changed, undefined, o.decision);
         const targets = [{ id: o.id, expectedEvidence: o.latestEvidence, expectedDecision: o.latestDecision + (changed ? 1 : 0) }];
-        return changed ? { ...out, _followup: { kind: 'REBUILD_TELEMETRY', payload: { targets, basisHash: h(await this.basis(targets)) } } } : out;
+        return changed ? { ...out, _followup: { kind: 'REBUILD_TELEMETRY', payload: {
+            targets, basisHash: h(await this.basis(targets)), additionalPairKeys,
+        } } } : out;
     }
     private async segmentContent(from: any, to: any, old: any, policy: any) {
         const a = from.decision, b = to.decision;
@@ -292,54 +343,87 @@ export class CatalogTelemetryService {
         const moving = assessmentCurrent && !stops.some(v => v.reason === 'UNCLASSIFIED') && elapsed && separated && !stopReviewRequired && elapsed.min >= separated.minutes ? { min: elapsed.min - separated.minutes, max: elapsed.max - separated.minutes } : null;
         return { from: { id: from.id, evidence: from.latestEvidence, decision: from.latestDecision, placeId: a.placeId, placeFactHash: a.place?.factHash }, to: { id: to.id, evidence: to.latestEvidence, decision: to.latestDecision, placeId: b.placeId, placeFactHash: b.place?.factHash }, policyVersion: policy.version, scope: from.context, departure: a.departure, arrival: b.arrival, elapsed, moving, distanceKm: quality.reasons.length ? null : quality.distanceKm, autoIncludeTime: !!elapsed && policy.values.maxRangeWidthMinutes != null && elapsed.max - elapsed.min <= policy.values.maxRangeWidthMinutes && a.timeEligible && b.timeEligible && policy.status === 'APPROVED' && !a.manual.hold?.value && !b.manual.hold?.value, autoIncludeDistance: !quality.reasons.length && policy.status === 'APPROVED', quality, rawPath: selected, displayPath: selected.filter((_, i) => i % Math.max(1, Math.ceil(selected.length / 300)) === 0 || i === selected.length - 1), displaySimplified: selected.length > 300, replay: telemetryReplay(selected, policy.values), stops, stopAssessment: old?.stopAssessment ?? null, stopReviewRequired: stopReviewRequired || !assessmentCurrent || stops.some(v => v.reason === 'UNCLASSIFIED'), manual: old?.manual ?? {}, routeBinding: old?.routeBinding ?? null, invalidated: false, invalidationReason: null, timeBasisContract: { elapsedIncludesStops: true, movingDeductsConfirmedUnion: true, stopPolicyVersion: policy.version, separatedStopIds: moving ? separated?.stopIds ?? [] : [] } };
     }
-    async rebuild(ids: string[]) {
+    private movementPairs(occurrences: Awaited<ReturnType<CatalogTelemetryService['occurrence']>>[]) {
+        const groups = new Map<string, typeof occurrences>();
+        for (const o of occurrences) {
+            if ((o.context as any).supersededBy || !o.decision?.placeId || o.decision.evidenceGeneration !== o.latestEvidence || !o.decision.departure || !o.decision.arrival)
+                continue;
+            const scope = { ...(o.context as any) };
+            delete scope.primary;
+            delete scope.transport;
+            delete scope.grouping;
+            delete scope.members;
+            delete scope.retainedManual;
+            delete scope.manualOriginOccurrenceId;
+            delete scope.sourceDecisions;
+            if (!scope.memberScope && !scope.resourceScope) {
+                scope.sourceUsers = [...new Set((o.evidence.events as TelemetryRawEvent[]).map(e => e.sourceUserId).filter(Boolean))].sort();
+                if (!scope.sourceUsers.length)
+                    continue;
+            }
+            const key = h(scope);
+            groups.set(key, [...(groups.get(key) ?? []), o]);
+        }
+        const pairs = new Map<string, { from: typeof occurrences[number]; to: typeof occurrences[number] }>();
+        for (const group of groups.values()) {
+            group.sort((a, b) => a.decision.arrival.min - b.decision.arrival.min || a.id.localeCompare(b.id));
+            for (let i = 1; i < group.length; i++) {
+                const from = group[i - 1]!, to = group[i]!;
+                if (from.decision.placeId !== to.decision.placeId) pairs.set(h([from.id, to.id]), { from, to });
+            }
+        }
+        return pairs;
+    }
+
+    private async visitMovementImpact(o: Awaited<ReturnType<CatalogTelemetryService['occurrence']>>, proposal: any) {
+        const source = await this.db.catalogTelemetryOccurrence.findMany({ where: { projectId: o.projectId }, select: { id: true } });
+        const occurrences = [];
+        for (const row of source) occurrences.push(row.id === o.id ? o : await this.occurrence(row.id));
+        const before = this.movementPairs(occurrences);
+        const after = this.movementPairs(occurrences.map(row => row.id === o.id ? { ...row, decision: proposal } : row));
+        const additionalPairKeys: string[] = [];
+        const movements = [];
+        for (const [key, pair] of before) {
+            if (!after.has(key)) movements.push(this.movementPreview(pair, 'REMOVED'));
+        }
+        for (const [key, pair] of after) {
+            const touchesVisit = pair.from.id === o.id || pair.to.id === o.id;
+            if (before.has(key) && !touchesVisit) continue;
+            if (!touchesVisit) additionalPairKeys.push(key);
+            movements.push(this.movementPreview(pair, before.has(key) ? 'RECHECKED' : 'ADDED'));
+        }
+        return { movements, additionalPairKeys };
+    }
+
+    private movementPreview({ from, to }: { from: Awaited<ReturnType<CatalogTelemetryService['occurrence']>>; to: Awaited<ReturnType<CatalogTelemetryService['occurrence']>> }, change: string) {
+        const departure = from.decision.departure, arrival = to.decision.arrival;
+        return {
+            fromId: from.id, toId: to.id, fromPlaceId: from.decision.placeId, toPlaceId: to.decision.placeId,
+            departure, arrival, elapsed: telemetryElapsed(departure, arrival), change,
+            held: !!(from.decision.manual?.hold?.value || to.decision.manual?.hold?.value),
+        };
+    }
+
+    async rebuild(ids: string[], additionalPairKeys: string[] = []) {
         const selected = await this.db.catalogTelemetryOccurrence.findMany({ where: { id: { in: ids } } });
         const projects = [...new Set(selected.map(r => r.projectId))];
         for (const projectId of projects) {
             const source = await this.db.catalogTelemetryOccurrence.findMany({ where: { projectId } });
-            const groups = new Map<string, any[]>();
-            for (const row of source) {
-                const o = await this.occurrence(row.id);
-                if ((o.context as any).supersededBy || !o.decision?.placeId || o.decision.evidenceGeneration !== o.latestEvidence || !o.decision.departure || !o.decision.arrival)
-                    continue;
-                const scope = { ...(o.context as any) };
-                delete scope.primary;
-                delete scope.transport;
-                delete scope.grouping;
-                delete scope.members;
-                delete scope.retainedManual;
-                delete scope.manualOriginOccurrenceId;
-                delete scope.sourceDecisions;
-                if (!scope.memberScope && !scope.resourceScope) {
-                    scope.sourceUsers = [...new Set((o.evidence.events as TelemetryRawEvent[]).map(e => e.sourceUserId).filter(Boolean))].sort();
-                    if (!scope.sourceUsers.length)
-                        continue;
-                }
-                const key = h(scope);
-                groups.set(key, [...(groups.get(key) ?? []), o]);
-            }
-            const validPairs = new Set<string>();
-            for (const occurrences of groups.values()) {
-                occurrences.sort((a, b) => a.decision.arrival.min - b.decision.arrival.min || a.id.localeCompare(b.id));
-                for (let i = 1; i < occurrences.length; i++) {
-                    const from = occurrences[i - 1], to = occurrences[i];
-                    if (from.decision.placeId === to.decision.placeId)
-                        continue;
-                    const key = h([from.id, to.id]);
-                    validPairs.add(key);
-                    if (!ids.includes(from.id) && !ids.includes(to.id))
-                        continue;
-                    let segment = await this.db.catalogTelemetrySegment.findUnique({ where: { pairKey: key } });
-                    if (!segment)
-                        segment = await this.db.catalogTelemetrySegment.create({ data: { pairKey: key, fromOccurrenceId: from.id, toOccurrenceId: to.id } });
-                    const old = segment.latestRevision ? checked(await this.db.catalogTelemetrySegmentVersion.findUnique({ where: { segmentId_number: { segmentId: segment.id, number: segment.latestRevision } } })) : null;
-                    const policy = await this.policy(to.decision.policyVersion);
-                    await this.segmentWrite(segment, await this.segmentContent(from, to, old, policy));
-                }
+            const occurrences = [];
+            for (const row of source) occurrences.push(await this.occurrence(row.id));
+            const pairs = this.movementPairs(occurrences);
+            for (const [key, { from, to }] of pairs) {
+                if (!ids.includes(from.id) && !ids.includes(to.id) && !additionalPairKeys.includes(key)) continue;
+                let segment = await this.db.catalogTelemetrySegment.findUnique({ where: { pairKey: key } });
+                if (!segment)
+                    segment = await this.db.catalogTelemetrySegment.create({ data: { pairKey: key, fromOccurrenceId: from.id, toOccurrenceId: to.id } });
+                const old = segment.latestRevision ? checked(await this.db.catalogTelemetrySegmentVersion.findUnique({ where: { segmentId_number: { segmentId: segment.id, number: segment.latestRevision } } })) : null;
+                const policy = await this.policy(to.decision.policyVersion);
+                await this.segmentWrite(segment, await this.segmentContent(from, to, old, policy));
             }
             const oldSegments = await this.db.catalogTelemetrySegment.findMany({ where: { OR: [{ fromOccurrenceId: { in: source.map(r => r.id) } }, { toOccurrenceId: { in: source.map(r => r.id) } }] } });
             for (const segment of oldSegments)
-                if (!validPairs.has(segment.pairKey) && segment.latestRevision) {
+                if (!pairs.has(segment.pairKey) && segment.latestRevision) {
                     const c = checked(await this.db.catalogTelemetrySegmentVersion.findUnique({ where: { segmentId_number: { segmentId: segment.id, number: segment.latestRevision } } }));
                     await this.segmentWrite(segment, { ...c, invalidated: true, invalidationReason: 'ADJACENCY_CHANGED' });
                 }
@@ -402,6 +486,81 @@ export class CatalogTelemetryService {
         const changed = await this.segmentWrite(segment, content);
         return result({ segmentId: segment.id, content }, changed, undefined, current.content);
     }
+    private isRouteLine(segment: Awaited<ReturnType<CatalogTelemetryService['effective']>>, routeId: string) {
+        const content = segment.content;
+        return !segment.needsReview && content.routeBinding?.routeId === routeId &&
+            content.routeBinding.direction === 'FORWARD' && !content.manual.lineExcluded?.value &&
+            !content.quality?.reasons?.length && (content.rawPath?.length ?? 0) > 1;
+    }
+
+    async routeRepresentatives(input: unknown, actor: CatalogResolvedActor) {
+        const routeIds = parse(z.array(id).max(100), input);
+        if (!routeIds.length) return {};
+        const sources = await this.db.catalogContentSource.findMany({
+            where: { kind: 'ROUTE', entityId: { in: routeIds } },
+            include: { currentVersion: true },
+        });
+        const rows = await this.db.catalogTelemetrySegment.findMany({
+            include: { versions: { orderBy: { number: 'desc' }, take: 1 } },
+        });
+        type Line = { id: string; revision: number; at: number; points: TelemetryPoint[] };
+        const candidates = new Map<string, Line[]>();
+        for (const { versions, ...row } of rows) {
+            const content = versions[0]?.content as any;
+            const routeId = content?.routeBinding?.routeId;
+            if (!routeIds.includes(routeId) || content.routeBinding.direction !== 'FORWARD') continue;
+            try {
+                await this.accessContext(content.scope, actor);
+            } catch (error) {
+                if (error instanceof DomainError && ['NOT_FOUND', 'FORBIDDEN'].includes(error.code)) continue;
+                throw error;
+            }
+            const segment = await this.effective(row);
+            if (!this.isRouteLine(segment, routeId)) continue;
+            const lines = candidates.get(routeId) ?? [];
+            lines.push({ id: row.id, revision: row.latestRevision, at: segment.content.departure.min, points: segment.content.rawPath });
+            candidates.set(routeId, lines);
+        }
+        return Object.fromEntries(sources.map(source => {
+            const saved = (source.currentVersion?.content as any)?.representativeRecord;
+            const lines = candidates.get(source.entityId) ?? [];
+            const line = saved ? lines.find(item => item.id === saved.id && h(item.points) === saved.pathHash) :
+                lines.length === 1 ? lines[0] : undefined;
+            const state = saved ? line ? 'MANUAL' : 'UNAVAILABLE' : line ? 'AUTO' : lines.length ? 'UNSET' : 'EMPTY';
+            return [source.entityId, { state, line: line ?? null }];
+        }));
+    }
+
+    async saveRouteRepresentative(payload: Record<string, unknown>, actor: CatalogResolvedActor) {
+        const data = parse(z.object({
+            kind: z.literal('ROUTE'), entityId: id, expectedVersion: z.number().int().positive(),
+            record: z.object({ id, revision: z.number().int().positive() }).strict().nullable(),
+            reason: z.string().trim().min(1).max(500),
+        }).strict(), payload);
+        const source = await this.db.catalogContentSource.findUnique({
+            where: { kind_entityId: { kind: 'ROUTE', entityId: data.entityId } },
+            include: { currentVersion: true },
+        });
+        if (!source?.currentVersion) fail('NOT_FOUND', '경로를 찾을 수 없습니다.');
+        const before = (source!.currentVersion!.content as any).representativeRecord ?? null;
+        let representativeRecord = null;
+        if (data.record) {
+            const row = await this.db.catalogTelemetrySegment.findUnique({ where: { id: data.record.id } });
+            if (!row || row.latestRevision !== data.record.revision)
+                fail('CONFLICT', '이동 기록이 바뀌었습니다. 다시 확인해주세요.');
+            const segment = await this.effective(row);
+            await this.accessContext(segment.content.scope, actor);
+            if (!this.isRouteLine(segment, data.entityId))
+                fail('REVIEW_REQUIRED', '이 경로에서 비교할 수 있는 정방향 GPS 기록을 선택해주세요.');
+            representativeRecord = { ...data.record, pathHash: h(segment.content.rawPath) };
+        }
+        const saved = await new CatalogPlacementService(this.db).write({
+            kind: data.kind, entityId: data.entityId, expectedVersionNumber: data.expectedVersion,
+            reason: data.reason, placements: [],
+        }, { representativeRecord }, 'TELEMETRY_ROUTE_REPRESENTATIVE');
+        return result({ representativeRecord }, saved!.currentVersionNumber !== data.expectedVersion, undefined, before);
+    }
+
     async routeProfile(payload: Record<string, unknown>) { const data = parse(z.object({ routeId: id, expectedVersion: z.number().int().positive(), values: z.object({ vehicle: z.string().max(80).nullable(), variant: z.string().max(80).nullable(), timeBasis: z.enum(['ELAPSED', 'MOVING']), allowReverse: z.boolean(), manualTime: finite.min(0).nullable(), manualDistance: finite.min(0).nullable(), mode: z.enum(['AUTO', 'MANUAL']), bufferMinutes: finite.min(0).max(1440) }).strict(), reason: z.string().min(1).max(500) }).strict(), payload); const source = await this.db.catalogContentSource.findUnique({ where: { kind_entityId: { kind: 'ROUTE', entityId: data.routeId } } }); if (!source)
         fail('NOT_FOUND', '고정 경로 원본을 먼저 등록해주세요.'); const saved = await new CatalogPlacementService(this.db).write({ kind: 'ROUTE', entityId: data.routeId, expectedVersionNumber: data.expectedVersion, reason: data.reason, placements: [] }, { telemetryProfile: data.values }, 'TELEMETRY_ROUTE_PROFILE'); const changed = saved!.currentVersionNumber !== source.currentVersionNumber; return { ...result({ source: saved }, changed), ...(changed ? { _followup: { kind: 'REBUILD_DERIVATIONS', payload: { kind: 'ROUTE', entityId: data.routeId } } } : {}) }; }
     async bindRoute(payload: Record<string, unknown>, actor: CatalogResolvedActor) { const segment = await this.db.catalogTelemetrySegment.findUnique({ where: { id: String(payload.segmentId) } }); if (!segment || segment.latestRevision !== payload.expectedRevision)
@@ -529,7 +688,7 @@ export class CatalogTelemetryService {
             await this.accessContext(o.context, actor);
         if (o.latestEvidence !== t.expectedEvidence || o.latestDecision !== t.expectedDecision || o.decision?.evidenceGeneration !== o.latestEvidence)
             fail('REVIEW_REQUIRED', '최신 근거에 대한 판정을 먼저 채택해주세요.');
-    } const before = await this.db.catalogTelemetrySegment.findMany({ select: { id: true, latestRevision: true }, orderBy: { id: 'asc' } }); await this.rebuild(targets.map(t => t.id)); const after = await this.db.catalogTelemetrySegment.findMany({ select: { id: true, latestRevision: true }, orderBy: { id: 'asc' } }); const changed = h(before) !== h(after); return result({ targets, derivation: changed ? 'SUCCEEDED' : 'UNCHANGED' }, changed); }
+    } const before = await this.db.catalogTelemetrySegment.findMany({ select: { id: true, latestRevision: true }, orderBy: { id: 'asc' } }); await this.rebuild(targets.map(t => t.id), actor ? [] : parse(z.array(z.string().length(64)).max(100), payload.additionalPairKeys ?? [])); const after = await this.db.catalogTelemetrySegment.findMany({ select: { id: true, latestRevision: true }, orderBy: { id: 'asc' } }); const changed = h(before) !== h(after); return result({ targets, derivation: changed ? 'SUCCEEDED' : 'UNCHANGED' }, changed); }
     async followup(payload: Record<string, unknown>) {
         const pending = await this.db.catalogFollowup.findMany({ where: { ...(typeof payload.taskId === 'string' ? { id: payload.taskId } : {}), status: { in: ['PENDING', 'REVIEW_REQUIRED'] } }, take: 100 });
         let changed = false;
@@ -690,6 +849,7 @@ export class CatalogTelemetryService {
         case 'GPS_DECIDE': return this.decide(payload, actor);
         case 'GPS_SEGMENT_EDIT': return this.segmentEdit(payload, actor);
         case 'GPS_STOPS_SAVE': return this.segmentEdit(payload, actor, true);
+        case 'GPS_ROUTE_REPRESENTATIVE': return this.saveRouteRepresentative(payload, actor);
         case 'GPS_ROUTE_PROFILE': return this.routeProfile(payload);
         case 'GPS_ROUTE_BIND': return this.bindRoute(payload, actor);
         case 'GPS_MERGE': return this.merge(payload, actor);

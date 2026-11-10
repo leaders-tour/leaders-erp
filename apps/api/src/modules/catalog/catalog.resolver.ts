@@ -98,6 +98,10 @@ export const catalogResolver = {
     catalogTelemetryHistory:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).history(args.input,actor);},
     catalogTelemetryImportPreview:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).importPreview(args.input,actor);},
     catalogTelemetryWorkspace:async(_p:unknown,args:{filters:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).workspace(args.filters??{},actor);},
+    catalogTelemetryVisitDecisionPreview: async (_: unknown, args: { input: Record<string, unknown> }, ctx: AppContext) => {
+        const actor = await new CatalogCommandService(ctx.prisma, { employeeId: requireStaffOrAbove(ctx).id }).resolvedActor();
+        return new CatalogTelemetryService(ctx.prisma).visitDecisionPreview(args.input, actor);
+    },
     catalogTelemetryPreview:async(_p:unknown,args:{input:Record<string,unknown>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).preview(args.input,actor);},
     catalogBlockLegacyPreview:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return previewLegacyBlock(ctx.prisma,args.input);},
     catalogJourneyMovementOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();const {journeyMovementOptions}=await import('./catalog-journey-movement.service');return journeyMovementOptions(ctx.prisma,args.input,actor);},
@@ -106,6 +110,10 @@ export const catalogResolver = {
     catalogJourneyWorkspace:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return journeyWorkspace(ctx.prisma,args.input);},
     catalogBlockAnalysis:(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return blockAnalysis(ctx.prisma,args.input);},
     catalogBlockMovementOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return blockMovementOptions(ctx.prisma,args.input,actor);},
+    catalogTelemetryRouteRepresentatives: async (_: unknown, args: { routeIds: string[] }, ctx: AppContext) => {
+        const actor = await new CatalogCommandService(ctx.prisma, { employeeId: requireStaffOrAbove(ctx).id }).resolvedActor();
+        return new CatalogTelemetryService(ctx.prisma).routeRepresentatives(args.routeIds, actor);
+    },
     catalogTelemetryEstimate:async(_p:unknown,args:{routeId:string;filters?:Record<string,string>},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return new CatalogTelemetryService(ctx.prisma).estimate(args.routeId,actor,args.filters??{});},
     catalogElementValueAnalysis:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{requireStaffOrAbove(ctx);return elementValueAnalysis(ctx.prisma,args.input);},
     catalogElementLookups:async(_p:unknown,_a:unknown,ctx:AppContext)=>{requireStaffOrAbove(ctx);return new CatalogElementService(ctx.prisma).lookups();},
