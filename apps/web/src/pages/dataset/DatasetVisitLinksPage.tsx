@@ -216,10 +216,10 @@ export function DatasetVisitLinksPage(): JSX.Element {
       <section className="grid gap-5">
         <DatasetPageHeader
           breadcrumb="일정 데이터 관리 / 장소 · 지역 · 경로 / 방문 연결"
-          title="방문-장소 연결"
+          title="이전 연결 내역"
           description="GPS 방문을 등록된 장소에 붙입니다. 반경 안 후보를 제시하며 체류·통과 근거를 확인한 뒤 연결을 확정합니다. 사람이 확정한 연결은 다시 분석해도 유지됩니다."
           actions={
-            <>
+            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry?screen=visits">← 방문 장소 확인</Link>
               <Link
                 className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`}
                 to="/dataset/places"

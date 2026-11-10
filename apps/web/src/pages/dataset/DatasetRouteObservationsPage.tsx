@@ -137,10 +137,10 @@ export function DatasetRouteObservationsPage(): JSX.Element {
       <section className="grid gap-5">
         <DatasetPageHeader
           breadcrumb="일정 데이터 관리 / 장소 · 지역 · 경로 / 경로 분석"
-          title="경로 분석"
+          title="이전 경로 분석"
           description="확정된 방문 사이 이동 1회를 모읍니다. 같은 출발→도착은 경로 하나에 붙고, 경로 목록의 거리·시간은 실측 중앙값을 우선합니다."
           actions={
-            <><BulkLink kind="ROUTE"/>
+            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry/routes">← 이동 기록 찾기</Link><BulkLink kind="ROUTE"/>
               <Link
                 className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`}
                 to="/dataset/places"

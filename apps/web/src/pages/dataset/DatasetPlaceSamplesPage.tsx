@@ -379,10 +379,10 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
       <section className="grid gap-5">
         <DatasetPageHeader
           breadcrumb="일정 데이터 관리 / 장소 · 지역 · 경로 / 표본으로 장소 만들기"
-          title="여러 프로젝트 표본으로 장소 만들기"
+          title="GPS로 새 장소 등록"
           description="여러 팀의 방문 핀을 같은 위치로 묶고, 대표 좌표·반경을 만든 뒤 새 장소를 등록하거나 이미 있는 장소를 보정합니다. 경로는 만들지 않습니다."
           actions={
-            <>
+            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry?screen=visits">← 방문 장소 확인</Link>
               <Link
                 className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`}
                 to="/dataset/places"

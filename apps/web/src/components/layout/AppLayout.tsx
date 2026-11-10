@@ -12,6 +12,7 @@ interface NavChild {
 type NavIcon = ComponentType<{ className?: string }>;
 
 interface NavItem {
+  catalogGroup?: boolean;
   path: string;
   search?: string;
   label: string;
@@ -239,18 +240,19 @@ const baseNavItems: NavItem[] = [
     ],
   },
   {
-    path: '/dataset/places',
-    label: '장소 · 지역 · 경로',
-    icon: DatasetIcon,
-    section: '일정 데이터 관리',
-    sectionBadge: '신규',
+    path: '/dataset/places', search: 'tab=places', label: '장소·지역', icon: DatasetIcon,
+    section: '일정 데이터 관리', catalogGroup: true,
     children: [
-      { path: '/dataset/places', label: '장소 목록' },
-      { path: '/dataset/places/from-samples', label: '표본으로 장소 만들기' },
-      { path: '/dataset/telemetry', label: '장소 방문·이동 연결' },
-      { path: '/dataset/places/visit-links', label: '이전 방문 연결 조회' },
+      { path: '/dataset/places?tab=places', label: '장소 목록' },
+      { path: '/dataset/places?tab=regions', label: '지역·권역' },
+    ],
+  },
+  {
+    path: '/dataset/telemetry', search: 'screen=visits', label: '방문·이동 기록', icon: TourListIcon,
+    section: '일정 데이터 관리', catalogGroup: true,
+    children: [
+      { path: '/dataset/telemetry?screen=visits', label: '방문 장소 확인' },
       { path: '/dataset/telemetry/routes', label: '이동 기록 찾기' },
-      { path: '/dataset/places/route-observations', label: '경로 분석' },
     ],
   },
   {
@@ -455,7 +457,22 @@ export function AppLayout(): JSX.Element {
           : undefined;
   const isCompactSidebar = isSidebarCollapsed;
 
+  const catalogActivePath = (() => {
+    const path = location.pathname;
+    const params = new URLSearchParams(location.search);
+    if (path.startsWith('/dataset/telemetry')) {
+      const screen = params.get('screen');
+      return (screen ? screen === 'routes' : path.endsWith('/routes'))
+        ? '/dataset/telemetry/routes' : '/dataset/telemetry?screen=visits';
+    }
+    if (path === '/dataset/places/visit-links' || path === '/dataset/places/from-samples' || path === '/dataset/places/from-project') return '/dataset/telemetry?screen=visits';
+    if (path === '/dataset/places/route-observations' || path.startsWith('/dataset/places/routes/')) return '/dataset/telemetry/routes';
+    if (path === '/dataset/places' && params.get('tab') === 'regions') return '/dataset/places?tab=regions';
+    if (path.startsWith('/dataset/places')) return '/dataset/places?tab=places';
+    return null;
+  })();
   const isNavItemActive = (item: NavItem): boolean => {
+    if (item.catalogGroup) return !!item.children?.some(child => child.path === catalogActivePath);
     const { path, search, children } = item;
     if (!matchesPath(path)) {
       if (!children || children.length === 0) return false;
@@ -491,6 +508,7 @@ export function AppLayout(): JSX.Element {
   };
 
   const getActiveChildPath = (children: NavChild[]): string | null => {
+    if (children.some(child => child.path === catalogActivePath)) return catalogActivePath;
     const matchedChildren = children
       .filter((child) => matchesPath(child.path))
       .sort((left, right) => right.path.length - left.path.length);
@@ -680,6 +698,8 @@ export function AppLayout(): JSX.Element {
                       <Link to={linkTarget} title={item.label} aria-label={item.label} className={compactItemClassName}>
                         <ItemIcon className="h-5 w-5 flex-none" />
                       </Link>
+                    ) : item.catalogGroup ? (
+                      <p className="px-3 pt-3 pb-1 text-xs font-semibold text-slate-500">{item.label}</p>
                     ) : item.children && item.children.length > 0 ? (
                       <button
                         type="button"
@@ -706,7 +726,7 @@ export function AppLayout(): JSX.Element {
                       </Link>
                     )}
 
-                    {!isCompactSidebar && item.children && item.children.length > 0 && openNavPath === item.path ? (
+                    {!isCompactSidebar && item.children && item.children.length > 0 && (item.catalogGroup || openNavPath === item.path) ? (
                       <ul className="space-y-1 pl-3">
                         {item.children.map((child) => {
                           const childActive = activeChildPath === child.path;
@@ -715,9 +735,10 @@ export function AppLayout(): JSX.Element {
                             <li key={child.path}>
                               <Link
                                 to={child.path}
+                                aria-current={childActive ? 'page' : undefined}
                                 className={`block rounded-lg px-3 py-1.5 text-sm transition-colors ${
                                   childActive
-                                    ? 'bg-slate-200 font-medium text-slate-900'
+                                    ? (item.catalogGroup ? 'bg-violet-100 font-semibold text-violet-800' : 'bg-slate-200 font-medium text-slate-900')
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                                 }`}
                               >
@@ -751,6 +772,7 @@ export function AppLayout(): JSX.Element {
           </div>
           <nav className="flex gap-2 overflow-x-auto pb-1">
             {navItems.map((item) => {
+              if (item.catalogGroup) return item.children?.map(child => <Link key={child.path} to={child.path} aria-current={catalogActivePath === child.path ? 'page' : undefined} className={'inline-flex items-center whitespace-nowrap rounded-xl border px-3 py-1.5 text-sm ' + (catalogActivePath === child.path ? 'border-violet-200 bg-violet-100 font-semibold text-violet-800' : 'border-slate-200 text-slate-600')}>{child.label}</Link>);
               const itemActive = isNavItemActive(item);
               const ItemIcon = item.icon;
               const linkTarget = item.search ? `${item.path}?${item.search}` : item.path;
