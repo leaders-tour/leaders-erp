@@ -1,0 +1,32 @@
+name: Request CloudType production deployment
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: cloudtype-production
+  cancel-in-progress: false
+
+jobs:
+  request-deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [leaders-erp, leaders-erp-daemon]
+    steps:
+      - name: Request deployment of ${{ matrix.app }}
+        env:
+          CLOUDTYPE_TOKEN: ${{ secrets.CLOUDTYPE_TOKEN }}
+          APP: ${{ matrix.app }}
+        run: |
+          : "${CLOUDTYPE_TOKEN:?Missing CLOUDTYPE_TOKEN repository secret}"
+          jq -n --arg app "$APP" '{project: "leaders-erp/leaders-erp", stage: "main", app: $app}' |
+            curl --silent --show-error --fail --max-time 60 --output /dev/null \
+              --header "Authorization: Bearer $CLOUDTYPE_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data-binary @- https://api.cloudtype.io/webhooks/deploy
