@@ -1,0 +1,23 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>T06-02 · 반영안 검토 디자인</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f8fb;color:#202b42;font:15px/1.6 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:40px 20px}header,section,aside{background:white;border:1px solid #dce2ec;border-radius:12px;padding:22px}header{margin:12px 0 18px}h1,h2,p{margin:0}h1{font-size:25px}h2{font-size:17px}small,nav{color:#576780}article{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:16px;align-items:start}button,textarea{font:inherit}button{cursor:pointer;border:1px solid #c7cedb;border-radius:7px;padding:9px 14px;background:white;color:inherit}button.primary{background:#5145bf;color:white;border-color:transparent;width:100%;margin-top:12px}button:disabled{opacity:.5;cursor:default}textarea{width:100%;border:1px solid #bcc6d6;border-radius:6px;padding:8px}summary,label{cursor:pointer}summary{padding:12px 0}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e2e6ee}.value{color:#4938a3}small{display:block}fieldset{border:0;padding:0;margin:12px 0}legend{font-weight:650}label{display:block;padding:5px 0}output{display:block;color:#42339a;margin-top:8px}[hidden]{display:none}@media(max-width:700px){article{grid-template-columns:1fr}main{padding:16px 10px}header,section,aside{padding:16px}}
+</style><main><nav>T06-02 · 디자인 시안</nav><header><small>원본 변경 반영</small><h1 id="title">일정에 반영할 값 선택</h1><p>낙타 체험 · 원본 v3</p></header><article><section><div class="row"><h2>반복 낙타 세트</h2><span id="version">현재 v5</span></div><small>낙타 체험 · 두 번째 배치</small><div id="edit"><fieldset><legend>소요시간</legend><label><input type="radio" name="duration" checked value="45"> 새 원본 값 사용 · 45분</label><label><input type="radio" name="duration" value="40"> 현재 적용값 유지 · 40분</label></fieldset></div><div id="review" hidden><div class="row">소요시간<strong class="value">40분 → 45분</strong></div></div><div class="row">세트 전체 시간<strong class="value" id="total">130분 → 135분</strong></div><div class="row">고객 안내<span>기존 문구 유지</span></div><details><summary>계산 근거</summary><p id="basis">두 번째 배치가 5분 늘어납니다. 나머지 배치의 시간은 같습니다.</p></details></section><aside><h2 id="asideTitle">반영할 일정</h2><p id="summary">반복 낙타 세트 1곳</p><div id="reason" hidden><label for="memo">변경 사유 (필수)</label><textarea id="memo" rows="2"></textarea></div><button class="primary" id="next">저장 전 확인</button><button id="back" hidden>선택 수정</button><output aria-live="polite" id="status"></output></aside></article></main>
+<script>
+const el=id=>document.getElementById(id);
+let reviewing=false;
+function update(){
+ const changed=document.querySelector('input:checked').value==='45';
+ el('edit').hidden=reviewing;el('review').hidden=!reviewing;el('back').hidden=!reviewing;el('reason').hidden=!reviewing;
+ el('title').textContent=reviewing?'저장 전 변경 확인':'일정에 반영할 값 선택';
+ el('asideTitle').textContent=reviewing?'일정 1곳 저장':'반영할 일정';
+ el('version').textContent=reviewing?'v5 → v6 예정':'현재 v5';
+ el('total').textContent=changed?'130분 → 135분':'130분 유지';
+ el('summary').textContent=changed?'반복 낙타 세트 1곳':'변경할 일정 없음';
+ el('basis').textContent=changed?'두 번째 배치가 5분 늘어납니다. 나머지 배치의 시간은 같습니다.':'현재 적용값 40분을 유지합니다.';
+ el('next').textContent=reviewing?'저장 동작 확인 (예시)':'저장 전 확인';
+ el('next').disabled=!changed||(reviewing&&!el('memo').value.trim());
+}
+document.addEventListener('input',()=>{el('status').textContent='';update()});
+el('next').onclick=()=>{if(reviewing){el('status').textContent='시안 확인 완료 · 실제 저장 없음';return}reviewing=true;update();el('memo').focus()};
+el('back').onclick=()=>{reviewing=false;el('status').textContent='';update();document.querySelector('input:checked').focus()};
+</script></html>
