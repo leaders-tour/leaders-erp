@@ -54,7 +54,7 @@ export async function verifyP04OperatorBrowser(page: any, db: any, fixture: any,
     }
     await input('판정 반경', '36');
     await page.waitForSelector('.op-rule-results', { hidden: true });
-    assert.equal(await page.$eval('.op-rule-save button:last-child', (button: HTMLButtonElement) => button.disabled), true);
+    assert.equal(await page.$('.op-rule-save button'), null);
     await input('판정 반경', '35');
     await click('변경 미리 분석');
     await page.waitForSelector(`[data-comparison-id="${fixture.a}"] input:not(:disabled)`);

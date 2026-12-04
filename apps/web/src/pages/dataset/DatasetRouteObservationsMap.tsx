@@ -1,16 +1,15 @@
+import { ErpMap } from '../../components/ErpMap';
 import type { ObservationSegmentKind } from '@tour/domain';
-import { GoogleMap, MarkerF, PolylineF } from '@react-google-maps/api';
+import { MarkerF, PolylineF } from '@react-google-maps/api';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogRouteObservationStatus } from '../../features/dataset/labels';
-import { DEFAULT_GOOGLE_MAP_TYPE_ID, useGoogleMapsLoader } from '../../lib/google-maps-loader';
+import { useGoogleMapsLoader } from '../../lib/google-maps-loader';
 
 const DEFAULT_CENTER = { lat: 47.4, lng: 103.7 };
 const CONTAINER_STYLE = { width: '100%', height: '100%' };
 const SELECT_ZOOM = 16;
 const MAP_OPTIONS: google.maps.MapOptions = {
-  mapTypeId: 'hybrid',
   streetViewControl: false,
-  mapTypeControl: false,
   fullscreenControl: false,
   clickableIcons: false,
 };
@@ -161,11 +160,10 @@ function DatasetRouteObservationsMapView({
   }
 
   return (
-    <GoogleMap
+    <ErpMap
       mapContainerStyle={CONTAINER_STYLE}
       center={DEFAULT_CENTER}
       zoom={7}
-      mapTypeId={DEFAULT_GOOGLE_MAP_TYPE_ID}
       onLoad={(loaded) => {
         mapRef.current = loaded;
         setMap(loaded);
@@ -232,7 +230,7 @@ function DatasetRouteObservationsMapView({
           zIndex={50}
         />
       ) : null}
-    </GoogleMap>
+    </ErpMap>
   );
 }
 

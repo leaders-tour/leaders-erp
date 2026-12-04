@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import { Input } from '@tour/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -742,7 +743,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                     : '목적지나 다른 장소 아래의 지점을 등록합니다. 숙소 원본은 숙소·식당 유형에서만 연결합니다.'}
             </p>
           </div>
-          <DatasetButton type="button" variant="outline" onClick={leaveToList}>
+          <DatasetButton data-page-back type="button" variant="outline" onClick={leaveToList}>
             목록으로
           </DatasetButton>
         </header>
@@ -791,7 +792,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                 </DatasetField>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <DatasetField label="장소 유형">
-                    <select
+                    <AppSelect
                       className={datasetControlClass}
                       value={placeType}
                       onChange={(event) => {
@@ -808,7 +809,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                           {PLACE_TYPE_LABEL[value]}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </DatasetField>
                   {isOther ? (
                     <DatasetField label="기타 유형">
@@ -822,10 +823,10 @@ export function DatasetPlaceFormPage(): JSX.Element {
                     </DatasetField>
                   ) : null}
                   <DatasetField label="사용 상태">
-                    <select className={datasetControlClass} value={status} onChange={(event) => setStatus(event.target.value as CatalogUsageStatus)}>
+                    <AppSelect className={datasetControlClass} value={status} onChange={(event) => setStatus(event.target.value as CatalogUsageStatus)}>
                       <option value="ACTIVE">사용 중</option>
-                      <option value="INACTIVE">사용 안 함</option>
-                    </select>
+                      <option value="INACTIVE">사용 중지</option>
+                    </AppSelect>
                   </DatasetField>
                 </div>
               </Section>
@@ -836,7 +837,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                 ) : (
                   <>
                     <DatasetField label="바로 위 장소">
-                      <select
+                      <AppSelect
                         className={datasetControlClass}
                         value={parentPlaceId}
                         onChange={(event) => setParentPlaceId(event.target.value)}
@@ -849,7 +850,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                               {row.name} · {row.code}
                             </option>
                           ))}
-                      </select>
+                      </AppSelect>
                     </DatasetField>
                     <p className="text-xs text-[#8B83B8]">분류 경로 · {regionPath || '상위 장소를 선택하면 국가·권역을 참조합니다.'}</p>
                   </>
@@ -990,7 +991,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                   ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <DatasetField label="연결 용도">
-                      <select
+                      <AppSelect
                         className={datasetControlClass}
                         value={lodgingRole}
                         onChange={(event) => setLodgingRole(event.target.value as (typeof LODGING_ROLES)[number]['id'])}
@@ -1000,7 +1001,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                             {row.label}
                           </option>
                         ))}
-                      </select>
+                      </AppSelect>
                     </DatasetField>
                     <DatasetField label="요금 조회 기준">
                       <Input className={datasetControlClass} value="매입 · 조회 전용" readOnly />
@@ -1028,7 +1029,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                             parentPlaceId || placeId ? `&parentId=${encodeURIComponent(parentPlaceId || placeId || '')}` : ''
                           }`}
                         >
-                          식당 추가
+                          + 식당 추가
                         </Link>
                       ) : null}
                       <Link className={`text-xs font-medium ${datasetTheme.link}`} to={`/dataset/places`}>
@@ -1079,7 +1080,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                   <>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <DatasetField label="참여자">
-                        <select
+                        <AppSelect
                           className={datasetControlClass}
                           value={visitGuideId}
                           onChange={(event) => {
@@ -1094,7 +1095,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                               {row.nameMn ? ` · ${row.nameMn}` : ''}
                             </option>
                           ))}
-                        </select>
+                        </AppSelect>
                       </DatasetField>
                       <DatasetField label="방문 날짜">
                         <Input
@@ -1110,7 +1111,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                         />
                       </DatasetField>
                       <DatasetField label="프로젝트">
-                        <select
+                        <AppSelect
                           className={datasetControlClass}
                           value={visitProjectId}
                           onChange={(event) => {
@@ -1124,7 +1125,7 @@ export function DatasetPlaceFormPage(): JSX.Element {
                               {row.name}
                             </option>
                           ))}
-                        </select>
+                        </AppSelect>
                       </DatasetField>
                     </div>
                     {visitError ? (
@@ -1318,14 +1319,14 @@ export function DatasetPlaceFormPage(): JSX.Element {
               >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <DatasetField label="판정 유형">
-                    <select
+                    <AppSelect
                       className={datasetControlClass}
                       value={visitJudgmentType}
                       onChange={(event) => setVisitJudgmentType(event.target.value as CatalogVisitJudgmentType)}
                     >
                       <option value="STAY">{VISIT_JUDGMENT_TYPE_LABEL.STAY}</option>
                       <option value="PASS">{VISIT_JUDGMENT_TYPE_LABEL.PASS}</option>
-                    </select>
+                    </AppSelect>
                   </DatasetField>
                   <DatasetField label="판정 반경 (m)">
                     <Input

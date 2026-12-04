@@ -45,7 +45,7 @@ export interface PlaceReturnContext {
     cancelled?: boolean;
     createdAt: number;
 }
-export function validPlaceReturnContext(value: unknown, employeeId: string): value is PlaceReturnContext { const c = value as PlaceReturnContext; return !!c && c.version === 1 && c.employeeId === employeeId && ['ELEMENT', 'BLOCK'].includes(c.target) && typeof c.scope === 'string' && c.scope.length < 200 && typeof c.createdAt === 'number' && Date.now() - c.createdAt < 24 * 60 * 60 * 1000 && ['/dataset/workspace', '/dataset/elements', '/dataset/blocks'].some(path => c.returnTo === path || c.returnTo.startsWith(path + '?')); }
+export function validPlaceReturnContext(value: unknown, employeeId: string): value is PlaceReturnContext { const c = value as PlaceReturnContext; return !!c && c.version === 1 && c.employeeId === employeeId && ['ELEMENT', 'BLOCK'].includes(c.target) && typeof c.scope === 'string' && c.scope.length < 200 && typeof c.createdAt === 'number' && Date.now() - c.createdAt < 24 * 60 * 60 * 1000 && ['/dataset/elements', '/dataset/blocks'].some(path => c.returnTo === path || c.returnTo.startsWith(path + '?')); }
 export function createPlaceReturnContext(context: Omit<PlaceReturnContext, 'version' | 'createdAt'>) { const token = crypto.randomUUID(); sessionStorage.setItem('catalog.placeReturn:' + token, JSON.stringify({ ...context, version: 1, createdAt: Date.now() })); return token; }
 export function readPlaceReturnContext(token: string, employeeId: string) { try {
     const c = JSON.parse(sessionStorage.getItem('catalog.placeReturn:' + token) ?? 'null');

@@ -1,4 +1,5 @@
-import { GoogleMap, MarkerF, OverlayView, OverlayViewF } from '@react-google-maps/api';
+import { ErpMap } from '../../components/ErpMap';
+import { MarkerF, OverlayView, OverlayViewF } from '@react-google-maps/api';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuideMapPathsLayer } from '../../features/guide/GuideMapPathsLayer';
 import {
@@ -8,7 +9,7 @@ import {
 } from '../../features/guide/guide-location-map-utils';
 import type { GuideLiveLocationRow } from '../../features/guide/hooks';
 import { GOOGLE_MAPS_API_KEY } from '../../lib/google-maps-api-key';
-import { DEFAULT_GOOGLE_MAP_TYPE_ID, useGoogleMapsLoader } from '../../lib/google-maps-loader';
+import { useGoogleMapsLoader } from '../../lib/google-maps-loader';
 
 const DEFAULT_CENTER = { lat: 47.8512, lng: 106.912 };
 const CONTAINER_STYLE = { width: '100%', height: '100%' };
@@ -18,17 +19,8 @@ const MAX_VISIBLE_LABELS = 80;
 const ROADMAP_STYLES: google.maps.MapTypeStyle[] = [
   { featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] },
 ];
-const HYBRID_OPTIONS: google.maps.MapOptions = {
-  mapTypeId: 'hybrid',
+const MAP_OPTIONS: google.maps.MapOptions = {
   streetViewControl: false,
-  mapTypeControl: false,
-  fullscreenControl: false,
-  clickableIcons: false,
-};
-const ROADMAP_OPTIONS: google.maps.MapOptions = {
-  mapTypeId: 'roadmap',
-  streetViewControl: false,
-  mapTypeControl: false,
   fullscreenControl: false,
   clickableIcons: false,
   styles: ROADMAP_STYLES,
@@ -100,7 +92,6 @@ function DatasetProjectVisitImportMapView({
   visitPinsRef.current = visitPins;
   catalogPinsRef.current = catalogPins;
   const [map, setMap] = useState<google.maps.Map | null>(null);
-  const [satellite, setSatellite] = useState(true);
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [view, setView] = useState<{
     zoom: number;
@@ -251,14 +242,13 @@ function DatasetProjectVisitImportMapView({
 
   return (
     <div className="relative h-full w-full">
-      <GoogleMap
+      <ErpMap
         mapContainerStyle={CONTAINER_STYLE}
         center={DEFAULT_CENTER}
         zoom={12}
-        mapTypeId={satellite ? DEFAULT_GOOGLE_MAP_TYPE_ID : 'roadmap'}
         onLoad={handleLoad}
         onIdle={refreshView}
-        options={satellite ? HYBRID_OPTIONS : ROADMAP_OPTIONS}
+        options={MAP_OPTIONS}
       >
         {catalogPins.map((pin) => (
           <MarkerF
@@ -294,18 +284,8 @@ function DatasetProjectVisitImportMapView({
             />
           );
         })}
-      </GoogleMap>
+      </ErpMap>
       <GuideMapPathsLayer map={map} layers={pathLayers} />
-      <button
-        type="button"
-        className="absolute right-3 top-3 z-20 h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-        onClick={(event) => {
-          event.stopPropagation();
-          setSatellite((value) => !value);
-        }}
-      >
-        {satellite ? '지도' : '위성'}
-      </button>
     </div>
   );
 }

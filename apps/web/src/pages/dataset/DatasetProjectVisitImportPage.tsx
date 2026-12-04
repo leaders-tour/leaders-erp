@@ -1,3 +1,5 @@
+import { AppSelect } from '../../components/AppSelect';
+import {DatasetSearchPicker} from '../../features/dataset/DatasetSearchSection';
 import {FieldJobReview,useFieldJob} from '../../features/dataset/FieldJobReview';
 import {usePlaceWorkspace} from '../../features/dataset/place-workspace-hooks';
 import {useAuth} from '../../features/auth/context';
@@ -34,7 +36,6 @@ import { datasetTheme } from '../../features/dataset/theme';
 import {
   DatasetButton,
   DatasetCard,
-  DatasetField,
   DatasetFilterBar,
   DatasetPageHeader,
   DatasetPageShell,
@@ -82,7 +83,6 @@ function compactSelectClass() {
 export function DatasetProjectVisitImportPage(): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
   const projectIdFromUrl = searchParams.get('projectId') ?? '';
-  const [projectQuery, setProjectQuery] = useState('');
   const [projectId, setProjectId] = useState(projectIdFromUrl);
   const [rows, setRows] = useState<ProjectVisitImportRow[]>([]);
   const [tableOpen, setTableOpen] = useState(true);
@@ -140,12 +140,10 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
     [places],
   );
 
-  const filteredProjects = useMemo(() => {
-    const keyword = projectQuery.trim().toLowerCase();
-    const list = [...projects].sort((left, right) => left.name.localeCompare(right.name, 'ko'));
-    if (!keyword) return list;
-    return list.filter((project) => project.name.toLowerCase().includes(keyword));
-  }, [projectQuery, projects]);
+  const projectOptions = useMemo(() => [...projects].sort((a,b) => a.name.localeCompare(b.name, 'ko')).map(project => ({
+    id: project.id, label: project.name,
+    detail: formatUlaanbaatarProjectDate(project.startedAt) + ' ~ ' + formatUlaanbaatarProjectDate(project.endedAt ?? project.scheduledEndedAt),
+  })), [projects]);
 
   const selectedProject = projects.find((project) => project.id === projectId) ?? null;
   const visitKey = visits.map((visit) => visit.id).join('|');
@@ -310,7 +308,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
           description="한 프로젝트의 방문 핀을 보고 넣을 것만 켠 뒤, 장소와 경로를 한 번에 등록합니다. 근처 기존 장소는 재사용하고 숙소·목적지는 새로 만들지 않습니다."
           actions={
             <>
-              <Link className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`} to="/dataset/places">
+              <Link data-page-back className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`} to="/dataset/places">
                 목록으로
               </Link>
               <DatasetButton type="button" variant="primary" disabled={!canApply} onClick={() => void handleApply()}>
@@ -320,41 +318,16 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
           }
         />
 
-        <DatasetFilterBar>
-          <div className="grid gap-3 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-            <DatasetField label="프로젝트 검색">
-              <Input
-                className={datasetControlClass}
-                value={projectQuery}
-                onChange={(event) => setProjectQuery(event.target.value)}
-                placeholder="정여진, 젊몽 12기…"
-              />
-            </DatasetField>
-            <DatasetField label="프로젝트">
-              <select
-                className={datasetControlClass}
-                value={projectId}
-                onChange={(event) => selectProject(event.target.value)}
-              >
-                <option value="">프로젝트를 선택하세요</option>
-                {filteredProjects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name} · {formatUlaanbaatarProjectDate(project.startedAt)} ~{' '}
-                    {formatUlaanbaatarProjectDate(project.endedAt ?? project.scheduledEndedAt)}
-                  </option>
-                ))}
-              </select>
-            </DatasetField>
+        <DatasetFilterBar title="프로젝트 검색">
+          <div className="max-w-lg">
+            <DatasetSearchPicker label="프로젝트" ariaLabel="프로젝트 검색" emptyLabel="프로젝트 이름 또는 ID 검색" clearLabel="선택 해제" searchHint="이름 또는 ID 검색"
+              value={projectId} options={projectOptions} onChange={selectProject} disabled={projectsQuery.loading || !!projectsQuery.errorMessage}/>
           </div>
           {projectsQuery.errorMessage ? (
-            <p className="text-xs text-rose-600">{projectsQuery.errorMessage}</p>
-          ) : (
-            <p className="text-xs text-[#8B83B8]">
-              {selectedProject
-                ? `${selectedProject.name} · 방문 ${visitsQuery.loading ? '불러오는 중' : `${visits.length}개`} · 켤 핀 ${enabledCount}개`
-                : '프로젝트를 고르면 그 여정의 방문이 지도와 테이블에 나타납니다.'}
-            </p>
-          )}
+            <div className="search-retry" role="alert">프로젝트를 불러오지 못했습니다.<button type="button" onClick={()=>void projectsQuery.refetch().catch(()=>undefined)}>다시 시도</button></div>
+          ) : selectedProject ? (
+            <p className="text-xs text-slate-500">{selectedProject.name} · {visitsQuery.errorMessage ? '방문 기록 조회 실패' : visitsQuery.loading ? '방문 기록 조회 중' : `방문 ${visits.length}개 · 켤 핀 ${enabledCount}개`}</p>
+          ) : null}
         </DatasetFilterBar>
 
         {!admin&&<p className="text-sm text-slate-600">등록은 관리자 권한이 필요합니다.</p>}
@@ -463,7 +436,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                           </Td>
                           <Td>
                             <div className="grid gap-1">
-                              <select
+                              <AppSelect
                                 className={compactSelectClass()}
                                 value={row.placeType}
                                 onChange={(event) => changePlaceType(row, event.target.value as CatalogPlaceType)}
@@ -473,7 +446,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                                     {PLACE_TYPE_LABEL[type]}
                                   </option>
                                 ))}
-                              </select>
+                              </AppSelect>
                               {row.placeType === 'OTHER' ? (
                                 <Input
                                   className={`${datasetControlClass} h-8 min-w-[7rem] px-2 text-xs`}
@@ -485,7 +458,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                             </div>
                           </Td>
                           <Td>
-                            <select
+                            <AppSelect
                               className={compactSelectClass()}
                               value={row.parentPlaceId ?? ''}
                               onChange={(event) => {
@@ -511,11 +484,11 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                                   {place.name} · {formatDistance(place.distanceM)}
                                 </option>
                               ))}
-                            </select>
+                            </AppSelect>
                           </Td>
                           <Td>
                             {canLinkAccommodation(row.placeType) ? (
-                              <select
+                              <AppSelect
                                 className={compactSelectClass()}
                                 value={row.accommodationId ?? ''}
                                 onChange={(event) =>
@@ -528,7 +501,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                                     {item.name}
                                   </option>
                                 ))}
-                              </select>
+                              </AppSelect>
                             ) : (
                               <span className="text-xs text-slate-400">—</span>
                             )}
@@ -540,7 +513,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                             </span>
                           </Td>
                           <Td>
-                            <select
+                            <AppSelect
                               className={compactSelectClass()}
                               value={row.reuseEnabled && row.reusePlaceId ? row.reusePlaceId : ''}
                               onChange={(event) => {
@@ -570,7 +543,7 @@ export function DatasetProjectVisitImportPage(): JSX.Element {
                                   {place.name} · {formatDistance(place.distanceM)}
                                 </option>
                               ))}
-                            </select>
+                            </AppSelect>
                           </Td>
                         </tr>
                       );

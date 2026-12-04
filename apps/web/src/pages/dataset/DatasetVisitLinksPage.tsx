@@ -1,3 +1,5 @@
+import { AppSelect } from '../../components/AppSelect';
+import {DatasetSearchSection} from '../../features/dataset/DatasetSearchSection';
 import { haversineMeters, visitRegionFromCatalogName } from '@tour/domain';
 import { Table, Td, Th } from '@tour/ui';
 import { useCallback, useMemo, useState } from 'react';
@@ -219,7 +221,7 @@ export function DatasetVisitLinksPage(): JSX.Element {
           title="이전 연결 내역"
           description="GPS 방문을 등록된 장소에 붙입니다. 반경 안 후보를 제시하며 체류·통과 근거를 확인한 뒤 연결을 확정합니다. 사람이 확정한 연결은 다시 분석해도 유지됩니다."
           actions={
-            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry?screen=visits">← 방문 장소 확인</Link>
+            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry?screen=visits">← 방문 기록에 장소 연결</Link>
               <Link
                 className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`}
                 to="/dataset/places"
@@ -241,7 +243,7 @@ export function DatasetVisitLinksPage(): JSX.Element {
           </p>
         ) : null}
 
-        <div className="flex flex-wrap items-end gap-3">
+        <DatasetSearchSection title="지역별 조회"><div className="flex flex-wrap items-end gap-3">
           <DatasetTabs
             items={[
               { id: 'needs_review', label: '확인 필요' },
@@ -255,7 +257,7 @@ export function DatasetVisitLinksPage(): JSX.Element {
             }}
           />
           <DatasetField label="지역">
-            <select
+            <AppSelect
               className={`${datasetControlClass} h-10 min-w-[10rem]`}
               value={resolvedRegionId}
               onChange={(event) => {
@@ -269,9 +271,9 @@ export function DatasetVisitLinksPage(): JSX.Element {
                   {region.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </DatasetField>
-        </div>
+        </div></DatasetSearchSection>
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <DatasetCard className="h-[520px] overflow-hidden p-0">
@@ -323,7 +325,7 @@ export function DatasetVisitLinksPage(): JSX.Element {
                 ) : (
                   <div className="grid gap-2">
                     <p className="text-xs text-slate-500">반경 안 후보가 없습니다. {selectedRegionName} 장소에서 고르세요.</p>
-                    <select
+                    <AppSelect
                       className={`${datasetControlClass} h-10`}
                       value={pickPlaceId}
                       onChange={(event) => setPickPlaceId(event.target.value)}
@@ -334,7 +336,7 @@ export function DatasetVisitLinksPage(): JSX.Element {
                           {place.name} · {place.distanceM}m
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                     <DatasetButton
                       type="button"
                       variant="primary"

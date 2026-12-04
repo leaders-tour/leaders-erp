@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../../components/EditActionLabel';
 import { useMemo } from 'react';
 import type { CatalogPlaceRow } from '../../features/dataset/hooks';
 import {
@@ -96,7 +97,7 @@ export function DatasetPlaceSelectionSummary({
               Google 위치 복사
             </DatasetButton>
             <DatasetButton type="button" variant="outline" onClick={onEdit}>
-              장소 편집
+              <EditActionLabel>장소 편집</EditActionLabel>
             </DatasetButton>
             <DatasetButton type="button" variant="soft" onClick={onOpenDetail}>
               {isLodging ? '숙소 상세 보기' : '상세 보기'}

@@ -1,3 +1,5 @@
+import { AppSelect } from '../../components/AppSelect';
+import {DatasetSearchSection} from '../../features/dataset/DatasetSearchSection';
 import {BulkLink} from '../../features/dataset/BulkLink';
 import { observationSegmentsForRecord, simplifyObservationSegments, catalogRouteDisplayStats, visitRegionFromCatalogName } from '@tour/domain';
 import { Table, Td, Th } from '@tour/ui';
@@ -140,7 +142,7 @@ export function DatasetRouteObservationsPage(): JSX.Element {
           title="이전 경로 분석"
           description="확정된 방문 사이 이동 1회를 모읍니다. 같은 출발→도착은 경로 하나에 붙고, 경로 목록의 거리·시간은 실측 중앙값을 우선합니다."
           actions={
-            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry/routes">← 이동 기록 찾기</Link><BulkLink kind="ROUTE"/>
+            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry/routes">← 경로</Link><BulkLink kind="ROUTE"/>
               <Link
                 className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`}
                 to="/dataset/places"
@@ -168,9 +170,9 @@ export function DatasetRouteObservationsPage(): JSX.Element {
           </p>
         ) : null}
 
-        <div className="flex flex-wrap items-end gap-3">
+        <DatasetSearchSection title="지역별 조회"><div className="flex flex-wrap items-end gap-3">
           <DatasetField label="지역">
-            <select
+            <AppSelect
               className={`${datasetControlClass} h-10 min-w-[10rem]`}
               value={resolvedRegionId}
               onChange={(event) => {
@@ -186,14 +188,14 @@ export function DatasetRouteObservationsPage(): JSX.Element {
                   {region.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </DatasetField>
           {selectedRoute ? (
             <DatasetButton type="button" variant="outline" onClick={handleClearRoute}>
               전체 경로 보기
             </DatasetButton>
           ) : null}
-        </div>
+        </div></DatasetSearchSection>
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {regionRoutes.map((route) => (

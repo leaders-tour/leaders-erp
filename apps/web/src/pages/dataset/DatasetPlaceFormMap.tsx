@@ -1,10 +1,11 @@
-import { CircleF, GoogleMap, MarkerF, OverlayView, OverlayViewF } from '@react-google-maps/api';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ErpMap } from '../../components/ErpMap';
+import { CircleF, MarkerF, OverlayView, OverlayViewF } from '@react-google-maps/api';
+import { useEffect, useMemo, useRef } from 'react';
 import type { CatalogPlaceRow } from '../../features/dataset/hooks';
 import { buildPlaceVisitMarkerIcon } from '../../features/guide/guide-location-map-utils';
 import type { GuidePlaceVisitRow } from '../../features/guide/hooks';
 import { GOOGLE_MAPS_API_KEY } from '../../lib/google-maps-api-key';
-import { DEFAULT_GOOGLE_MAP_TYPE_ID, useGoogleMapsLoader } from '../../lib/google-maps-loader';
+import { useGoogleMapsLoader } from '../../lib/google-maps-loader';
 
 const DEFAULT_CENTER = { lat: 47.8512, lng: 106.912 };
 const CONTAINER_STYLE = { width: '100%', height: '100%' };
@@ -21,7 +22,6 @@ export interface PlaceFormMapFocus {
 interface DatasetPlaceFormMapProps {
   relatedPlaces: CatalogPlaceRow[];
   pickEnabled?: boolean;
-  defaultSatellite?: boolean;
   existingPlaces?: CatalogPlaceRow[];
   latitude: number | null;
   longitude: number | null;
@@ -39,7 +39,6 @@ interface DatasetPlaceFormMapProps {
 export function DatasetPlaceFormMap({
   relatedPlaces,
   pickEnabled = true,
-  defaultSatellite = true,
   existingPlaces = EMPTY_PLACES,
   latitude,
   longitude,
@@ -55,8 +54,6 @@ export function DatasetPlaceFormMap({
 }: DatasetPlaceFormMapProps): JSX.Element {
   const { isLoaded, loadError } = useGoogleMapsLoader();
   const mapRef = useRef<google.maps.Map | null>(null);
-  const [satellite, setSatellite] = useState(defaultSatellite);
-  const mapTypeId = satellite ? DEFAULT_GOOGLE_MAP_TYPE_ID : 'roadmap';
 
   const relatedMarkers = useMemo(
     () => relatedPlaces.filter((row) => row.latitude != null && row.longitude != null),
@@ -106,10 +103,6 @@ export function DatasetPlaceFormMap({
     if (relatedMarkers.length === 1) google.maps.event.addListenerOnce(map, 'idle', () => {if ((map.getZoom() ?? 0) > 16) map.setZoom(16);});
   }, [existingMarkers, focus, hasDraft, latitude, longitude, relatedMarkers, visits]);
 
-  useEffect(() => {
-    mapRef.current?.setMapTypeId(mapTypeId);
-  }, [mapTypeId]);
-
   if (!GOOGLE_MAPS_API_KEY) {
     return (
       <div className="grid h-full place-items-center bg-slate-50 text-center">
@@ -128,14 +121,12 @@ export function DatasetPlaceFormMap({
 
   return (
     <div className="relative h-full w-full">
-    <GoogleMap
+    <ErpMap
       mapContainerStyle={CONTAINER_STYLE}
       center={DEFAULT_CENTER}
       zoom={12}
-      mapTypeId={mapTypeId}
       onLoad={(map) => {
         mapRef.current = map;
-        map.setMapTypeId(mapTypeId);
         if (focus) {map.panTo(focus);map.setZoom(focus.zoom ?? 15);}
         else if (hasDraft) {map.panTo({lat:latitude,lng:longitude});map.setZoom(16);}
         else if (relatedMarkers.length) {const bounds=new google.maps.LatLngBounds();for(const row of relatedMarkers)bounds.extend({lat:row.latitude as number,lng:row.longitude as number});map.fitBounds(bounds,64);if(relatedMarkers.length===1)google.maps.event.addListenerOnce(map,'idle',()=>{if((map.getZoom()??0)>16)map.setZoom(16);});}
@@ -154,15 +145,11 @@ export function DatasetPlaceFormMap({
         onPick(lat, lng);
       }}
       options={{
-        mapTypeId,
         streetViewControl: false,
-        mapTypeControl: false,
         fullscreenControl: false,
         clickableIcons,
         draggableCursor: pickEnabled ? 'crosshair' : undefined,
-        styles: satellite
-          ? undefined
-          : [{ featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] }],
+        styles: [{ featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] }],
       }}
     >
       {visits.map((visit) => {
@@ -239,17 +226,7 @@ export function DatasetPlaceFormMap({
           }}
         />
       ) : null}
-    </GoogleMap>
-      <button
-        type="button"
-        className="absolute right-3 top-3 z-20 h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-        onClick={(event) => {
-          event.stopPropagation();
-          setSatellite((value) => !value);
-        }}
-      >
-        {satellite ? '지도' : '위성'}
-      </button>
+    </ErpMap>
     </div>
   );
 }

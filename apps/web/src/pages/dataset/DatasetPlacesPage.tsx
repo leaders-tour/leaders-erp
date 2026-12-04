@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import { toggleVisibleSelection, allVisibleSelected } from '../../features/dataset/selection';
 import { Input, Table, Td, Th } from '@tour/ui';
 import { useMemo, useState } from 'react';
@@ -291,7 +292,7 @@ export function DatasetPlacesPage(): JSX.Element {
           actions={
             <>
               <DatasetButton type="button" variant="outline" onClick={() => navigate('/dataset/places/from-samples')}>
-                표본으로 장소 만들기
+                + 표본으로 장소 만들기
               </DatasetButton>
               <DatasetButton type="button" variant="outline" onClick={() => navigate('/dataset/places/visit-links')}>
                 방문 연결
@@ -334,27 +335,27 @@ export function DatasetPlacesPage(): JSX.Element {
                   />
                 </DatasetField>
                 <DatasetField label="국가">
-                  <select className={datasetControlClass} value={country} onChange={(event) => setCountry(event.target.value)}>
+                  <AppSelect className={datasetControlClass} value={country} onChange={(event) => setCountry(event.target.value)}>
                     <option value="ALL">전체</option>
                     {countries.map((value) => (
                       <option key={value} value={value}>
                         {value}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </DatasetField>
                 <DatasetField label="권역">
-                  <select className={datasetControlClass} value={regionName} onChange={(event) => setRegionName(event.target.value)}>
+                  <AppSelect className={datasetControlClass} value={regionName} onChange={(event) => setRegionName(event.target.value)}>
                     <option value="ALL">전체</option>
                     {regionNames.map((value) => (
                       <option key={value} value={value}>
                         {value}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </DatasetField>
                 <DatasetField label="상위 목적지">
-                  <select
+                  <AppSelect
                     className={datasetControlClass}
                     value={parentPlaceId}
                     onChange={(event) => setParentPlaceId(event.target.value)}
@@ -365,10 +366,10 @@ export function DatasetPlacesPage(): JSX.Element {
                         {row.name}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </DatasetField>
                 <DatasetField label="장소 유형">
-                  <select
+                  <AppSelect
                     className={datasetControlClass}
                     value={placeType}
                     onChange={(event) => setPlaceType(event.target.value as 'ALL' | CatalogPlaceType)}
@@ -379,18 +380,18 @@ export function DatasetPlacesPage(): JSX.Element {
                         {PLACE_TYPE_LABEL[value]}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </DatasetField>
                 <DatasetField label="사용 상태">
-                  <select
+                  <AppSelect
                     className={datasetControlClass}
                     value={status}
                     onChange={(event) => setStatus(event.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
                   >
                     <option value="ALL">전체</option>
                     <option value="ACTIVE">사용 중</option>
-                    <option value="INACTIVE">사용 안 함</option>
-                  </select>
+                    <option value="INACTIVE">사용 중지</option>
+                  </AppSelect>
                 </DatasetField>
               </div>
               <div className="flex flex-wrap gap-2 text-xs text-[#8B83B8]">
@@ -412,14 +413,14 @@ export function DatasetPlacesPage(): JSX.Element {
               }}
               actions={
                 <>
-                  <select
+                  <AppSelect
                     className={datasetControlClass}
                     value={batchStatus}
                     onChange={(event) => setBatchStatus(event.target.value as 'ACTIVE' | 'INACTIVE')}
                   >
-                    <option value="INACTIVE">사용 안 함</option>
+                    <option value="INACTIVE">사용 중지</option>
                     <option value="ACTIVE">사용 중</option>
-                  </select>
+                  </AppSelect>
                   <DatasetButton type="button" variant="soft" disabled={batchState.loading} onClick={() => void handleBatchStatus()}>
                     일괄 상태 변경
                   </DatasetButton>
@@ -427,7 +428,7 @@ export function DatasetPlacesPage(): JSX.Element {
                 </>
               }
             />
-            <p className="text-xs text-[#8B83B8]">장소를 사용 안 함으로 변경해도 기존 경로와 방문 연결은 보존됩니다.</p>
+            <p className="text-xs text-[#8B83B8]">장소를 사용 중지로 변경해도 기존 경로와 방문 연결은 보존됩니다.</p>
             {batchMessage ? <DatasetStubNotice message={batchMessage} /> : null}
 
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
@@ -634,7 +635,7 @@ export function DatasetPlacesPage(): JSX.Element {
                     />
                   </DatasetField>
                   <DatasetField label="출발 장소">
-                    <select
+                    <AppSelect
                       className={datasetControlClass}
                       value={routeFromPlaceId}
                       onChange={(event) => setRouteFromPlaceId(event.target.value)}
@@ -645,10 +646,10 @@ export function DatasetPlacesPage(): JSX.Element {
                           {row.name} ({row.code})
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </DatasetField>
                   <DatasetField label="도착 장소">
-                    <select
+                    <AppSelect
                       className={datasetControlClass}
                       value={routeToPlaceId}
                       onChange={(event) => setRouteToPlaceId(event.target.value)}
@@ -659,10 +660,10 @@ export function DatasetPlacesPage(): JSX.Element {
                           {row.name} ({row.code})
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </DatasetField>
                   <DatasetField label="권역">
-                    <select
+                    <AppSelect
                       className={datasetControlClass}
                       value={routeRegionId}
                       onChange={(event) => setRouteRegionId(event.target.value)}
@@ -673,7 +674,7 @@ export function DatasetPlacesPage(): JSX.Element {
                           {row.name}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </DatasetField>
                   <div className="grid grid-cols-2 gap-3">
                     <DatasetField label="평균 거리(km)">
@@ -727,7 +728,7 @@ export function DatasetPlacesPage(): JSX.Element {
           <DatasetCard>
             <div className="border-b border-slate-100 px-4 py-3">
               <h2 className="text-sm font-semibold">변경 이력</h2>
-              <p className="mt-1 text-xs text-[#8B83B8]">최근 장소 작업 · 사용 안 함 처리 시 기존 참조는 보존됩니다</p>
+              <p className="mt-1 text-xs text-[#8B83B8]">최근 장소 작업 · 사용 중지 처리 시 기존 참조는 보존됩니다</p>
             </div>
             <ul className="grid gap-2 px-4 py-3 text-sm">
               {(logsQuery.data?.catalogChangeLogs ?? []).slice(0, 8).map((row) => (

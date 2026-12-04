@@ -1,6 +1,7 @@
+import { ErpMap } from '../../../components/ErpMap';
 import { clock, day } from './types';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { CircleF, GoogleMap, MarkerF, PolylineF } from '@react-google-maps/api';
+import { CircleF, MarkerF, PolylineF } from '@react-google-maps/api';
 import { GOOGLE_MAPS_API_KEY } from '../../../lib/google-maps-api-key';
 import { useGoogleMapsLoader } from '../../../lib/google-maps-loader';
 import { projectRadiusPoint, validRadiusCenter } from '../../../features/dataset/telemetry-radius';
@@ -74,8 +75,8 @@ function GoogleEvidenceMap({ places, points, selectedPlaceId, onPlace, draftRadi
     }, [mapReady, isLoaded, extentKey]);
     if (loadError)
     return <p className="op-map-empty">배경 지도를 불러오지 못했습니다. 다시 열어주세요.</p>; if (!isLoaded)
-    return <p className="op-map-empty">지도를 불러오는 중입니다…</p>; const selected = valid.find(p => p.id === selectedPlaceId); return <GoogleMap mapContainerStyle={{ width: '100%', height: '100%' }} options={{ mapTypeControl: false, streetViewControl: false, fullscreenControl: false }} onLoad={value => { map.current = value; setMapReady(true); const bounds = new google.maps.LatLngBounds(); for (const p of valid)
+    return <p className="op-map-empty">지도를 불러오는 중입니다…</p>; const selected = valid.find(p => p.id === selectedPlaceId); return <ErpMap mapContainerStyle={{ width: '100%', height: '100%' }} options={{ streetViewControl: false, fullscreenControl: false }} onLoad={value => { map.current = value; setMapReady(true); const bounds = new google.maps.LatLngBounds(); for (const p of valid)
     bounds.extend({ lat: p.latitude!, lng: p.longitude! }); for (const p of dots)
     bounds.extend({ lat: p.lat!, lng: p.lng! }); if (!bounds.isEmpty())
     value.fitBounds(bounds, 80); }}>{valid.map(p => <MarkerF key={p.id} position={{ lat: p.latitude!, lng: p.longitude! }} label={p.name} onClick={() => onPlace(p.id)}/>)}{valid.filter(p => p.radius != null).map(p => <CircleF key={p.id} center={{ lat: p.latitude!, lng: p.longitude! }} radius={p.radius!} options={{ fillColor: '#7352ed', fillOpacity: .07, strokeColor: '#7352ed', strokeOpacity: .6, strokeWeight: 1 }}/>)}{selected && draftRadius != null && <CircleF center={{ lat: selected.latitude!, lng: selected.longitude! }} radius={draftRadius} options={{ fillOpacity: .04, strokeColor: '#7352ed', strokeWeight: 3 }}/>}{dots.map((p, i) => { const before = dots[i - 1]; return before && before.trackId === p.trackId && p.sequence === before.sequence + 1 && p.at != null && before.at != null && maxGap != null && p.at > before.at && p.at - before.at <= maxGap * 60000 ? <PolylineF key={i} onClick={() => onTrack?.(p.trackId)} path={[{ lat: before.lat!, lng: before.lng! }, { lat: p.lat!, lng: p.lng! }]} options={{ strokeColor: p.color, strokeWeight: selectedTrackId === p.trackId ? 5 : 3, strokeOpacity: p.dashed ? 0 : 1,
-        icons: p.dashed ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, scale: 2 }, offset: '0', repeat: '12px' }] : i % 20 === 0 || dots[i+1]?.trackId !== p.trackId ? [{ icon: { path: google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2, strokeWeight: 1.5 }, offset: '100%' }] : [] }}/> : null; })}</GoogleMap>; }
+        icons: p.dashed ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, scale: 2 }, offset: '0', repeat: '12px' }] : i % 20 === 0 || dots[i+1]?.trackId !== p.trackId ? [{ icon: { path: google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2, strokeWeight: 1.5 }, offset: '100%' }] : [] }}/> : null; })}</ErpMap>; }

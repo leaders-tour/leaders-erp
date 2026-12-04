@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import {
   catalogRouteDisplayStats,
   catalogRoutePlannedStats,
@@ -352,24 +353,24 @@ export function DatasetRouteDetailPage(): JSX.Element {
               <Input className={datasetControlClass} value={name} onChange={(event) => setName(event.target.value)} />
             </DatasetField>
             <DatasetField label="사용 상태">
-              <select
+              <AppSelect
                 className={datasetControlClass}
                 value={status}
                 onChange={(event) => setStatus(event.target.value as CatalogUsageStatus)}
               >
                 <option value="ACTIVE">사용 중</option>
-                <option value="INACTIVE">사용 안 함</option>
-              </select>
+                <option value="INACTIVE">사용 중지</option>
+              </AppSelect>
             </DatasetField>
             <DatasetField label="값 선택 방식">
-              <select
+              <AppSelect
                 className={datasetControlClass}
                 value={estimateMode}
                 onChange={(event) => setEstimateMode(event.target.value as CatalogRouteEstimateMode)}
               >
                 <option value="AUTO">{ROUTE_ESTIMATE_MODE_LABEL.AUTO}</option>
                 <option value="MANUAL">{ROUTE_ESTIMATE_MODE_LABEL.MANUAL}</option>
-              </select>
+              </AppSelect>
             </DatasetField>
             <DatasetField label="여유시간(분)">
               <Input

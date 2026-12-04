@@ -1,3 +1,4 @@
+import { PageBackLink } from './PageBackLink';
 import { EmployeeRole } from '@tour/domain';
 import { Button, Card, PageShell } from '@tour/ui';
 import { type ComponentType, useCallback, useEffect, useState } from 'react';
@@ -12,7 +13,6 @@ interface NavChild {
 type NavIcon = ComponentType<{ className?: string }>;
 
 interface NavItem {
-  catalogGroup?: boolean;
   path: string;
   search?: string;
   label: string;
@@ -20,38 +20,28 @@ interface NavItem {
   children?: NavChild[];
   /** 사이드바 섹션 헤더 (직전 항목과 다를 때 렌더) */
   section?: string;
-  sectionBadge?: string;
 }
 
-const DatasetIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
-    <ellipse cx="12" cy="6" rx="8" ry="3" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
-  </svg>
-);
-
 const ItineraryIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M8 3v3M16 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1Z" />
   </svg>
 );
 
 const PipelineIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M4 18h4V10H4v8Zm6 0h4V6h-4v12Zm6 0h4v-5h-4v5Z" />
   </svg>
 );
 
 const ContractReviewIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8 4h8l2 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8l2-4Z" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6M9 16h4" />
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z M14 3v6h6 M8 13h8 M8 17h5" />
   </svg>
 );
 
 const PaymentReviewIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <rect x="2" y="5" width="20" height="14" rx="2" strokeLinecap="round" strokeLinejoin="round" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M2 10h20" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M6 15h2" />
@@ -59,14 +49,14 @@ const PaymentReviewIcon: NavIcon = ({ className }) => (
 );
 
 const OutreachIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16v12H4z" />
     <path strokeLinecap="round" strokeLinejoin="round" d="m4 7 8 6 8-6" />
   </svg>
 );
 
 const TodoIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 6h11M9 12h11M9 18h11" />
     <path strokeLinecap="round" strokeLinejoin="round" d="m4 6 1.5 1.5L7.5 5.5" />
     <path strokeLinecap="round" strokeLinejoin="round" d="m4 12 1.5 1.5L7.5 11.5" />
@@ -75,33 +65,33 @@ const TodoIcon: NavIcon = ({ className }) => (
 );
 
 const CustomerIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
   </svg>
 );
 
 const TemplateIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
   </svg>
 );
 
 const LocationIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s7-5.7 7-11a7 7 0 1 0-14 0c0 5.3 7 11 7 11Z" />
     <circle cx="12" cy="10" r="2.5" />
   </svg>
 );
 
 const ConnectionIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h8M8 17h8" />
     <path strokeLinecap="round" strokeLinejoin="round" d="m13 4 3 3-3 3M11 14l-3 3 3 3" />
   </svg>
 );
 
 const MultiDayBlockIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <rect x="4" y="5" width="16" height="4" rx="1.5" />
     <rect x="4" y="11" width="16" height="4" rx="1.5" />
     <rect x="4" y="17" width="16" height="2" rx="1" />
@@ -109,34 +99,34 @@ const MultiDayBlockIcon: NavIcon = ({ className }) => (
 );
 
 const RegionIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <circle cx="12" cy="12" r="9" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
   </svg>
 );
 
 const EventIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="m12 3 2.1 4.6 4.9.4-3.7 3.4 1.1 4.8L12 13.8 7.6 16.2l1.1-4.8L5 8l4.9-.4L12 3Z" />
   </svg>
 );
 
 const AdminIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 4v5c0 4.2-2.9 8-7 9-4.1-1-7-4.8-7-9V7l7-4Z" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 12.5 11 14l3.5-3.5" />
   </svg>
 );
 
 const SettingsIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <circle cx="12" cy="12" r="3" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1A2 2 0 0 1 4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.3 7A2 2 0 0 1 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 .9-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 0 1 19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5.9h.1a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
   </svg>
 );
 
 const PricingIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <g transform="translate(0 2)">
       <path strokeLinecap="round" strokeLinejoin="round" d="M2 12V4a2 2 0 0 1 2-2h8l10 10-8 8L2 12Z" />
       <circle cx="7.5" cy="7.5" r="1.5" fill="currentColor" stroke="none" />
@@ -145,7 +135,7 @@ const PricingIcon: NavIcon = ({ className }) => (
 );
 
 const TourListIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 6h11M9 12h11M9 18h11" />
     <circle cx="5" cy="6" r="1.5" fill="currentColor" stroke="none" />
     <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
@@ -154,7 +144,7 @@ const TourListIcon: NavIcon = ({ className }) => (
 );
 
 const StampIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6l1.5 6h-9L9 12Z" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M8 18h8a3 3 0 0 1 3 3H5a3 3 0 0 1 3-3Z" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12a4 4 0 1 1 6 0" />
@@ -163,14 +153,14 @@ const StampIcon: NavIcon = ({ className }) => (
 );
 
 const GuideIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
     <path strokeLinecap="round" strokeLinejoin="round" d="M6 21v-1a6 6 0 0 1 12 0v1" />
   </svg>
 );
 
 const DriverIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M5 17h14M7 9l2-4h6l2 4" />
     <rect x="3" y="9" width="18" height="8" rx="2" strokeLinecap="round" strokeLinejoin="round" />
     <circle cx="7.5" cy="17" r="2" />
@@ -179,18 +169,37 @@ const DriverIcon: NavIcon = ({ className }) => (
 );
 
 const AccommodationIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
     <polyline strokeLinecap="round" strokeLinejoin="round" points="9 22 9 12 15 12 15 22" />
   </svg>
 );
 
 const EquipmentIcon: NavIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
-    <rect x="3" y="4" width="18" height="16" rx="2" strokeLinecap="round" strokeLinejoin="round" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8 2v4M16 2v4M3 10h18" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="m9 15 2 2 4-4" />
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+    <path d="m12 3 9 5-9 5-9-5 9-5Z M3 8v9l9 5 9-5V8 M12 13v9 M7.5 5.5l9 5V15" />
   </svg>
+);
+const ActivityIcon: NavIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+    <rect x="4" y="4" width="16" height="16" rx="3"/><path d="m10 8 6 4-6 4V8Z"/>
+  </svg>
+);
+const JourneyIcon: NavIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+    <path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Z M9 3v16 M15 5v16"/>
+  </svg>
+);
+const RouteIcon: NavIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+    <circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8 5h8a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h8"/>
+  </svg>
+);
+const ChevronIcon: NavIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}><path d="m9 5 7 7-7 7"/></svg>
+);
+const LogoutIcon: NavIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}><path d="M9 4H5v16h4 M9 12h12 m-4-4 4 4-4 4"/></svg>
 );
 
 function buildResourceNavItems(includeGuideMatching: boolean): NavItem[] {
@@ -199,6 +208,7 @@ function buildResourceNavItems(includeGuideMatching: boolean): NavItem[] {
       path: '/guides',
       label: '가이드',
       icon: GuideIcon,
+      section: '운영 자원',
       children: [
         { path: '/guides', label: '가이드 목록' },
         { path: '/guides/locations', label: '가이드 위치' },
@@ -207,8 +217,8 @@ function buildResourceNavItems(includeGuideMatching: boolean): NavItem[] {
           : []),
       ],
     },
-    { path: '/drivers', label: '기사', icon: DriverIcon },
-    { path: '/accommodations', label: '숙소', icon: AccommodationIcon },
+    { path: '/drivers', label: '기사', icon: DriverIcon, section: '운영 자원' },
+    { path: '/accommodations', label: '숙소', icon: AccommodationIcon, section: '운영 자원' },
   ];
 }
 
@@ -239,56 +249,26 @@ const baseNavItems: NavItem[] = [
       { path: '/customers/create', label: '고객 생성' },
     ],
   },
-  {
-    path: '/dataset/places', search: 'tab=places', label: '장소·지역', icon: DatasetIcon,
-    section: '일정 데이터 관리', catalogGroup: true,
-    children: [
-      { path: '/dataset/places?tab=places', label: '장소 목록' },
-      { path: '/dataset/places?tab=regions', label: '지역·권역' },
-    ],
-  },
-  {
-    path: '/dataset/telemetry', search: 'screen=visits', label: '방문·이동 기록', icon: TourListIcon,
-    section: '일정 데이터 관리', catalogGroup: true,
-    children: [
-      { path: '/dataset/telemetry?screen=visits', label: '방문 장소 확인' },
-      { path: '/dataset/telemetry/routes', label: '이동 기록 찾기' },
-    ],
-  },
+  { path: '/dataset/places', search: 'tab=places', label: '장소', icon: LocationIcon, section: '일정 데이터 관리' },
+  { path: '/dataset/places', search: 'tab=regions', label: '지역', icon: RegionIcon, section: '일정 데이터 관리' },
+  { path: '/dataset/telemetry/routes', label: '경로', icon: RouteIcon, section: '일정 데이터 관리' },
   {
     path: '/dataset/elements',
-    label: '일정요소',
-    icon: TemplateIcon,
+    label: '일정 요소',
+    icon: ActivityIcon,
     section: '일정 데이터 관리',
-    sectionBadge: '신규',
   },
   {
     path: '/dataset/blocks',
     label: '일정 블록',
     icon: MultiDayBlockIcon,
     section: '일정 데이터 관리',
-    sectionBadge: '신규',
-  },
-  {
-    path: '/dataset/workspace',
-    label: '버전 작업공간',
-    icon: TemplateIcon,
-    section: '일정 데이터 관리',
-    sectionBadge: '신규',
-  },
-  {
-    path: '/dataset/versions',
-    label: '저장 버전 조회',
-    icon: TemplateIcon,
-    section: '일정 데이터 관리',
-    sectionBadge: '신규',
   },
   {
     path: '/dataset/templates',
-    label: '여정 템플릿',
-    icon: ItineraryIcon,
+    label: '일정 템플릿',
+    icon: JourneyIcon,
     section: '일정 데이터 관리',
-    sectionBadge: '신규',
   },
   {
     path: '/itinerary-templates',
@@ -403,9 +383,9 @@ export function AppLayout(): JSX.Element {
     if (isAdmin) {
       return [
         ...baseNavItems,
-        { path: '/admin/pricing-policies', label: '가격 정책', icon: PricingIcon },
         ...resourceNavItems,
-        { path: '/admin/employees', label: '직원 관리', icon: AdminIcon },
+        { path: '/admin/pricing-policies', label: '가격 정책', icon: PricingIcon, section: '관리' },
+        { path: '/admin/employees', label: '직원 관리', icon: AdminIcon, section: '관리' },
       ];
     }
     if (employee?.role === EmployeeRole.OPS_STAFF) {
@@ -461,18 +441,16 @@ export function AppLayout(): JSX.Element {
     const path = location.pathname;
     const params = new URLSearchParams(location.search);
     if (path.startsWith('/dataset/telemetry')) {
-      const screen = params.get('screen');
-      return (screen ? screen === 'routes' : path.endsWith('/routes'))
-        ? '/dataset/telemetry/routes' : '/dataset/telemetry?screen=visits';
+      return params.has('relatedPlaceId') ? '/dataset/places?tab=places' : '/dataset/telemetry/routes';
     }
-    if (path === '/dataset/places/visit-links' || path === '/dataset/places/from-samples' || path === '/dataset/places/from-project') return '/dataset/telemetry?screen=visits';
+    if (path === '/dataset/places/visit-links' || path === '/dataset/places/from-samples' || path === '/dataset/places/from-project') return '/dataset/telemetry/routes';
     if (path === '/dataset/places/route-observations' || path.startsWith('/dataset/places/routes/')) return '/dataset/telemetry/routes';
-    if (path === '/dataset/places' && params.get('tab') === 'regions') return '/dataset/places?tab=regions';
+    if (path.startsWith('/dataset/places/regions/') || (path === '/dataset/places' && params.get('tab') === 'regions')) return '/dataset/places?tab=regions';
     if (path.startsWith('/dataset/places')) return '/dataset/places?tab=places';
     return null;
   })();
   const isNavItemActive = (item: NavItem): boolean => {
-    if (item.catalogGroup) return !!item.children?.some(child => child.path === catalogActivePath);
+    if (catalogActivePath && (item.path.startsWith('/dataset/places') || item.path.startsWith('/dataset/telemetry'))) return (item.search ? `${item.path}?${item.search}` : item.path) === catalogActivePath;
     const { path, search, children } = item;
     if (!matchesPath(path)) {
       if (!children || children.length === 0) return false;
@@ -516,8 +494,12 @@ export function AppLayout(): JSX.Element {
     return matchedChildren[0]?.path ?? null;
   };
 
-  const activeExpandablePath =
-    navItems.find((item) => item.children && item.children.some((child) => matchesPath(child.path)))?.path ?? null;
+  // A deeper child route wins over a broad sibling such as /settings.
+  const activeNavItem = navItems.filter(isNavItemActive).sort((a,b)=>{
+    const score=(item:NavItem)=>Math.max(item.path.length,...(item.children??[]).filter(child=>matchesPath(child.path)).map(child=>child.path.length));
+    return score(b)-score(a);
+  })[0];
+  const activeExpandablePath = activeNavItem?.children?.length ? activeNavItem.path : null;
 
   const [openNavPath, setOpenNavPath] = useState<string | null>(activeExpandablePath);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -583,177 +565,46 @@ export function AppLayout(): JSX.Element {
 
   return (
     <div className={`min-h-screen bg-slate-50 lg:grid ${isCompactSidebar ? 'lg:grid-cols-[88px_minmax(0,1fr)]' : 'lg:grid-cols-[240px_minmax(0,1fr)]'}`}>
-      <aside className="hidden border-r border-slate-200 bg-white/95 backdrop-blur lg:flex lg:flex-col">
+      <aside className="app-sidebar hidden border-r border-slate-200 bg-white lg:block" aria-label="사이드바">
         <div className="sticky top-0 flex h-screen flex-col">
-          <div className={`border-b border-slate-200 ${isCompactSidebar ? 'px-3 py-5' : 'px-5 py-6'}`}>
-            <div className={`grid h-[152px] ${isCompactSidebar ? 'grid-rows-[40px_1fr]' : 'grid-rows-[48px_1fr]'} gap-4`}>
-              <div className={`flex items-center ${isCompactSidebar ? 'justify-center' : 'justify-between gap-3'}`}>
-                <div className={`flex h-12 items-center overflow-hidden ${isCompactSidebar ? 'w-0 opacity-0' : 'w-auto opacity-100'}`}>
-                  <Link to="/itinerary-builder" className="flex h-12 items-center" title="일정 빌더" aria-hidden={isCompactSidebar}>
-                    {!hideLogo ? (
-                      <img
-                        src="/text-logo.png"
-                        alt="로고"
-                        className="h-12 w-auto object-contain"
-                        onError={() => setHideLogo(true)}
-                      />
-                    ) : (
-                      <span className="text-base font-semibold text-slate-700">Tour ERP</span>
-                    )}
-                  </Link>
-                </div>
-                <button
-                  type="button"
-                  title={isCompactSidebar ? '사이드바 펼치기' : '사이드바 접기'}
-                  aria-label={isCompactSidebar ? '사이드바 펼치기' : '사이드바 접기'}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                  onClick={() => setIsSidebarCollapsed((current) => !current)}
-                >
-                  <span className="text-sm font-semibold tracking-tight">{isCompactSidebar ? '>>' : '<<'}</span>
-                </button>
-              </div>
-
-              <div className={`min-h-0 ${isCompactSidebar ? 'flex flex-col items-center justify-center gap-3' : ''}`}>
-                {isCompactSidebar ? (
-                  <>
-                    <div
-                      className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-sm font-semibold text-white"
-                      title={`${employee?.name ?? '직원'} · ${employee?.email ?? '-'}`}
-                    >
-                      {(employee?.name ?? '직원').slice(0, 1)}
-                    </div>
-                    <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500">
-                      {employee ? roleLabel(employee.role) : '-'}
-                    </span>
-                  </>
-                ) : (
-                  <div className="rounded-2xl bg-slate-900 px-4 py-3 text-white">
-                    <p className="text-xs uppercase tracking-[0.22em] text-slate-300">Signed In</p>
-                    <p className="mt-2 text-sm font-semibold">{employee?.name ?? '직원'}</p>
-                    <p className="mt-1 text-xs text-slate-300">{employee?.email ?? '-'}</p>
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="rounded-full border border-white/20 px-2 py-0.5 text-[11px] text-slate-200">
-                        {employee ? roleLabel(employee.role) : '-'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={openLogoutConfirm}
-                        className="rounded-lg border border-white/20 px-2 py-0.5 text-[11px] text-slate-200 transition hover:bg-white/10"
-                      >
-                        로그아웃
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <nav className={`flex-1 overflow-y-auto ${isCompactSidebar ? 'px-2 py-4' : 'px-4 py-5'}`}>
-            <ul className="space-y-2">
-              {navItems.map((item, index) => {
-                const itemActive = isNavItemActive(item);
-                const activeChildPath = item.children ? getActiveChildPath(item.children) : null;
-                const previousSection = index > 0 ? navItems[index - 1]?.section : undefined;
-                const showSectionHeader = Boolean(item.section && item.section !== previousSection);
-                const showDividerAbove =
-                  (!item.section && (item.path === '/customers' || item.path === '/guides' || item.path === '/admin/employees')) ||
-                  showSectionHeader;
-                const isDatasetSection = item.section === '일정 데이터 관리';
-                const ItemIcon = item.icon;
-                const linkTarget = item.search ? `${item.path}?${item.search}` : item.path;
-                const activeClass = isDatasetSection
-                  ? 'bg-[#5B4BD6] text-white'
-                  : 'bg-slate-900 text-white';
-                const inactiveClass = isDatasetSection
-                  ? 'text-slate-700 hover:bg-[#F3F0FF] hover:text-[#5B4BD6]'
-                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900';
-                const compactItemClassName = `flex items-center justify-center rounded-2xl px-3 py-3 transition-colors ${
-                  itemActive ? activeClass : inactiveClass
-                }`;
-
-                return (
-                  <li key={`${item.path}${item.search ?? ''}`} className={`space-y-1 ${showDividerAbove ? 'mt-3 border-t border-slate-200 pt-3' : ''}`}>
-                    {showSectionHeader && !isCompactSidebar ? (
-                      <div className="mb-2 flex items-center gap-2 px-1">
-                        <p
-                          className={`text-[11px] font-semibold tracking-[0.04em] ${
-                            isDatasetSection ? 'text-[#5B4BD6]' : 'uppercase tracking-[0.14em] text-slate-400'
-                          }`}
-                        >
-                          {item.section}
-                        </p>
-                        {item.sectionBadge ? (
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                              isDatasetSection ? 'bg-[#5B4BD6] text-white' : 'bg-violet-100 text-violet-700'
-                            }`}
-                          >
-                            {item.sectionBadge}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {isCompactSidebar ? (
-                      <Link to={linkTarget} title={item.label} aria-label={item.label} className={compactItemClassName}>
-                        <ItemIcon className="h-5 w-5 flex-none" />
-                      </Link>
-                    ) : item.catalogGroup ? (
-                      <p className="px-3 pt-3 pb-1 text-xs font-semibold text-slate-500">{item.label}</p>
-                    ) : item.children && item.children.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setOpenNavPath((currentPath) => (currentPath === item.path ? null : item.path))}
-                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
-                          itemActive ? activeClass : inactiveClass
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <ItemIcon className="h-4 w-4 flex-none" />
-                          <span>{item.label}</span>
-                        </span>
-                        <span className="text-xs">{openNavPath === item.path ? '▾' : '▸'}</span>
-                      </button>
-                    ) : (
-                      <Link
-                        to={linkTarget}
-                        className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
-                          itemActive ? activeClass : inactiveClass
-                        }`}
-                      >
-                        <ItemIcon className="h-4 w-4 flex-none" />
-                        {item.label}
-                      </Link>
-                    )}
-
-                    {!isCompactSidebar && item.children && item.children.length > 0 && (item.catalogGroup || openNavPath === item.path) ? (
-                      <ul className="space-y-1 pl-3">
-                        {item.children.map((child) => {
-                          const childActive = activeChildPath === child.path;
-
-                          return (
-                            <li key={child.path}>
-                              <Link
-                                to={child.path}
-                                aria-current={childActive ? 'page' : undefined}
-                                className={`block rounded-lg px-3 py-1.5 text-sm transition-colors ${
-                                  childActive
-                                    ? (item.catalogGroup ? 'bg-violet-100 font-semibold text-violet-800' : 'bg-slate-200 font-medium text-slate-900')
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                                }`}
-                              >
-                                {child.label}
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    ) : null}
-                  </li>
-                );
+          <header className={`flex h-20 shrink-0 items-center ${isCompactSidebar ? 'justify-center px-3' : 'justify-between px-4'}`}>
+            {!isCompactSidebar && <Link to="/itinerary-builder" aria-label="리더스투어 홈" className="rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600">
+              {!hideLogo ? <img src="/text-logo.png" alt="Leaders Tour" className="h-10 w-auto" onError={()=>setHideLogo(true)}/> : <span className="font-semibold">Tour ERP</span>}
+            </Link>}
+            <button type="button" className="sidebar-icon-button" aria-label={isCompactSidebar?'사이드바 펼치기':'사이드바 접기'} title={isCompactSidebar?'사이드바 펼치기':'사이드바 접기'} onClick={()=>setIsSidebarCollapsed(v=>!v)}>
+              <ChevronIcon className={`h-4 w-4 ${isCompactSidebar?'':'rotate-180'}`}/>
+            </button>
+          </header>
+          <nav aria-label="주 메뉴" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
+            <ul className="space-y-1">
+              {navItems.map((item,index)=>{
+                const active=activeNavItem===item, ItemIcon=item.icon;
+                const section=item.section??'여행 운영';
+                const showSection=index===0||section!==(navItems[index-1]?.section??'여행 운영');
+                const target=item.search?`${item.path}?${item.search}`:item.path;
+                const expanded=!isCompactSidebar&&openNavPath===item.path;
+                const childPath=item.children&&activeNavItem===item?getActiveChildPath(item.children):null;
+                const submenuId=`sidebar-submenu-${index}`;
+                return <li key={target}>
+                  {showSection&&(isCompactSidebar ? (index>0&&<div className="mx-3 my-3 border-t border-slate-200"/>) : <p className={`px-3 pb-2 text-xs font-semibold text-slate-500 ${index?'pt-5':'pt-1'}`}>{section}</p>)}
+                  {item.children?.length ? <button type="button" title={isCompactSidebar?item.label:undefined} aria-label={item.label} aria-expanded={expanded} aria-controls={submenuId} className={`sidebar-nav-item ${isCompactSidebar?'justify-center':'w-full'} ${active?'sidebar-nav-parent-active':''}`} onClick={()=>{if(isCompactSidebar){setIsSidebarCollapsed(false);setOpenNavPath(item.path);}else setOpenNavPath(v=>v===item.path?null:item.path);}}>
+                    <ItemIcon className="h-[18px] w-[18px] shrink-0"/>
+                    {!isCompactSidebar&&<><span className="flex-1 text-left">{item.label}</span><ChevronIcon className={`h-3.5 w-3.5 ${expanded?'rotate-90':''}`}/></>}
+                  </button> : <Link to={target} title={isCompactSidebar?item.label:undefined} aria-label={isCompactSidebar?item.label:undefined} aria-current={active?'page':undefined} className={`sidebar-nav-item ${isCompactSidebar?'justify-center':''}`}>
+                    <ItemIcon className="h-[18px] w-[18px] shrink-0"/>{!isCompactSidebar&&<span>{item.label}</span>}
+                  </Link>}
+                  {item.children?.length ? <ul id={submenuId} hidden={!expanded} className="my-1 ml-5 space-y-1 border-l border-slate-200 pl-2">
+                    {item.children.map(child=><li key={child.path}><Link to={child.path} aria-current={childPath===child.path?'page':undefined} className="sidebar-nav-item">{child.label}</Link></li>)}
+                  </ul>:null}
+                </li>;
               })}
             </ul>
           </nav>
+          <footer className={`flex shrink-0 items-center gap-2 border-t border-slate-200 p-3 ${isCompactSidebar?'flex-col':''}`}>
+            <span title={employee?.name??'직원'} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">{(employee?.name??'직원').slice(0,1)}</span>
+            {!isCompactSidebar&&<div className="min-w-0 flex-1" title={employee?.email??''}><p className="truncate text-sm font-medium text-slate-800">{employee?.name??'직원'}</p><p className="text-xs text-slate-500">{employee?roleLabel(employee.role):'-'}</p></div>}
+            <button type="button" onClick={openLogoutConfirm} className="sidebar-icon-button" title="로그아웃" aria-label="로그아웃"><LogoutIcon className="h-[18px] w-[18px]"/></button>
+          </footer>
         </div>
       </aside>
 
@@ -770,33 +621,19 @@ export function AppLayout(): JSX.Element {
               로그아웃
             </Button>
           </div>
-          <nav className="flex gap-2 overflow-x-auto pb-1">
-            {navItems.map((item) => {
-              if (item.catalogGroup) return item.children?.map(child => <Link key={child.path} to={child.path} aria-current={catalogActivePath === child.path ? 'page' : undefined} className={'inline-flex items-center whitespace-nowrap rounded-xl border px-3 py-1.5 text-sm ' + (catalogActivePath === child.path ? 'border-violet-200 bg-violet-100 font-semibold text-violet-800' : 'border-slate-200 text-slate-600')}>{child.label}</Link>);
-              const itemActive = isNavItemActive(item);
-              const ItemIcon = item.icon;
-              const linkTarget = item.search ? `${item.path}?${item.search}` : item.path;
-
-              return (
-                <Link
-                  key={`${item.path}${item.search ?? ''}`}
-                  to={linkTarget}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-sm transition-colors ${
-                    itemActive
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <ItemIcon className="h-3.5 w-3.5 flex-none" />
-                  {item.label}
-                </Link>
-              );
+          <nav aria-label="모바일 주 메뉴" className="flex gap-2 overflow-x-auto pb-1">
+            {navItems.flatMap(item=>{
+              const ItemIcon=item.icon;
+              const entries=item.children??[{path:item.search?`${item.path}?${item.search}`:item.path,label:item.label}];
+              const childPath=item.children&&activeNavItem===item?getActiveChildPath(item.children):null;
+              return entries.map(entry=><Link key={entry.path} to={entry.path} aria-current={(item.children?childPath===entry.path:activeNavItem===item)?'page':undefined} className="sidebar-nav-item shrink-0 whitespace-nowrap border border-slate-200"><ItemIcon className="h-[18px] w-[18px] shrink-0"/>{entry.label}</Link>);
             })}
           </nav>
         </div>
 
-        <main>
+        <main className={isDatasetPage ? 'dataset-typography' : undefined}>
           <PageShell className={pageShellClassName}>
+            <div className="layout-back-slot"><PageBackLink /></div>
             <Outlet />
           </PageShell>
         </main>

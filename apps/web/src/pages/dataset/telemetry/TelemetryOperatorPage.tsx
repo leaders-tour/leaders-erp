@@ -1,5 +1,11 @@
+import {EditActionLabel} from '../../../components/EditActionLabel';
+import { AppSelect } from '../../../components/AppSelect';
+import {DatasetSearchSection} from '../../../features/dataset/DatasetSearchSection';
+import {DatasetListHeading} from '../../../features/dataset/DatasetListHeading';
+import { DatasetTable, DatasetReviewTable,  DatasetHeaderActions } from '../../../features/dataset/ui';
 import { VisitMovementPreview } from './VisitMovementPreview';
-import { needsRouteReview, recordElapsed, routeName, routeRecords } from './RouteComparison';
+import { JourneyIcon } from '../JourneyIcon';
+import { asRange, needsRouteReview, recordElapsed, routeName, routeRecords } from './RouteComparison';
 import { RouteEstimatePanel } from './RouteEstimatePanel';
 import { RouteRecordSearch, type RoutePair } from './RouteRecordSearch';
 import { StopCorrection } from './OperatorCorrections';
@@ -55,14 +61,18 @@ function visitTimeRange(range: Decision['arrival'] | undefined) {
     return start === end ? start : `${start} ~ ${end}`;
 }
 
-export function TelemetryOperatorPage() { const { employee } = useAuth(); return <Operator key={employee?.id ?? 'unknown'}/>; }
-function Operator() {
-    const { employee } = useAuth(), [view, setView] = useTelemetryViewState(employee?.id ?? 'unknown'), placesQuery = usePlaceWorkspace(), routesQuery = useCatalogSourceIndex('ROUTE'), commands = useCatalogWorkspaceCommands();
+export function TelemetryOperatorPage() { const { employee } = useAuth(); const [params] = useSearchParams();
+    const context = params.get('relatedPlaceId') || params.get('occurrenceId');
+    return <Operator key={JSON.stringify([employee?.id, context])} scope={context ? 'visit:' + context : 'source'}/>; }
+function Operator({ scope }: { scope: string }) {
+    const { employee } = useAuth(), [view, setView] = useTelemetryViewState(employee?.id ?? 'unknown', scope), placesQuery = usePlaceWorkspace(), routesQuery = useCatalogSourceIndex('ROUTE'), commands = useCatalogWorkspaceCommands();
     const [params, setParams] = useSearchParams();
     const { pathname } = useLocation();
     const routeEntry = params.get('screen') ?? (pathname.endsWith('/telemetry/routes') ? 'routes' : 'visits');
     const [page, setPage] = useState<'visits' | 'routes' | 'rules'>(routeEntry === 'routes' || routeEntry === 'visits' || routeEntry === 'rules' ? routeEntry : view.tab === 'policy' ? 'rules' : view.tab === 'segments' || view.tab === 'routes' ? 'routes' : 'visits');
-    const query = useTelemetryWorkspace(filterTelemetryRequest(view.filters)), data = query.data?.catalogTelemetryWorkspace as Workspace | undefined;
+    const relatedPlaceId = params.get('relatedPlaceId'), occurrenceId = params.get('occurrenceId');
+    const [mode, setMode] = useState<'all' | 'linked' | 'review'>(params.get('queue') === 'review' ? 'review' : 'all');
+    const query = useTelemetryWorkspace({ ...(scope === 'source' ? filterTelemetryRequest(view.filters) : {}), visitTotals: true, reviewOnly: page === 'visits' && mode === 'review', ...(relatedPlaceId && { relatedPlaceId }), ...(occurrenceId && { occurrenceId }) }), data = query.data?.catalogTelemetryWorkspace as Workspace | undefined;
     const places = placesQuery.data?.catalogPlaceWorkspace.places ?? [], rows = data?.occurrences ?? [], segments = data?.segments ?? [], policies = data?.policies ?? [], routes = routesQuery.data?.catalogSourceIndex ?? [];
     const [visitId, setVisitId] = useState(view.detailId), [segmentId, setSegmentId] = useState(''), [selection, setSelection] = useState(''), [reason, setReason] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [drawer, setDrawer] = useState<'none' | 'advanced' | 'stops' | 'jobs' | 'source'>('none');
     const [dateStart, setDateStart] = useState(localDate(view.filters.from)), [dateEnd, setDateEnd] = useState(localDate(view.filters.to)), [dateOpen, setDateOpen] = useState(!!view.filters.from || !!view.filters.to), [project, setProject] = useState(view.filters.projectId), [guide, setGuide] = useState('');
@@ -83,9 +93,13 @@ function Operator() {
     const draftVisitId = useRef('');
     const [visitConflict, setVisitConflict] = useState(false);
     const [visitPreviewRefresh, setVisitPreviewRefresh] = useState(0);
-    const [activePair, setActivePair] = useState<RoutePair>();
+    const [searchedPair, setActivePair] = useState<RoutePair>();
     const [routeGpsOpen, setRouteGpsOpen] = useState(false);
     const [detailRouteId, setDetailRouteId] = useState('');
+    const openedRoute = routes.find(route => route.entityId === detailRouteId);
+    const activePair = searchedPair ?? (openedRoute ? {
+        from: String(openedRoute.content.fromPlaceId), to: String(openedRoute.content.toPlaceId)
+    } : undefined);
     const routeDetailHeading = useRef<HTMLHeadingElement>(null);
     const routeDetailTrigger = useRef<HTMLButtonElement | null>(null);
     const [reviewRecordId, setReviewRecordId] = useState('');
@@ -97,7 +111,7 @@ function Operator() {
             setDrawer('none');
         }
     }, [routeEntry]);
-    const [mode, setMode] = useState<'all' | 'linked' | 'review'>('all'), [rulePlace, setRulePlace] = useState(''), [radius, setRadius] = useState(''), [stay, setStay] = useState(''), [ruleMode, setRuleMode] = useState('STAY');
+    const [rulePlace, setRulePlace] = useState(''), [radius, setRadius] = useState(''), [stay, setStay] = useState(''), [ruleMode, setRuleMode] = useState('STAY');
     const [readPreview, { loading: previewBusy }] = useTelemetryPreview(), [ruleComparison, setComparison] = useState<{ preview: Preview; stamp: string } | null>(null), [chosenChanges, setChosenChanges] = useState<string[]>([]);
     const [ruleRecordId, setRuleRecordId] = useState('');
     const [ruleReviewOnly, setRuleReviewOnly] = useState(false);
@@ -120,9 +134,15 @@ function Operator() {
     ).values()).slice(0, 3);
     const placeOptions = places.map(place => ({ id: place.id, name: String(place.content.name ?? '이름 미확인') }))
         .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-    const detailRoute = matchingRoutes.find(route => route.entityId === detailRouteId);
+    const detailRoute = openedRoute;
     const scopedRecords = detailRoute ? routeRecords(detailRoute, pairSegments).filter(record => !needsRouteReview(record)) : [];
     const segment = scopedRecords.find(record => record.id === segmentId) ?? scopedRecords[0] ?? null;
+    const recordedMoving = segment && !segment.content.stopReviewRequired ? segment.content.moving : null;
+    const moving = segment?.content.manual.moving ? asRange(segment.content.manual.moving.value) : recordedMoving;
+    // The stored moving range deducts only confirmed, separated stops, with overlaps counted once.
+    const deductedMinutes = recordedMoving && segment?.content.elapsed
+        ? segment.content.elapsed.max - recordedMoving.max : null;
+
     const routesWithRecords = matchingRoutes.filter(route => routeRecords(route, pairSegments).some(record => !needsRouteReview(record)));
     const representativeRouteIds = page === 'routes' ? routesWithRecords.map(route => route.entityId).sort() : [];
     const representativesQuery = useTelemetryRouteRepresentatives(representativeRouteIds);
@@ -152,7 +172,7 @@ function Operator() {
     const linked = rows.filter(r => r.decision?.placeId && !r.needsReview), needs = rows.filter(r => r.needsReview || !r.decision?.placeId);
     const shown = rows.filter(r => (mode === 'all' || mode === 'linked' && linked.includes(r) || mode === 'review' && needs.includes(r)) && (!guide || r.evidence?.events.some(e => e.sourceUserId === guide)));
     const current = (page === 'visits' ? shown : rows).find(row => row.id === visitId) ??
-        (page === 'visits' ? null : rows.find(row => row.needsReview) ?? rows[0] ?? null);
+        (page === 'visits' ? ((relatedPlaceId || occurrenceId || mode === 'review') ? shown[0] ?? null : null) : rows.find(row => row.needsReview) ?? rows[0] ?? null);
     const savedPlace = current?.decision?.placeId ?? '';
     const visitDecision = current?.decision;
     const gpsTiming = visitDecision?.evidenceGeneration === current?.latestEvidence
@@ -250,6 +270,12 @@ function Operator() {
         if (visitDirty) setVisitNavigation({ run });
         else run();
     }
+    function endpointLinks(record: Segment) {
+        return (['출발', '도착'] as const).map((label, index) => {
+            const id = index === 0 ? record.fromOccurrenceId : record.toOccurrenceId;
+            return <Link key={label} className="op-button" to={`/dataset/telemetry?screen=visits&occurrenceId=${encodeURIComponent(id)}`}>{label} 방문 열기</Link>;
+        });
+    }
     function changePage(next: typeof page) {
         if (next === page) return;
         if (page === 'rules' && ruleDirty) {
@@ -266,6 +292,7 @@ function Operator() {
         setView(old => ({ ...old, tab: next === 'rules' ? 'policy' : next === 'routes' ? 'segments' : 'visits' }));
         setParams(previous => {
             const updated = new URLSearchParams(previous);
+            for (const key of ['relatedPlaceId', 'occurrenceId', 'queue']) updated.delete(key);
             updated.set('screen', next);
             return updated;
         }, { replace: true });
@@ -295,7 +322,7 @@ function Operator() {
     }
     async function plan(operation: string, payload: Record<string, unknown>, title: string, note = reason, next: (() => void) | null = null) { if (busy || commands.loading || query.loading)
         return; const why = note.trim(); if (!why) {
-        setError('보완 사유를 입력해주세요.');
+        setError(operation === 'GPS_APPLY' ? '반영 사유를 입력해주세요.' : operation.startsWith('GPS_RULE_') ? '변경 사유를 입력해주세요.' : '보완 사유를 입력해주세요.');
         return;
     }
         afterVisitSave.current = next;
@@ -446,28 +473,25 @@ function Operator() {
     }
     const { from: appliedFrom, to: appliedTo, projectId: appliedProject } = view.filters;
     const periodLimited = !!(appliedFrom || appliedTo);
-    const title = page === 'visits' ? '방문 장소 확인' : page === 'routes'
-        ? '이동 기록 찾기'
+    const title = page === 'visits' ? '방문 기록에 장소 연결' : page === 'routes'
+        ? '경로'
         : '장소 판정 기준 · 재분석';
-    return <fieldset className="telemetry-operator" aria-label="현장 방문·경로 관리" data-telemetry-workspace aria-busy={disabled} disabled={disabled}>
- <header className="op-header"><div><p className="op-breadcrumb">일정 데이터 관리 / 방문·이동 기록 / {page === 'rules' ? '판정 기준' : page === 'routes' ? '이동 기록' : '방문 장소 확인'}</p><h1>{title}</h1><p>{page === 'visits' ? 'GPS에 남은 방문 위치를 확인하고 등록된 장소와 연결합니다.' : page === 'routes' ? '출발지와 도착지를 고르면 실제로 얼마나 걸렸는지 볼 수 있어요.' : '장소별 판정 기준을 조정하고, 과거 기록의 변화부터 확인합니다.'}</p></div>{(page !== 'routes' || detailRoute) && <nav className="op-actions"><button className="op-button" onClick={() => changePage('visits')} aria-current={page === 'visits' ? 'page' : undefined}>방문 장소 확인</button><button className="op-button" onClick={() => changePage('rules')} aria-current={page === 'rules' ? 'page' : undefined}>판정 기준</button><button className="op-button" onClick={() => changePage('routes')} aria-current={page === 'routes' ? 'page' : undefined}>이동 기록</button><button className="op-icon-button" aria-label="연동 상태와 추가 도구" onClick={() => setDrawer('jobs')}>⋯</button></nav>}</header>
- {page === 'visits' && <nav aria-label="방문 장소 관련 작업" className="flex flex-wrap gap-3">
-   <Link className="op-button" to="/dataset/places/from-samples">GPS로 새 장소 등록 →</Link>
-   <Link className="op-button" to="/dataset/places/visit-links">이전 연결 내역 →</Link>
- </nav>}
- {page === 'routes' && <nav aria-label="이전 경로 자료" className="flex justify-end"><Link className="op-button" to="/dataset/places/route-observations">이전 경로 분석 →</Link></nav>}
- {page === 'visits' && <section className="op-panel op-filter"><div className="op-filter-grid"><label>기록 기간 · 울란바토르 현지 시각<div className="op-date-pair">{!dateOpen ? <button className="op-button op-date-summary" onClick={() => setDateOpen(true)}>전체 기간 <span aria-hidden="true">⌄</span></button> : <><input aria-label="기록 시작일" type="date" value={dateStart} onChange={e => setDateStart(e.target.value)}/><span>~</span><input aria-label="기록 종료일" type="date" value={dateEnd} onChange={e => setDateEnd(e.target.value)}/></>}</div></label><label>여행팀<select aria-label="여행팀" value={project} onChange={e => setProject(e.target.value)}><option value="">전체 여행팀</option>{projectNames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label><label>가이드<select aria-label="가이드" value={guide} onChange={e => { const next = e.target.value; navigateVisit(() => setGuide(next)); }}><option value="">전체</option>{guides.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label><button className="op-button" disabled={disabled} onClick={() => navigateVisit(() => void safely(applyFilters))}>조회</button></div>{page === 'visits' && <div className="op-filter-bottom"><div className="op-count-tabs">{([['all', '전체', rows.length], ['linked', '연결 완료', linked.length], ['review', '확인 필요', needs.length]] as const).map(([value, label, count]) => <button key={value} className={mode === value ? 'is-active' : ''} onClick={() => { if (value !== mode) navigateVisit(() => setMode(value)); }}>{label} <b>{count}건</b></button>)}</div><p>방문 후보 기준 · 연결 완료 {linked.length} / 확인 필요 {needs.length}</p></div>}</section>}
+    return <fieldset className="telemetry-operator" data-screen={page} aria-label="현장 방문·경로 관리" data-telemetry-workspace aria-busy={disabled} disabled={disabled}>
+ <header className="op-header"><div><p className="op-breadcrumb">일정 데이터 관리 / 방문·이동 기록 / {page === 'rules' ? '판정 기준' : page === 'routes' ? '경로' : '방문 기록에 장소 연결'}</p><h1>{title}</h1></div><DatasetHeaderActions className="op-header-actions" label="방문·이동 기록 화면">{(page !== 'routes' || detailRoute) && <><button className="op-button" onClick={() => changePage('visits')} aria-current={page === 'visits' ? 'page' : undefined}>방문 기록에 장소 연결</button><button className="op-button" onClick={() => changePage('rules')} aria-current={page === 'rules' ? 'page' : undefined}>판정 기준</button><button className="op-button" onClick={() => changePage('routes')} aria-current={page === 'routes' ? 'page' : undefined}>경로</button><button className="op-icon-button" aria-label="연동 상태와 추가 도구" onClick={() => setDrawer('jobs')}>⋯</button></>}{page === 'routes' && <Link className="op-button" to="/dataset/places/route-observations">이전 경로 분석 →</Link>}</DatasetHeaderActions></header>
+ {page === 'visits' && scope === 'source' && <DatasetSearchSection title="방문 기록 검색" className="op-filter"><div className="op-filter-grid"><label>기록 기간 · 울란바토르 현지 시각<div className="op-date-pair">{!dateOpen ? <button className="op-button op-date-summary" onClick={() => setDateOpen(true)}>전체 기간 <span aria-hidden="true">⌄</span></button> : <><input aria-label="기록 시작일" type="date" value={dateStart} onChange={e => setDateStart(e.target.value)}/><span>~</span><input aria-label="기록 종료일" type="date" value={dateEnd} onChange={e => setDateEnd(e.target.value)}/></>}</div></label><label>여행팀<AppSelect aria-label="여행팀" value={project} onChange={e => setProject(e.target.value)}><option value="">전체 여행팀</option>{projectNames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</AppSelect></label><label>가이드<AppSelect aria-label="가이드" value={guide} onChange={e => { const next = e.target.value; navigateVisit(() => setGuide(next)); }}><option value="">전체</option>{guides.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</AppSelect></label><button className="op-button dataset-query-submit" disabled={disabled} onClick={() => navigateVisit(() => void safely(applyFilters))}>조회</button></div></DatasetSearchSection>}
  {(error || commands.message) && <p ref={feedback} tabIndex={-1} className={error ? 'op-feedback error' : 'op-feedback'} role={error ? 'alert' : 'status'}>{error || commands.message}</p>}
  {query.error && <div className="op-feedback error" role="alert">기록을 불러오지 못했습니다. <button onClick={() => void safely(reload)}>다시 조회</button></div>}
  {query.loading && <p role="status" className="op-loading">현장 기록을 불러오는 중입니다…</p>}
  {page === 'visits' && <>
- <section className="op-panel op-records"><div className="op-section-title"><h2>확인할 방문 후보 <span className="op-badge amber">{shown.length}건</span></h2><p>행 클릭 → 지도 · 장소 후보 함께 표시</p></div><div className="op-table-scroll"><table className="op-table"><thead><tr><th>후보 / 기록일</th><th>기록 구간</th><th>가이드</th><th>확인이 필요한 이유</th><th>상태</th></tr></thead><tbody>{shown.map((row, i) => { const t = eventTimes(row); return <tr key={row.id} className={current?.id === row.id ? 'is-selected' : ''} data-visit-row={row.id} onClick={() => chooseVisit(row)}><td><button onClick={event => { event.stopPropagation(); chooseVisit(row); }}>{day(t.start)} · 방문 {String(i + 1).padStart(2, '0')}</button></td><td>{clock(t.start)}~{clock(t.end)}</td><td>{rawName(row, 'guideName', '이름 미연결')}</td><td>{row.needsReview ? (row.decision?.auto.quality.reasons ?? []).slice(0, 2).map(reasonLabel).join(' · ') || '새 근거 또는 장소 연결 확인' : row.decision?.place?.name ?? '장소 연결 확인'}</td><td><span className={'op-status ' + (row.needsReview ? 'amber' : 'green')}>{row.needsReview && !['HOLD', 'UNLINKED'].includes(row.decision?.status ?? '') ? '검토 필요' : statusText[row.decision?.status ?? 'UNJUDGED'] ?? '검토 필요'}</span></td></tr>; })}</tbody></table></div>{!shown.length && <div className="op-empty">조회 조건에 맞는 방문 후보가 없습니다.<small>기간과 여행팀을 바꾸거나 전체 기록을 확인해보세요.</small></div>}</section>
+ <section className="op-panel op-records"><DatasetListHeading title={relatedPlaceId ? (places.find(place => place.id === relatedPlaceId)?.content.name ?? '선택 장소') + ' 방문 기록' : '방문 기록'} count={shown.length+'건'} mode="filter" groupLabel="방문 기록 상태"
+   choices={[{value:'all',label:'전체 '+(data?.visitTotal ?? rows.length)},{value:'linked',label:'연결 완료 '+(data ? data.visitTotal - data.reviewTotal : 0)},{value:'review',label:'확인 필요 '+(data?.reviewTotal ?? needs.length)}] as const}
+   value={mode} onChange={value=>{if(value!==mode)navigateVisit(()=>setMode(value));}}/>
+   <div className="op-table-scroll dataset-list-scroll"><DatasetTable scroll="parent" className="op-table"><thead><tr><th>방문일</th><th>기록 구간</th><th>가이드</th><th>연결 장소 · 확인 사유</th><th>상태</th></tr></thead><tbody>{shown.map((row, i) => { const t = eventTimes(row); return <tr key={row.id} data-active={current?.id===row.id} data-visit-row={row.id} onClick={() => chooseVisit(row)}><td><button className="dataset-row-title" aria-pressed={current?.id===row.id} onClick={event => { event.stopPropagation(); chooseVisit(row); }}>{day(t.start)} · 방문 {String(i + 1).padStart(2, '0')}</button></td><td>{clock(t.start)}~{clock(t.end)}</td><td>{rawName(row, 'guideName', '이름 미연결')}</td><td>{row.needsReview ? (row.decision?.auto.quality.reasons ?? []).slice(0, 2).map(reasonLabel).join(' · ') || '새 근거 또는 장소 연결 확인' : row.decision?.place?.name ?? '장소 연결 확인'}</td><td><span className={'op-status ' + (row.needsReview ? 'amber' : 'green')}>{row.needsReview && !['HOLD', 'UNLINKED'].includes(row.decision?.status ?? '') ? '검토 필요' : statusText[row.decision?.status ?? 'UNJUDGED'] ?? '검토 필요'}</span></td></tr>; })}</tbody></DatasetTable></div>{!shown.length && <div className="op-empty">조회 조건에 맞는 방문 후보가 없습니다.<small>기간과 여행팀을 바꾸거나 전체 기록을 확인해보세요.</small></div>}</section>
  {current && <>
  <div className="op-split"><div>
     <TelemetryMap title={`${day(dates.start)} · ${clock(dates.start)}~${clock(dates.end)} 방문 근거`}
         places={mapPlaces} points={points} selectedPlaceId={selection} onPlace={setSelection} maxGap={policy?.content.values.maxGapMinutes}/>
-    <VisitMovementPreview key={`${current.id}:${current.latestDecision}:${visitPreviewRefresh}`} visit={current} policyVersion={policy?.version}
-        placeId={selection} dirty={selection !== savedPlace} placeName={placeName}/>
+    <div className="visit-map-details">
     <section className="op-panel" aria-label="GPS 추정 시각">
         <div className="op-section-title"><h2>GPS 추정 시각</h2><p>울란바토르 현지 시각</p></div>
         <div className="op-correction-summary">
@@ -476,30 +500,35 @@ function Operator() {
         </div>
         {!selection && <p className="op-muted">장소 후보를 선택하면 해당 장소의 추정 시각을 볼 수 있어요.</p>}
     </section>
+    <VisitMovementPreview key={`${current.id}:${current.latestDecision}:${visitPreviewRefresh}`} visit={current} policyVersion={policy?.version}
+        placeId={selection} dirty={selection !== savedPlace} placeName={placeName}/>
+    </div>
  </div>
- <aside><section className="op-panel op-candidate-panel"><div className="op-section-title"><h2>이번 기록의 연결 장소</h2><span className="op-badge purple">선택 초안</span></div>
+ <aside><section className="op-panel op-candidate-panel"><div className="op-section-title"><h2>연결할 장소</h2>{visitDirty && <span className="op-badge purple">저장 전</span>}</div>
  {visitConflict && <div className="op-note" role="alert">
     최신 근거 또는 판정이 바뀌었습니다. 초안을 확인한 뒤 최신 판정을 불러와주세요.
     <button type="button" className="op-button" onClick={resetVisitDraft}>초안 버리고 최신 판정 불러오기</button>
  </div>}
- {analysisError&&<p role="alert">장소 대조 실패: {analysisError}</p>}{!candidates.length&&<p className="op-note">현재 GPS와 판정 범위가 겹치는 활성 등록 장소가 없습니다. 장소를 확인하거나 미연결로 유지하세요.</p>}{candidates.map(p => <label key={p.id} className={'op-candidate ' + (selection === p.id ? 'is-selected' : '')}><input type="radio" name="candidate" checked={selection === p.id} onChange={() => setSelection(p.id)}/><div><b>{p.content.name}</b><small>{p.content.placeType === 'GATE' ? '출입 지점' : p.content.placeType === 'LODGING' ? '숙소 대표 위치' : '등록 장소'} · {p.content.parentPlaceId ? '상위 장소 연결됨' : '독립 장소'}</small><span>{p.id === current?.decision?.placeId ? '현재 연결된 장소' : '대조 후보 · 선택 후 저장해야 연결됩니다.'}</span></div><Link to={`/dataset/places/${p.id}/edit`}>장소 상세</Link></label>)}<div className="op-candidate-other"><label>다른 장소 검색<select aria-label="연결할 장소" value={selection} onChange={e => setSelection(e.target.value)}><option value="">미연결로 유지</option>{places.filter(p=>p.usageStatus==='ACTIVE'||p.id===current?.decision?.placeId).map(p => <option key={p.id} value={p.id}>{p.content.name}</option>)}</select></label><Link className="op-button" to="/dataset/places/new">＋ 장소 등록</Link></div><div className="op-visit-fields">
-    <label>연결 역할 (선택)<select aria-label="연결 역할" value={selection ? visitRole : ''} disabled={!selection} onChange={event => setVisitRole(event.target.value)}>
+ {analysisError&&<p role="alert">장소 대조 실패: {analysisError}</p>}{!candidates.length&&<p className="op-note">현재 GPS와 판정 범위가 겹치는 활성 등록 장소가 없습니다. 장소를 확인하거나 미연결로 유지하세요.</p>}{candidates.map(p => <label key={p.id} className={'op-candidate ' + (selection === p.id ? 'is-selected' : '')}><input type="radio" name="candidate" checked={selection === p.id} onChange={() => setSelection(p.id)}/><div><b>{p.content.name}</b><small>{p.content.placeType === 'GATE' ? '출입 지점' : p.content.placeType === 'LODGING' ? '숙소 대표 위치' : '등록 장소'} · {p.content.parentPlaceId ? '상위 장소 연결됨' : '독립 장소'}</small><span>{p.id === current?.decision?.placeId ? '현재 연결된 장소' : 'GPS 후보'}</span></div><Link to={`/dataset/places/${p.id}/edit`}><EditActionLabel>장소 편집</EditActionLabel></Link></label>)}<div className="op-candidate-other"><label>등록 장소에서 선택<AppSelect aria-label="연결할 장소" value={selection} onChange={e => setSelection(e.target.value)}><option value="">미연결로 유지</option>{places.filter(p=>p.usageStatus==='ACTIVE'||p.id===current?.decision?.placeId).map(p => <option key={p.id} value={p.id}>{p.content.name}</option>)}</AppSelect></label><Link className="op-button" to="/dataset/places/new">+ 장소 등록</Link></div><div className="op-visit-fields">
+    <label>연결 역할 (선택)<AppSelect aria-label="연결 역할" value={selection ? visitRole : ''} disabled={!selection} onChange={event => setVisitRole(event.target.value)}>
         <option value="">미지정</option>
         {Object.entries(visitRoles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select></label>
-    <label>사유 유형<select aria-label="사유 유형" value={visitReasonCode} onChange={event => setVisitReasonCode(event.target.value)}>
+    </AppSelect></label>
+    <label>사유 유형<AppSelect aria-label="사유 유형" value={visitReasonCode} onChange={event => setVisitReasonCode(event.target.value)}>
         <option value="">사유 선택</option>
         {Object.entries(visitReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select></label>
- </div><label>근거 메모 (선택)<textarea aria-label="보완 사유" rows={2} placeholder="어떤 근거로 이 장소를 선택했나요?" value={reason} onChange={e => setReason(e.target.value)}/></label><p className="op-muted">이 기록의 연결만 바꿉니다. 장소 좌표와 판정 범위는 유지합니다.</p></section></aside></div>
- <footer className="op-savebar"><div><strong>저장 대상 · {day(dates.start)} {clock(dates.start)}~{clock(dates.end)} · {draftPlace?.content.name ?? '미연결로 유지'}</strong><small>선택한 기록의 장소 연결 · 원시 GPS · 장소 원본 · 기존 일정은 유지</small></div><div className="op-actions"><button className="op-button" disabled={disabled || visitConflict || !current} onClick={() => void planVisit({ hold: true }, [], '방문 검토 보류')}>검토 보류</button><button className="op-button op-primary" disabled={disabled || !canSaveVisit} onClick={() => void planVisitSave()}>연결 저장 · 재판정</button></div></footer>
+    </AppSelect></label>
+ </div><label>근거 메모 (선택)<textarea aria-label="보완 사유" rows={2} placeholder="어떤 근거로 이 장소를 선택했나요?" value={reason} onChange={e => setReason(e.target.value)}/></label></section>
+ <footer className="op-savebar"><div><strong>저장 대상 · {day(dates.start)} {clock(dates.start)}~{clock(dates.end)} · {draftPlace?.content.name ?? '미연결로 유지'}</strong><small>선택한 방문 기록에 적용</small></div><div className="op-actions"><button className="op-button" disabled={disabled || visitConflict || !current} onClick={() => void planVisit({ hold: true }, [], '방문 검토 보류')}>검토 보류</button><button className="op-button op-primary" disabled={disabled || !canSaveVisit} onClick={() => void planVisitSave()}>연결 저장 · 재판정</button></div></footer>
+ </aside></div>
  </>}
  {!current && shown.length > 0 && <p className="op-panel op-muted">목록에서 방문을 선택하면 지도와 저장 대상이 표시됩니다.</p>}
  </>}
  {page === 'routes' && <>
-    <RouteRecordSearch pair={activePair} recent={recentPairs} places={placeOptions} placeName={placeName}
+    <RouteRecordSearch allRoutes={routes} onOpenRoute={openRoute} onResetPair={() => {setActivePair(undefined); setDetailRouteId(''); setReviewRecordId('');}} pair={searchedPair} recent={recentPairs} places={placeOptions} placeName={placeName}
         onSearch={searchPair} routes={routesWithRecords.map(route => ({ route, onOpen: trigger => openRoute(route.entityId, trigger) }))}
         segments={pairSegments} periodLimited={periodLimited}
+        appliedConditions={[periodLimited && [appliedFrom || '시작일 제한 없음', appliedTo || '종료일 제한 없음'].join(' ~ '), appliedProject && (knownProjects.current.get(appliedProject) || '선택한 여행팀')].filter(Boolean).join(' · ')}
         loading={query.loading || routesQuery.loading || placesQuery.loading}
         failed={!!(query.error || routesQuery.error || placesQuery.error)}
         onRetry={() => void safely(reload)}
@@ -518,10 +547,10 @@ function Operator() {
             </div>
         </details>}
         team={<label className="op-route-team-filter">여행팀
-            <select aria-label="여행팀" value={project} onChange={event => setProject(event.target.value)}>
+            <AppSelect aria-label="여행팀" value={project} onChange={event => setProject(event.target.value)}>
                 <option value="">모든 여행팀</option>
                 {projectNames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
+            </AppSelect>
         </label>}
         map={activePair && <div className="op-route-map-region">
             <TelemetryMap title={detailRoute ? routeName(detailRoute) + ' · 이동 기록' : '경로별 대표 이동 기록'}
@@ -546,20 +575,24 @@ function Operator() {
                             representatives[route.entityId]?.state === 'UNAVAILABLE' ? '대표 확인 필요' : '대표 기록 미표시'}
                     </li>)}
                 </ul>}
+                    {detailRoute && detailTab === 'records' && segment && <details className="op-route-gps" open={routeGpsOpen}
+                        onToggle={event => setRouteGpsOpen(event.currentTarget.open)}>
+                        <summary>기록 재생</summary>
+                        {routeGpsOpen && <div className="op-route-playback">
+                            <OperatorTimeline key={segment.id} segment={segment} onCursor={setCursorEvent}/>
+                        </div>}
+                    </details>}
         </div>}
         selectedRouteId={detailRoute?.entityId}
         detail={detailRoute && <aside id="op-route-detail" className="op-route-detail" aria-labelledby="op-route-detail-heading">
             <div className="op-route-detail-heading">
                 <h2 id="op-route-detail-heading" ref={routeDetailHeading} tabIndex={-1}>{routeName(detailRoute)}</h2>
-                <button type="button" className="op-button op-route-back" onClick={closeRoute}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M19 12H5m7 7-7-7 7-7"/>
-                    </svg>
-                    경로 목록으로
+                <button type="button" className="journey-icon-button" aria-label="경로 목록으로" title="경로 상세 닫기" onClick={closeRoute}>
+                    <JourneyIcon name="close"/>
                 </button>
             </div>
-            <p id="op-route-view-label" className="op-route-view-label">조회 항목</p>
-            <div className="op-route-view-tabs" role="tablist" aria-labelledby="op-route-view-label" onKeyDown={event => {
+
+            <div className="op-route-view-tabs dataset-tabs" role="tablist" aria-label="조회 항목" onKeyDown={event => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
                 const next = event.key === 'Home' ? 'records' : event.key === 'End' ? 'estimate' : detailTab === 'records' ? 'estimate' : 'records';
@@ -587,9 +620,12 @@ function Operator() {
                                     </button>
                                 </li>)}
                             </ul>
-                            <div className="op-estimate-number"><small>실제 경과시간</small><b>{minuteRange(recordElapsed(segment))}</b>
-                                <span>{clock(segment.content.departure.min)} 출발 → {clock(segment.content.arrival.max)} 도착</span>
-                            </div>
+                            <dl className="op-record-times">
+                                <div><dt>전체 경과{segment.content.manual.elapsed && ' · 직접 입력'}</dt><dd>{minuteRange(recordElapsed(segment))}</dd></div>
+                                <div><dt>차감한 정차</dt><dd>{deductedMinutes == null ? '미확인' : minuteRange({ min: deductedMinutes, max: deductedMinutes })}</dd></div>
+                                <div><dt>정차 제외{segment.content.manual.moving && ' · 직접 입력'}</dt><dd>{minuteRange(moving)}</dd></div>
+                            </dl>
+                            <p className="text-xs text-slate-500">{clock(segment.content.departure.min)} 출발 → {clock(segment.content.arrival.max)} 도착</p>
                             {employee?.role === 'ADMIN' && representative && representative.state !== 'AUTO' && <details className="op-route-representative">
                                 <summary className="op-route-chevron">대표 기록 설정</summary>
                                 <p>{representative.state === 'UNAVAILABLE' ? '저장된 대표 기록을 다시 확인해주세요.' :
@@ -616,30 +652,15 @@ function Operator() {
                                         <span className="op-route-action-title"><strong>정차 기록 검토</strong>
                                             {segment.content.stopReviewRequired && <span className="op-status amber">확인 필요</span>}
                                         </span>
-                                        <small>정차 시간을 확인하고 주행시간에 포함할지 결정합니다.</small>
+
                                     </span>
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                                 </button>
-                                <button type="button" aria-label="출발 방문 열기" onClick={() => {
-                                    changePage('visits');
-                                    setVisitId(segment.fromOccurrenceId);
-                                }}>
-                                    <span className="op-route-action-copy">
-                                        <strong>출발 방문 열기</strong>
-                                        <small>출발 장소와 시각을 확인합니다.</small>
-                                    </span>
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
-                                </button>
+                                {endpointLinks(segment)}
                             </div>
                         </> : <p>현재 조회 조건에서 이 경로에 연결된 유효한 이동 기록이 없습니다.</p>}
                     </section>
-                    {segment && <details className="op-route-gps" open={routeGpsOpen}
-                        onToggle={event => setRouteGpsOpen(event.currentTarget.open)}>
-                        <summary>기록 재생</summary>
-                        {routeGpsOpen && <div className="op-route-playback">
-                            <OperatorTimeline key={segment.id} segment={segment} onCursor={setCursorEvent}/>
-                        </div>}
-                    </details>}
+
                 </div>}
             </div>
             <div id="op-route-estimate-panel" role="tabpanel" aria-labelledby="op-route-estimate-tab" hidden={detailTab !== 'estimate'}>
@@ -648,6 +669,10 @@ function Operator() {
                     canEdit={employee?.role === 'ADMIN'} reason={reason} onReason={setReason}/>
             </div>
         </aside>}
+        visitQueue={<button type="button" className="op-button" disabled={!data?.reviewTotal} onClick={() => {
+            setGuide(''); setMode('review'); setVisitId(needs[0]?.id ?? '');
+            setParams({ screen: 'visits', queue: 'review' });
+        }}>장소 확인 필요 {data?.reviewTotal ?? 0}건</button>}
         reviewCount={reviewRecords.length}
         review={<details className="op-route-review" key={activePair && JSON.stringify(activePair)}>
             <summary className="op-route-chevron"><span>확인 필요한 기록 {reviewRecords.length}건</span></summary>
@@ -656,34 +681,30 @@ function Operator() {
                 <b>{day(record.content.departure.min)} {clock(record.content.departure.min)}</b> · 실제 경과 {minuteRange(recordElapsed(record))}
                 <button type="button" className="op-button op-route-gps-button ml-3" aria-expanded={reviewRecordId === record.id}
                     onClick={() => setReviewRecordId(previous => previous === record.id ? '' : record.id)}>GPS 근거 <span aria-hidden="true">{reviewRecordId === record.id ? '−' : '+'}</span></button>
+                {endpointLinks(record)}
                 {reviewRecordId === record.id && <>
                     <TelemetryMap title="확인 필요한 이동" places={mapPlaces} points={record.content.rawPath}
                         selectedPlaceId={activePair?.from ?? ''} onPlace={() => {}} maxGap={policy?.content.values.maxGapMinutes}/>
-                    <button type="button" className="op-button" onClick={() => {
-                        changePage('visits'); setVisitId(record.fromOccurrenceId);
-                    }}>출발 방문 검토</button>
+
                 </>}
             </div>)}
         </details>}
     />
  </>}
  {page === 'rules' && <div className="op-route-search op-rules">
-    <section className="op-route-search-form" aria-label="대상 장소">
-        <div className="op-route-search-heading">
-            <h2>대상 장소</h2>
-            {rule && <Link className="op-button" to={`/dataset/places/${rule.id}/edit`}>장소 상세 →</Link>}
-        </div>
-        <label>판정 기준을 확인할 장소
-            <select aria-label="판정 기준 장소" value={rulePlace} onChange={event => selectRulePlace(event.target.value)}>
+    <section className="op-rule-place" aria-label="대상 장소">
+        <label>장소 선택
+            <AppSelect aria-label="판정 기준 장소" value={rulePlace} onChange={event => selectRulePlace(event.target.value)}>
                 <option value="">장소 선택</option>
                 {places.filter(place => place.usageStatus === 'ACTIVE' && place.content.placeType !== 'AREA')
                     .map(place => <option key={place.id} value={place.id}>{place.content.name}</option>)}
-            </select>
+            </AppSelect>
         </label>
+        {rule && <Link className="op-button" to={`/dataset/places/${rule.id}/edit`}><EditActionLabel>장소 편집</EditActionLabel></Link>}
     </section>
-    {!rule ? <section className="op-route-results"><div className="op-route-empty">장소를 고르면 지도에서 현재 판정 범위를 확인할 수 있어요.</div></section> : <>
+    {rule && <>
         {!ruleCoordsReady && <section className="op-route-results" role="status">
-            이 장소에 좌표가 없어요. 장소 상세에서 위치를 먼저 등록해주세요.
+            이 장소에 좌표가 없어요. 장소 편집에서 위치를 먼저 등록해주세요.
         </section>}
         <div className="op-route-workspace" data-has-map="true">
             <div className="op-rule-map">
@@ -703,24 +724,25 @@ function Operator() {
                 </p>}
             </div>
             <section className="op-route-search-form" aria-label="장소 판정 기준">
-                <div className="op-route-search-heading"><h2>이 장소의 판정 기준</h2>
+                <div className="op-route-search-heading"><h2>방문 판정 기준</h2>
                     <span className={`op-badge ${ruleDirty ? 'purple' : 'green'}`}>{ruleDirty ? '수정 초안' : '저장된 기준'}</span>
                 </div>
                 <div className="op-route-search-fields">
-                    <label>판정 유형<select aria-label="판정 유형" value={ruleMode} onChange={event => setRuleMode(event.target.value)}>
+                    <label>판정 유형<AppSelect aria-label="판정 유형" value={ruleMode} onChange={event => setRuleMode(event.target.value)}>
                         <option value="STAY">체류형 · 머문 기록</option><option value="PASS">통과형 · 지나간 기록</option>
-                    </select></label>
+                    </AppSelect></label>
                     <label>판정 반경 (m)<input aria-label="판정 반경" type="number" min="1" value={radius} onChange={event => setRadius(event.target.value)}/></label>
-                </div>
                 {ruleMode === 'STAY' ? <label>최소 체류시간 (분)
                     <input aria-label="최소 체류시간" type="number" min="0" value={stay} onChange={event => setStay(event.target.value)}/>
-                </label> : <p className="op-route-search-hint">통과형은 최소 체류시간을 적용하지 않아요.</p>}
-                <details className="op-route-advanced">
-                    <summary className="op-route-chevron">GPS 공통 기준</summary>
-                    <p className="op-route-search-hint">기준 버전 {policy?.version ?? '미등록'} · 허용 기록 공백 {policy?.content.values.maxGapMinutes ?? '미설정'}분</p>
-                </details>
-                <label>변경 사유<textarea aria-label="기준 변경 사유" rows={2} value={reason} onChange={event => setReason(event.target.value)}
-                    placeholder="예: 숙소와 출입구의 판정 범위가 겹침"/></label>
+                </label> : null}
+                </div>
+                <p className="op-route-search-hint">GPS 공통 기준 v {policy?.version ?? '미등록'} · 허용 기록 공백 {policy?.content.values.maxGapMinutes ?? '미설정'}분</p>
+                {ruleDirty && <label>변경 사유<textarea aria-label="기준 변경 사유" rows={2} value={reason} onChange={event => setReason(event.target.value)}
+                    placeholder="예: 숙소와 출입구의 판정 범위가 겹침"/></label>}
+                <div className="op-rule-action"><span className="op-route-search-hint">과거 기록은 별도로 반영합니다.</span>
+                    <button className="op-route-search-primary" disabled={disabled || !ruleCoordsReady || !ruleDirty} onClick={() => void safely(async () => { const radiusM = telemetryOptionalNumber(radius), minStayMinutes = ruleMode === 'PASS' ? null : telemetryOptionalNumber(stay); if (!radiusM || ruleMode === 'STAY' && minStayMinutes == null)
+        throw Error('반경과 체류시간을 확인해주세요.'); await plan('GPS_RULE_SAVE', { placeId: rule!.id, expectedVersion: rule!.version, mode: ruleMode, radiusM, minStayMinutes }, '장소 판정 기준만 저장'); })}>기준만 저장</button>
+                </div>
             </section>
         </div>
         <form className="op-route-search-form" aria-label="과거 기록 재분석 범위" onSubmit={event => {
@@ -737,17 +759,17 @@ function Operator() {
                         <input aria-label="기록 종료일" type="date" value={dateEnd} onChange={event => setDateEnd(event.target.value)}/>
                     </span>
                 </label>
-                <label>여행팀<select aria-label="여행팀" value={project} onChange={event => setProject(event.target.value)}>
+                <label>여행팀<AppSelect aria-label="여행팀" value={project} onChange={event => setProject(event.target.value)}>
                     <option value="">전체 여행팀</option>
                     {projectNames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                </select></label>
-                <label>기록 상태<select value={ruleReviewOnly ? 'review' : 'all'} onChange={event => setRuleReviewOnly(event.target.value === 'review')}>
+                </AppSelect></label>
+                <label>기록 상태<AppSelect value={ruleReviewOnly ? 'review' : 'all'} onChange={event => setRuleReviewOnly(event.target.value === 'review')}>
                     <option value="all">전체 기록</option><option value="review">확인 필요 기록</option>
-                </select></label>
+                </AppSelect></label>
             </div>
             <div className="op-route-search-actions op-rule-scope-actions">
                 <p className="op-route-search-hint">{scopePending ? '바뀐 조회 조건을 적용해주세요.'
-                    : `조회한 방문 ${ruleRecords.length}건 · 선택한 장소와 관련된 기록만 비교 결과에 표시해요.`}</p>
+                    : `조회 범위 내 방문 ${ruleRecords.length}건`}</p>
                 <button className="op-route-search-primary" type="submit" disabled={previewBusy || !scopePending && (!policy || !ruleCoordsReady || !ruleRecords.length)}>
                     {scopePending ? '조회 범위 적용' : previewBusy ? '분석 중…' : '변경 미리 분석'}
                 </button>
@@ -755,18 +777,18 @@ function Operator() {
         </form>
         {ruleComparison && (!comparison || scopePending) && <p className="op-note" role="status">기준이나 조회 조건이 바뀌었어요. 결과를 다시 분석해주세요.</p>}
         {comparison && !scopePending && <section className="op-route-results op-rule-results">
-            <div className="op-route-search-heading"><h2>비교 결과</h2><span className="op-badge green">미리 분석 완료</span></div>
+            <div className="op-route-search-heading"><h2>과거 기록 비교 결과</h2><span className="op-route-search-hint">저장 전</span></div>
             <p className="op-route-search-hint">
                 관련 방문 {comparison.rows.filter(row => row.status !== 'FAILED').length}건 · 변경 {changedRuleRows.length}건 · 유지 {comparison.rows.filter(row => row.status === 'SAME').length}건 · 수동 보호 {protectedRuleRows.length}건
                 {affectedRuleMovements > 0 && ` · 다시 확인할 기존 이동 ${affectedRuleMovements}건`}
             </p>
-            {comparison.rows.length ? <div className="op-table-scroll"><table className="op-table">
+            {comparison.rows.length ? <div className="op-table-scroll"><DatasetReviewTable className="op-table" aria-label="재분석 결과">
                 <thead><tr><th>반영</th><th>방문 기록</th><th>현재 판정</th><th>비교 결과</th><th>상태</th></tr></thead>
                 <tbody>{comparison.rows.map((row, index) => {
                     const record = rows.find(item => item.id === row.id);
                     const time = eventTimes(record ?? null);
                     const label = { CHANGED: '변경', SAME: '유지', PROTECTED: '수동 보호', FAILED: '분석 실패' }[row.status] ?? row.status;
-                    return <tr key={row.id} data-comparison-id={row.id} className={ruleRecordId === row.id ? 'is-selected' : ''}>
+                    return <tr key={row.id} data-comparison-id={row.id} data-selected={chosenChanges.includes(row.id)} data-active={ruleRecordId===row.id} className={ruleRecordId === row.id ? 'is-selected' : ''}>
                         <td><input aria-label={`비교 결과 ${index + 1} 선택`} type="checkbox" disabled={row.status !== 'CHANGED'}
                             checked={chosenChanges.includes(row.id)} onChange={event => setChosenChanges(ids =>
                                 event.target.checked ? [...ids, row.id] : ids.filter(id => id !== row.id))}/></td>
@@ -782,23 +804,24 @@ function Operator() {
                         <td><span className={`op-status ${row.status === 'SAME' ? 'green' : 'amber'}`}>{label}</span></td>
                     </tr>;
                 })}</tbody>
-            </table></div> : <div className="op-route-empty" role="status">선택한 장소와 관련된 방문 기록이 없어요.</div>}
-        </section>}
-        <footer className="op-route-search-form op-rule-save">
-            <div><strong>{rule.content.name} · {ruleDirty ? '수정 초안' : '저장된 기준'}</strong>
-                <p className="op-route-search-hint">{scopePending || !comparison ? '과거 기록은 미리 분석한 뒤 선택해 반영할 수 있어요.'
-                    : `과거 기록 ${chosenChanges.length}건 선택 · 수동 판정 ${protectedRuleRows.length}건 보호`}</p>
-            </div>
-            <div className="op-actions"><button className="op-button" disabled={disabled || !ruleCoordsReady || !ruleDirty} onClick={() => void safely(async () => { const radiusM = telemetryOptionalNumber(radius), minStayMinutes = ruleMode === 'PASS' ? null : telemetryOptionalNumber(stay); if (!radiusM || ruleMode === 'STAY' && minStayMinutes == null)
-        throw Error('반경과 체류시간을 확인해주세요.'); await plan('GPS_RULE_SAVE', { placeId: rule!.id, expectedVersion: rule!.version, mode: ruleMode, radiusM, minStayMinutes }, '장소 판정 기준만 저장'); })}>기준만 저장</button><button className="op-route-search-primary" disabled={disabled || previewBusy || scopePending || !comparison || (!comparison.canApply && !(ruleDirty && policy?.status === 'APPROVED')) || !chosenChanges.length} onClick={() => void safely(async () => { if (!policy || !comparison || scopePending) return; const placeDraft = ruleDirty ? { placeId: rule!.id, mode: ruleMode, radiusM: telemetryOptionalNumber(radius), minStayMinutes: ruleMode === 'PASS' ? null : telemetryOptionalNumber(stay) } : null;
+            </DatasetReviewTable></div> : <div className="op-route-empty" role="status">선택한 장소와 관련된 방문 기록이 없어요.</div>}
+            {changedRuleRows.length > 0 && <footer className="op-rule-save">
+                {!ruleDirty && <label>반영 사유<input aria-label="반영 사유" value={reason} onChange={event => setReason(event.target.value)}/></label>}
+                <button className="op-route-search-primary" disabled={disabled || previewBusy || scopePending || !comparison || (!comparison.canApply && !(ruleDirty && policy?.status === 'APPROVED')) || !chosenChanges.length} onClick={() => void safely(async () => { if (!policy || !comparison || scopePending) return; const placeDraft = ruleDirty ? { placeId: rule!.id, mode: ruleMode, radiusM: telemetryOptionalNumber(radius), minStayMinutes: ruleMode === 'PASS' ? null : telemetryOptionalNumber(stay) } : null;
         const start = previewStamp; const response = await readPreview({ variables: { input: { targets: rows.filter(r => chosenChanges.includes(r.id)).map(target), policyVersion: policy.version, retainProtected: false, ...(placeDraft ? { placeDraft } : {}) } } }); if (response.error)
         throw response.error; if (stampRef.current !== start) throw Error('초안 또는 근거가 바뀌었습니다. 다시 비교해주세요.');
         const selected = response.data.catalogTelemetryPreview; if (selected.rows.some((r: Proposal) => { const shown = comparison?.rows.find(row => row.id === r.id); return r.status !== 'CHANGED' || JSON.stringify([r.status, r.before, r.after]) !== JSON.stringify([shown?.status, shown?.before, shown?.after]); })) { setComparison(null); throw Error('선택한 기록의 결과가 달라졌습니다. 다시 비교해주세요.'); }
         if (placeDraft) { const { retainProtected: _protected, ...request } = selected.request; await plan('GPS_RULE_APPLY', { ...request, ...placeDraft, expectedVersion: rule!.version }, `기준 저장·선택 ${chosenChanges.length}건 반영`); }
-        else await plan('GPS_APPLY', selected.request, '저장 기준으로 선택 기록 반영'); })}>{ruleDirty ? '기준 저장·' : ''}선택 {chosenChanges.length}건 반영</button></div>
-        </footer>
+        else await plan('GPS_APPLY', selected.request, '저장 기준으로 선택 기록 반영'); })}>{ruleDirty ? '기준 저장·' : ''}선택 {chosenChanges.length}건 반영</button>
+            </footer>}
+        </section>}
+
     </>}
  </div>}
+ {page === 'visits' && <nav aria-label="방문 장소 관련 작업" className="op-visit-links">
+   <Link className="op-button" to="/dataset/places/from-samples">+ GPS로 새 장소 등록</Link>
+   <Link className="op-button" to="/dataset/places/visit-links">이전 연결 내역</Link>
+ </nav>}
  <div className="op-secondary-tools"><span>{data?.hasMore ? '일치하는 기록이 더 있습니다. 기간을 좁혀주세요.' : '선택한 조회 범위의 기록입니다.'}</span><button onClick={() => setDrawer('jobs')}>연동 상태 · 다시 집계</button><button onClick={() => setDrawer('advanced')}>추가 관리 도구</button></div>
  {visitNavigation && !commands.preview && <div className="op-modal-backdrop">
     <section className="op-confirm op-visit-unsaved" role="dialog" aria-modal="true" aria-labelledby="op-visit-unsaved-title">

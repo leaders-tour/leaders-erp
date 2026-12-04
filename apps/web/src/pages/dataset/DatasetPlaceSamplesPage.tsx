@@ -1,3 +1,5 @@
+import { AppSelect } from '../../components/AppSelect';
+import {DatasetSearchSection, DatasetSearchInput} from '../../features/dataset/DatasetSearchSection';
 import {FieldJobReview,useFieldJob} from '../../features/dataset/FieldJobReview';
 import {usePlaceWorkspace} from '../../features/dataset/place-workspace-hooks';
 import {useAuth} from '../../features/auth/context';
@@ -382,8 +384,8 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
           title="GPS로 새 장소 등록"
           description="여러 팀의 방문 핀을 같은 위치로 묶고, 대표 좌표·반경을 만든 뒤 새 장소를 등록하거나 이미 있는 장소를 보정합니다. 경로는 만들지 않습니다."
           actions={
-            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry?screen=visits">← 방문 장소 확인</Link>
-              <Link
+            <><Link className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-violet-700" to="/dataset/telemetry?screen=visits">← 방문 기록에 장소 연결</Link>
+              <Link data-page-back
                 className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium ${datasetTheme.outline}`}
                 to="/dataset/places"
               >
@@ -408,18 +410,27 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                   {selectedProjectIds.size}/{MAX_PROJECTS}
                 </span>
               </div>
+              <DatasetSearchSection embedded label="프로젝트 검색"><DatasetField label="프로젝트 검색">
+                <DatasetSearchInput
+                  className={datasetControlClass}
+                  value={projectQuery}
+                  onChange={(event) => setProjectQuery(event.target.value)}
+                  placeholder="프로젝트 이름 검색"
+                />
+              </DatasetField>
               <div className="grid gap-1.5">
                 <p className="text-xs font-medium text-slate-500" title="GPS 기반으로 분류한 지역입니다">
                   지역
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {VISIT_REGION_FILTER_ORDER.map((region) => {
+                  {(regionQuery.errorMessage || regionQuery.loading ? selectedRegions : VISIT_REGION_FILTER_ORDER).map((region) => {
                     const active = selectedRegions.includes(region);
                     return (
                       <button
                         key={region}
                         type="button"
                         title="GPS 기반으로 분류한 지역입니다"
+                        aria-pressed={active}
                         className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
                           REGION_CHIP_CLASS[region][active ? 'active' : 'idle']
                         }`}
@@ -431,25 +442,15 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                           );
                         }}
                       >
-                        {VISIT_REGION_FILTER_LABEL[region]} {regionProjectCounts[region]}
+                        {VISIT_REGION_FILTER_LABEL[region]} {regionQuery.errorMessage || regionQuery.loading ? '' : regionProjectCounts[region]}
                       </button>
                     );
                   })}
                 </div>
               </div>
-              {regionQuery.loading ? (
-                <p className="text-[11px] text-[#8B83B8]">GPS 지역을 세는 중…</p>
-              ) : regionQuery.errorMessage ? (
-                <p className="text-[11px] text-rose-600">{regionQuery.errorMessage}</p>
-              ) : null}
-              <DatasetField label="검색">
-                <Input
-                  className={datasetControlClass}
-                  value={projectQuery}
-                  onChange={(event) => setProjectQuery(event.target.value)}
-                  placeholder="정여진, 젊몽, 고비…"
-                />
-              </DatasetField>
+              {regionQuery.loading && <p role="status">지역을 불러오는 중…</p>}
+              {regionQuery.errorMessage && <div className="search-retry" role="alert">지역을 불러오지 못했습니다.<button type="button" onClick={()=>void regionQuery.refetch().catch(()=>undefined)}>다시 시도</button></div>}
+              </DatasetSearchSection>
               <div className="flex flex-wrap gap-2">
                 <DatasetButton type="button" variant="outline" className="h-8 px-3 text-xs" onClick={selectVisibleProjects}>
                   보이는 항목 선택
@@ -467,7 +468,7 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                 {projectsQuery.loading ? (
                   <p className="px-3 py-6 text-sm text-slate-500">프로젝트를 불러오는 중…</p>
                 ) : projectsQuery.errorMessage ? (
-                  <p className="px-3 py-6 text-sm text-rose-600">{projectsQuery.errorMessage}</p>
+                  <div className="search-retry p-3" role="alert">프로젝트를 불러오지 못했습니다.<button type="button" onClick={()=>void projectsQuery.refetch().catch(()=>undefined)}>다시 시도</button></div>
                 ) : (
                   filteredProjects.map((project) => {
                     const checked = selectedProjectIds.has(project.id);
@@ -551,7 +552,7 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                     </p>
                   </div>
                   <DatasetField label="최소 프로젝트">
-                    <select
+                    <AppSelect
                       className={compactSelectClass()}
                       value={minProjects}
                       onChange={(event) => setMinProjects(Number(event.target.value) as MinProjects)}
@@ -559,7 +560,7 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                       <option value={1}>1개 이상</option>
                       <option value={2}>2개 이상</option>
                       <option value={3}>3개 이상</option>
-                    </select>
+                    </AppSelect>
                   </DatasetField>
                 </div>
                 <DatasetTabs
@@ -652,7 +653,7 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                               <Td>
                                 {row.kind === 'new_place' ? (
                                   <div className="grid gap-1">
-                                    <select
+                                    <AppSelect
                                       className={compactSelectClass()}
                                       value={row.placeType}
                                       onChange={(event) => {
@@ -669,7 +670,7 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                                           {PLACE_TYPE_LABEL[type]}
                                         </option>
                                       ))}
-                                    </select>
+                                    </AppSelect>
                                     {row.placeType === 'OTHER' ? (
                                       <Input
                                         className={`${datasetControlClass} h-8 min-w-[7rem] px-2 text-xs`}
@@ -691,7 +692,7 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                             )}
                             <Td>
                               {row.kind === 'new_place' ? (
-                                <select
+                                <AppSelect
                                   className={compactSelectClass()}
                                   value={row.parentPlaceId ?? ''}
                                   disabled={row.placeType === 'AREA'}
@@ -710,7 +711,7 @@ export function DatasetPlaceSamplesPage(): JSX.Element {
                                       {place.name}
                                     </option>
                                   ))}
-                                </select>
+                                </AppSelect>
                               ) : (
                                 <span className="text-xs text-slate-500">
                                   {areaPlaces.find((place) => place.id === row.parentPlaceId)?.name ?? '없음'}

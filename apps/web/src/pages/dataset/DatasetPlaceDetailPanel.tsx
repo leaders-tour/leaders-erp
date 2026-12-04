@@ -1,3 +1,5 @@
+import {EditActionLabel} from '../../components/EditActionLabel';
+import { AppSelect } from '../../components/AppSelect';
 import {Link} from 'react-router-dom';
 import { Table, Td, Th } from '@tour/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -226,7 +228,7 @@ export function DatasetPlaceDetailPanel({
                       title="기본정보"
                       actions={
                         <DatasetButton type="button" variant="soft" onClick={onEdit}>
-                          정보 수정
+                          <EditActionLabel>정보 수정</EditActionLabel>
                         </DatasetButton>
                       }
                     />
@@ -342,9 +344,9 @@ export function DatasetPlaceDetailPanel({
                         </label>
                         <label className="grid gap-1 text-xs font-medium text-slate-500">
                           요금 구분
-                          <select className={datasetControlClass} defaultValue="purchase" disabled>
+                          <AppSelect className={datasetControlClass} defaultValue="purchase" disabled>
                             <option value="purchase">매입 요금</option>
-                          </select>
+                          </AppSelect>
                         </label>
                       </div>
                       <div className="overflow-x-auto rounded-xl border border-slate-100">
@@ -416,11 +418,11 @@ export function DatasetPlaceDetailPanel({
             {isLodging && tab === 'rates' ? <StubTabBody label="요금" /> : null}
             {tab === 'usage' ? <StubTabBody label="이용기록" /> : null}
             {tab === 'reviews' ? <StubTabBody label="리뷰" /> : null}
-            {tab === 'history' ? <div className="grid gap-3 p-4"><p className="text-sm">작업 당시 전후값·사유를 확인하고 과거 내용을 새 버전으로 복원합니다.</p><Link className="inline-flex min-h-11 items-center text-violet-700 underline" to={`/dataset/history?kind=PLACE&id=${place.id}`}>변경 이력·선택 복원 열기</Link></div> : null}
+            {tab === 'history' ? <div className="grid gap-3 p-4"><p className="text-sm">작업 당시 전후값·사유를 확인하고 과거 내용을 새 버전으로 복원합니다.</p><Link className="inline-flex min-h-11 items-center text-violet-700 underline" to={`/dataset/history?kind=PLACE&id=${place.id}`}>버전 조회</Link></div> : null}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
               <DatasetPageFooter screenId={isLodging ? 'T01-02 · 숙소 상세' : `T01-02 · ${typeLabel} 상세`} />
-              <DatasetButton type="button" variant="primary" onClick={onClose}>
+              <DatasetButton data-page-back type="button" variant="primary" onClick={onClose}>
                 목록으로 돌아가기
               </DatasetButton>
             </div>

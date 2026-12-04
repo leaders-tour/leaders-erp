@@ -1,3 +1,5 @@
+import {EditActionLabel} from '../../components/EditActionLabel';
+import { AppSelect } from '../../components/AppSelect';
 import { Input, Table, Td, Th } from '@tour/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { CatalogPlaceRow, CatalogRegionRow } from '../../features/dataset/hooks';
@@ -255,17 +257,17 @@ export function DatasetRegionsPanel({
             <Input className={datasetControlClass} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="이름 · 검색 번호 · ID" />
           </DatasetField>
           <DatasetField label="국가">
-            <select className={datasetControlClass} value={country} onChange={(event) => setCountry(event.target.value)}>
+            <AppSelect className={datasetControlClass} value={country} onChange={(event) => setCountry(event.target.value)}>
               <option value="ALL">전체</option>
               {countries.map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </DatasetField>
           <DatasetField label="지역 · 권역">
-            <select
+            <AppSelect
               className={datasetControlClass}
               value={selectedRegionId ?? ''}
               onChange={(event) => selectRegion(event.target.value)}
@@ -275,24 +277,24 @@ export function DatasetRegionsPanel({
                   {row.name} · {row.code}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </DatasetField>
           <DatasetField label="상위 목적지">
-            <select className={datasetControlClass} value={parentPlaceId} onChange={(event) => setParentPlaceId(event.target.value)}>
+            <AppSelect className={datasetControlClass} value={parentPlaceId} onChange={(event) => setParentPlaceId(event.target.value)}>
               <option value="ALL">전체</option>
               {parentPlaces.map((row) => (
                 <option key={row.id} value={row.id}>
                   {row.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </DatasetField>
           <DatasetField label="운영 상태">
-            <select className={datasetControlClass} value={status} onChange={(event) => setStatus(event.target.value as 'ALL' | CatalogUsageStatus)}>
-              <option value="ACTIVE">운영 권역</option>
+            <AppSelect className={datasetControlClass} value={status} onChange={(event) => setStatus(event.target.value as 'ALL' | CatalogUsageStatus)}>
+              <option value="ACTIVE">사용 중</option>
               <option value="ALL">전체</option>
-              <option value="INACTIVE">사용 안 함</option>
-            </select>
+              <option value="INACTIVE">사용 중지</option>
+            </AppSelect>
           </DatasetField>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8B83B8]">
@@ -505,7 +507,7 @@ export function DatasetRegionsPanel({
                   {selectedRegion.name} · {selectedRegion.code}
                 </h2>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${datasetTheme.badgeSoft}`}>
-                  {selectedRegion.status === 'ACTIVE' ? '운영 권역' : '사용 안 함'}
+                  {selectedRegion.status === 'ACTIVE' ? '사용 중' : '사용 중지'}
                 </span>
               </div>
               <p className="mt-1 text-sm text-slate-500">
@@ -517,7 +519,7 @@ export function DatasetRegionsPanel({
                 사용처 · 변경이력
               </DatasetButton>
               <DatasetButton type="button" variant="outline" onClick={openEdit}>
-                지역 정보 편집
+                <EditActionLabel>지역 정보 편집</EditActionLabel>
               </DatasetButton>
             </div>
           </div>
@@ -581,14 +583,14 @@ export function DatasetRegionsPanel({
               </p>
               <div className="mt-4">
                 <DatasetField label="장소">
-                  <select className={datasetControlClass} value={connectPlaceId} onChange={(event) => setConnectPlaceId(event.target.value)}>
+                  <AppSelect className={datasetControlClass} value={connectPlaceId} onChange={(event) => setConnectPlaceId(event.target.value)}>
                     <option value="">선택</option>
                     {connectablePlaces.map((row) => (
                       <option key={row.id} value={row.id}>
                         {row.name} · {row.code}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </DatasetField>
               </div>
               <div className="mt-6 flex justify-end gap-2">

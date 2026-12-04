@@ -1,17 +1,16 @@
-import { CircleF, GoogleMap, MarkerF, PolylineF } from '@react-google-maps/api';
+import { ErpMap } from '../../components/ErpMap';
+import { CircleF, MarkerF, PolylineF } from '@react-google-maps/api';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogVisitLinkStatus } from '../../features/dataset/labels';
 import { GuideMapPathsLayer } from '../../features/guide/GuideMapPathsLayer';
 import { normalizeGuideMapPath, prepareGuidePathForMap } from '../../features/guide/guide-location-map-utils';
 import { GOOGLE_MAPS_API_KEY } from '../../lib/google-maps-api-key';
-import { DEFAULT_GOOGLE_MAP_TYPE_ID, useGoogleMapsLoader } from '../../lib/google-maps-loader';
+import { useGoogleMapsLoader } from '../../lib/google-maps-loader';
 
 const DEFAULT_CENTER = { lat: 47.4, lng: 103.7 };
 const CONTAINER_STYLE = { width: '100%', height: '100%' };
 const MAP_OPTIONS: google.maps.MapOptions = {
-  mapTypeId: 'hybrid',
   streetViewControl: false,
-  mapTypeControl: false,
   fullscreenControl: false,
   clickableIcons: false,
 };
@@ -184,11 +183,10 @@ function DatasetVisitLinksMapView({
   }
 
   return (
-    <GoogleMap
+    <ErpMap
       mapContainerStyle={CONTAINER_STYLE}
       center={DEFAULT_CENTER}
       zoom={7}
-      mapTypeId={DEFAULT_GOOGLE_MAP_TYPE_ID}
       onLoad={(loaded) => {
         mapRef.current = loaded;
         setMap(loaded);
@@ -254,7 +252,7 @@ function DatasetVisitLinksMapView({
           }}
         />
       ) : null}
-    </GoogleMap>
+    </ErpMap>
   );
 }
 

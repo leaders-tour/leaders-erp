@@ -1,9 +1,10 @@
-import { CircleF, GoogleMap, OverlayView, OverlayViewF } from '@react-google-maps/api';
+import { ErpMap } from '../../components/ErpMap';
+import { CircleF, OverlayView, OverlayViewF } from '@react-google-maps/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogPlaceRow } from '../../features/dataset/hooks';
 import type { CatalogPlaceType } from '../../features/dataset/labels';
 import { GOOGLE_MAPS_API_KEY } from '../../lib/google-maps-api-key';
-import { DEFAULT_GOOGLE_MAP_TYPE_ID, useGoogleMapsLoader } from '../../lib/google-maps-loader';
+import { useGoogleMapsLoader } from '../../lib/google-maps-loader';
 
 const DEFAULT_CENTER = { lat: 47.8512, lng: 106.912 };
 const CONTAINER_STYLE = { width: '100%', height: '100%' };
@@ -158,7 +159,6 @@ interface DatasetPlaceMapProps {
   showPlaceMarkers?: boolean;
   fitToCollection?: boolean;
   fitNonce?: number;
-  mapTypeId?: string;
 }
 
 export function DatasetPlaceMap({
@@ -169,7 +169,6 @@ export function DatasetPlaceMap({
   showPlaceMarkers = true,
   fitToCollection = false,
   fitNonce = 0,
-  mapTypeId = DEFAULT_GOOGLE_MAP_TYPE_ID,
 }: DatasetPlaceMapProps): JSX.Element {
   const { isLoaded, loadError } = useGoogleMapsLoader();
   const mapRef = useRef<google.maps.Map | null>(null);
@@ -246,7 +245,7 @@ export function DatasetPlaceMap({
   const showCards = zoom >= LABEL_MIN_ZOOM;
 
   return (
-    <GoogleMap
+    <ErpMap
       mapContainerStyle={CONTAINER_STYLE}
       center={DEFAULT_CENTER}
       zoom={10}
@@ -258,12 +257,9 @@ export function DatasetPlaceMap({
           fitMapToPlaces(map, markers);
         }
       }}
-      mapTypeId={mapTypeId}
       onIdle={refreshCardLayout}
       options={{
-        mapTypeId,
         streetViewControl: false,
-        mapTypeControl: false,
         fullscreenControl: false,
         styles: MAP_STYLES,
       }}
@@ -331,6 +327,6 @@ export function DatasetPlaceMap({
             );
           })
         : null}
-    </GoogleMap>
+    </ErpMap>
   );
 }

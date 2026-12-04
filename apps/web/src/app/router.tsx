@@ -194,6 +194,14 @@ export const router = createBrowserRouter([
         element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
       },
       {
+        path: 'dataset/places/regions/new',
+        element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
+      },
+      {
+        path: 'dataset/places/regions/:regionId/edit',
+        element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
+      },
+      {
         path: 'dataset/places/new',
         element: <RequireStaffOrAbove><DatasetPlaceWorkspacePage /></RequireStaffOrAbove>,
       },

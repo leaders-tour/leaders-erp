@@ -114,6 +114,8 @@ export interface Workspace {
         status: string;
     }>;
     hasMore: boolean;
+    visitTotal: number;
+    reviewTotal: number;
 }
 export const statusText: Record<string, string> = { CONFIRMED: '자동 연결', MANUAL: '수동 확인', UNLINKED: '미연결', HOLD: '검토 보류', REVIEW: '검토 필요', UNJUDGED: '미판정' };
 export const reasonText: Record<string, string> = { DEVICE_ID_UNAVAILABLE: '기기 식별 정보 없음', ACCURACY_MISSING: 'GPS 정확도 미확인', GAP: 'GPS 기록 공백', TOO_FEW_POINTS: 'GPS 근거 부족', TIME_ORDER: '기록 시각 확인 필요', SAME_TIME_CONFLICT: '동일 시각의 위치 불일치', MULTI_TRACK: '여러 원천 기록 비교 필요', BOUNDARY_MISSING: '진입·이탈 근거 부족', LOW_ACCURACY: 'GPS 정확도 확인 필요', OVERLAP: '장소 판정 범위 겹침', PLACE_RULE_UNSET: '장소 판정 기준 확인 필요' };
