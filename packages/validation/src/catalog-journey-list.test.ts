@@ -11,6 +11,14 @@ describe('journey representative values',()=>{
 describe('journey list filters',()=>{
  const base=journeyListStateSchema.parse({});
  it('distinguishes a nested element from direct inclusion and filters by ID',()=>{expect(filterJourneyList([row('one')],{...base,includeKind:'ELEMENT',includeId:'leaf',relation:'NESTED'})).toHaveLength(1);expect(filterJourneyList([row('one')],{...base,includeKind:'ELEMENT',includeId:'leaf',relation:'DIRECT'})).toHaveLength(0);});
+ it('restores the saved draft filter and combines it with usage status',()=>{
+  const saved=journeyListStateSchema.parse({status:'INCOMPLETE'});
+  expect(saved).toMatchObject({status:'',draftOnly:true});
+  const rows=[{...row('active draft'),usageStatus:'ACTIVE',draftCompleteness:'INCOMPLETE'},
+   {...row('ready'),usageStatus:'ACTIVE',draftCompleteness:'READY'},
+   {...row('inactive draft'),usageStatus:'INACTIVE',draftCompleteness:'INCOMPLETE'}];
+  expect(filterJourneyList(rows,{...saved,status:'ACTIVE'}).map(r=>r.id)).toEqual(['active draft']);
+ });
  it('filters country/region/period/status and reservation independently',()=>{expect(filterJourneyList([row('one')],{...base,country:'몽골',region:'region',minDays:'2',maxDays:'2',condition:'RESERVATION'})).toHaveLength(1);expect(filterJourneyList([row('one')],{...base,status:'INACTIVE'})).toHaveLength(0);});
  it('keeps unknown averages out of numeric filters and at the end of both sort directions',()=>{const known=row('known'),unknown={...row('unknown'),summary:journeyRepresentatives([],{saturation:'DAILY_MEAN',fatigue:'DAILY_MEAN'})};expect(filterJourneyList([unknown,known],{...base,minSaturation:'0'}).map(r=>r.id)).toEqual(['known']);for(const descending of [true,false])expect(filterJourneyList([unknown,known],{...base,sort:'saturation',descending}).at(-1)!.id).toBe('unknown');});
  it('separates an excessive day from whole-average filters',()=>{const r=row('one');r.summary.saturation=50;expect(filterJourneyList([r],{...base,dayExcess:true,maxSaturation:'60'})).toHaveLength(1);});
