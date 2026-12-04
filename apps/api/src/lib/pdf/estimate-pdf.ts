@@ -207,10 +207,18 @@ async function waitForEstimatePageReady(page: Page): Promise<void> {
     () => {
       const root = document.querySelector('[data-estimate-layout-ready]');
       const page1 = document.querySelector('[data-estimate-page1-layout-ready="true"]');
-      return root?.getAttribute('data-estimate-layout-ready') === 'true' && page1 != null;
+      const page2 = document.querySelector('[data-estimate-page2-layout-ready]');
+      const page2Settled = page2?.getAttribute('data-estimate-page2-layout-ready') === 'true'
+        || Boolean(page2?.getAttribute('data-estimate-page2-layout-error'));
+      return root?.getAttribute('data-estimate-layout-ready') === 'true' && page1 != null && page2Settled;
     },
     { timeout: PDF_RENDER_TIMEOUT_MS },
   );
+
+  const page2Error = await page.$eval('[data-estimate-page2-layout-ready]', (element: Element) =>
+    element.getAttribute('data-estimate-page2-layout-error'),
+  );
+  if (page2Error) throw new Error(page2Error);
 
   await page.evaluate(async () => {
     await new Promise<void>((resolve) => {

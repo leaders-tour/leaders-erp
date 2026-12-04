@@ -3,6 +3,7 @@ import { ESTIMATE_PAGE2_BRAND, ESTIMATE_PAGE2_FOOTER_NOTICES } from '../model/co
 import type { EstimateDocumentData, EstimatePage2Editor, EstimatePlanStopRow } from '../model/types';
 import type { CSSProperties } from 'react';
 import { MovementIntensityColorSelectModal } from './MovementIntensityColorSelectModal';
+import { useItineraryLayout } from '../hooks/use-itinerary-layout';
 import {
   averageMovementIntensity,
   getMovementIntensityMeta,
@@ -505,14 +506,16 @@ export function EstimatePage2({
     fallbackColor: DEFAULT_MOVEMENT_INTENSITY_CHIP_COLOR,
   });
   const isOverallChipEditable = editor != null;
-  const itineraryPageChunks = chunkItineraryRows(planStopRowContexts);
+  const initialPageChunks = useMemo(() => chunkItineraryRows(planStopRowContexts), [planStopRowContexts]);
+  const { rootRef, pages: itineraryPageChunks, layoutError } = useItineraryLayout(initialPageChunks, editor != null);
   const usesCalendarDateCellLayout = useMemo(
     () => planStopsUseScheduleDateCellCalendarLayout(data.planStops),
     [data.planStops],
   );
 
   return (
-    <div className="estimate-page2-pages">
+    <div className="estimate-page2-pages" ref={rootRef} data-estimate-page2-layout-ready="false">
+      {layoutError ? <p role="alert" className="estimate-page2-layout-error">{layoutError}</p> : null}
       {itineraryPageChunks.map((chunk, pageIndex) => {
         const rowCount = Math.max(chunk.length, 1);
         const isDenseItinerary = rowCount >= 8;

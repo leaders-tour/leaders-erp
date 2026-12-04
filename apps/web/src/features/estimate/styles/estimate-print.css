@@ -61,7 +61,10 @@
   box-sizing: border-box;
 }
 
-.estimate-document--output .estimate-sheet-itinerary,
+.estimate-document--output .estimate-sheet-itinerary {
+  height: 297mm;
+}
+
 .estimate-document--output .estimate-sheet-guides {
   height: 100%;
 }
@@ -1271,9 +1274,10 @@
   width: 100%;
   min-width: 0;
   min-height: 0;
-  height: 100%;
-  max-height: 100%;
-  overflow: hidden;
+  height: auto;
+  max-height: none;
+  flex-shrink: 0;
+  overflow: visible;
   white-space: pre-line;
   text-align: center;
 }
@@ -1285,7 +1289,7 @@
 
 .estimate-itinerary-cell--paired-lines {
   display: grid;
-  grid-template-rows: repeat(var(--itinerary-paired-line-count, 1), max-content);
+  grid-template-rows: var(--itinerary-paired-grid-rows, repeat(var(--itinerary-paired-line-count, 1), max-content));
   gap: 0;
   align-content: center;
   align-items: center;
@@ -1364,7 +1368,7 @@
 }
 
 .estimate-page2-editable-cell {
-  height: 100%;
+  height: auto;
   width: 100%;
 }
 
