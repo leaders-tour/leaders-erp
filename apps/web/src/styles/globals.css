@@ -1028,10 +1028,10 @@ select.app-select:disabled { color: var(--catalog-secondary); background-color: 
 .dataset-source-options li[aria-selected=true]::after { content: ""; position: absolute; right: 12px; top: 14px; width: 6px; height: 10px; border: solid var(--op-purple); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .dataset-source-options li[data-focused=true] { outline: 1px solid var(--op-purple); outline-offset: -1px; }
 
-@supports not ((appearance: base-select) and selector(::picker(select))) {
+@supports not selector(::picker(select)) {
   select.app-select { appearance: none; padding-inline-end: 28px; background-image: var(--dropdown-triangle); background-size: 8px 5px; background-repeat: no-repeat; background-position: right 12px center; }
 }
-@supports (appearance: base-select) and selector(::picker(select)) {
+@supports selector(::picker(select)) {
   .app-select, .app-select::picker(select) { appearance: base-select; }
   .app-select { align-items: center; gap: 8px; }
   .app-select::picker(select) { padding: 4px; border: 1px solid var(--op-border); border-radius: var(--catalog-radius); background: var(--catalog-surface); box-shadow: var(--dataset-picker-shadow); margin-block: 4px; max-height: min(280px, 42dvh); overflow-y: auto; }
