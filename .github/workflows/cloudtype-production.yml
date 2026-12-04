@@ -1,6 +1,8 @@
 name: Request CloudType production deployment
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -25,8 +27,13 @@ jobs:
           APP: ${{ matrix.app }}
         run: |
           : "${CLOUDTYPE_TOKEN:?Missing CLOUDTYPE_TOKEN repository secret}"
-          jq -n --arg app "$APP" '{project: "leaders-erp/leaders-erp", stage: "main", app: $app}' |
-            curl --silent --show-error --fail --max-time 60 --output /dev/null \
-              --header "Authorization: Bearer $CLOUDTYPE_TOKEN" \
-              --header "Content-Type: application/json" \
-              --data-binary @- https://api.cloudtype.io/webhooks/deploy
+          # Same request as Cloudtype CLI's "update": reuse the service's saved settings.
+          endpoint="https://api.cloudtype.io/project/leaders-erp/leaders-erp/stage/main/deployment/$APP"
+          status=$(curl --silent --show-error --max-time 60 \
+            --output /dev/null --write-out '%{http_code}' \
+            --request PUT --header "Authorization: Bearer $CLOUDTYPE_TOKEN" \
+            --header "Content-Type: application/json" --data '{}' "$endpoint")
+          case "$status" in
+            2??) echo "Cloudtype accepted the deployment request for $APP (HTTP $status)." ;;
+            *) echo "::error::Cloudtype rejected the deployment request for $APP (HTTP $status)."; exit 1 ;;
+          esac
