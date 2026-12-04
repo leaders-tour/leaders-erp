@@ -18,7 +18,7 @@
 
 - [ ] **시작 버전 정하기.** 두 사람이 기준으로 삼을 코드와 미리보기 스크립트가 GitHub의 `main`에 올라와 있는지 확인합니다. 대표님이 새로 복제한 폴더에서 같은 화면이 떠야 합니다.
 - [ ] **GitHub 권한 정하기.** 대표님에게 해당 저장소의 **Write** 권한을 줍니다. `main`은 PR 리뷰를 거쳐 합치도록 설정하고, Vercel·CloudType의 운영 배포 브랜치를 확인합니다.
-- [ ] **대표님 Mac에 도구 준비하기.** Git, GitHub CLI(`gh`), Node.js, 저장소 지정 버전인 `pnpm 9.12.2`를 설치합니다. Git의 커밋 작성자 이름과 이메일은 대표님 것으로 설정합니다.
+- [ ] **대표님 Mac에 도구 준비하기.** Git, GitHub CLI(`gh`), Node.js 22.22.3(미리보기 검증 버전), 저장소 지정 버전인 `pnpm 9.12.2`를 설치합니다. Git의 커밋 작성자 이름과 이메일은 대표님 것으로 설정합니다.
 - [ ] **대표님 계정으로 코드 받기.** 아래 명령을 대표님 Mac의 터미널에서 실행합니다. 로그인 창에서 대표님 계정을 선택하고, 마지막에 출력된 폴더를 Codex의 프로젝트로 엽니다.
 
 ```sh
@@ -26,6 +26,7 @@ gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git
 gh repo clone leaders-tour/leaders-erp
 cd leaders-erp
+node --version  # v22.22.3
 pnpm install --frozen-lockfile
 pnpm --filter @tour/prisma db:generate
 pnpm --filter @tour/web codegen
