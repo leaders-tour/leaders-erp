@@ -224,7 +224,7 @@ export function PricingPolicyRulesPage(): JSX.Element {
     return (
       <section className="grid gap-4">
         <p className="text-sm text-rose-700">정책 ID가 없습니다.</p>
-        <Link to="/admin/pricing-policies" className="text-sm text-slate-600 underline">
+        <Link data-page-back to="/admin/pricing-policies" className="text-sm text-slate-600 underline">
           정책 목록으로
         </Link>
       </section>
@@ -257,7 +257,7 @@ export function PricingPolicyRulesPage(): JSX.Element {
       {!loading && !policy ? (
         <p className="text-sm text-slate-600">
           해당 정책을 찾을 수 없습니다.{' '}
-          <Link to="/admin/pricing-policies" className="underline">
+          <Link data-page-back to="/admin/pricing-policies" className="underline">
             목록으로 돌아가기
           </Link>
         </p>

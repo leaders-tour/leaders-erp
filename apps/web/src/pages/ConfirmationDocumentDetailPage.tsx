@@ -1,3 +1,5 @@
+import { returnToPage } from '../app/page-back';
+import {EditActionLabel} from '../components/EditActionLabel';
 import { Button, Card } from '@tour/ui';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ConfirmationPreviewPanel } from '../features/confirmation/components/ConfirmationPreviewPanel';
@@ -82,7 +84,7 @@ export function ConfirmationDocumentDetailPage(): JSX.Element {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate(-1)}>
+            <Button data-page-back variant="outline" onClick={() => returnToPage(navigate)}>
               확정서 목록
             </Button>
             <Button variant="outline" onClick={() => navigate(`/confirmed-trips/${document.confirmedTripId}`)}>
@@ -90,7 +92,7 @@ export function ConfirmationDocumentDetailPage(): JSX.Element {
             </Button>
             {canEdit ? (
               <Button onClick={() => navigate(buildConfirmationBuilderPathFromDocument(document))}>
-                수정
+                <EditActionLabel>수정</EditActionLabel>
               </Button>
             ) : null}
           </div>

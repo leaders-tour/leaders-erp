@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../components/EditActionLabel';
 import { gql, useQuery } from '@apollo/client';
 import { Button, Card } from '@tour/ui';
 import { useState } from 'react';
@@ -135,7 +136,7 @@ export function MultiDayBlockDetailPage(): JSX.Element {
       <section className="grid gap-4 py-8">
         <h1 className="text-xl font-semibold text-slate-900">연속 일정 블록을 찾을 수 없습니다.</h1>
         <div>
-          <Link to="/multi-day-blocks/list" className="inline-flex items-center rounded-xl bg-slate-900 px-4 py-2 text-sm text-white">
+          <Link data-page-back to="/multi-day-blocks/list" className="inline-flex items-center rounded-xl bg-slate-900 px-4 py-2 text-sm text-white">
             목록으로 이동
           </Link>
         </div>
@@ -160,11 +161,11 @@ export function MultiDayBlockDetailPage(): JSX.Element {
             <p className="mt-1 text-sm text-slate-600">연속 일정 블록 상세 정보</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/multi-day-blocks/list')}>
+            <Button data-page-back variant="outline" onClick={() => navigate('/multi-day-blocks/list')}>
               목록으로
             </Button>
             <Button type="button" variant="primary" onClick={() => setEditModalOpen(true)}>
-              수정
+              <EditActionLabel>수정</EditActionLabel>
             </Button>
           </div>
         </div>

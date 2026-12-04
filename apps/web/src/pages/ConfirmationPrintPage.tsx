@@ -1,3 +1,4 @@
+import { returnToPage } from '../app/page-back';
 import { useMemo, useState } from 'react';
 import { Button, Card } from '@tour/ui';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -52,7 +53,7 @@ export function ConfirmationPrintPage(): JSX.Element {
           {document ? `확정서 v${document.versionNumber}` : '확정서 미리보기'}
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => navigate(-1)}>
+          <Button data-page-back variant="outline" onClick={() => returnToPage(navigate)}>
             이전 화면
           </Button>
           <Button

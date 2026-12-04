@@ -655,7 +655,7 @@ export function ItineraryTemplateDetailPage(): JSX.Element {
           <h1 className="text-xl font-semibold text-rose-900">오류가 발생했습니다</h1>
           <p className="mt-2 text-sm text-rose-800">템플릿 데이터를 불러오지 못했습니다.</p>
           <div className="mt-4">
-            <Button onClick={() => navigate('/itinerary-templates')}>목록으로 이동</Button>
+            <Button data-page-back onClick={() => navigate('/itinerary-templates')}>목록으로 이동</Button>
           </div>
         </Card>
       </section>
@@ -669,7 +669,7 @@ export function ItineraryTemplateDetailPage(): JSX.Element {
           <h1 className="text-xl font-semibold text-amber-900">템플릿을 찾을 수 없습니다</h1>
           <p className="mt-2 text-sm text-amber-800">삭제되었거나 잘못된 템플릿 ID입니다.</p>
           <div className="mt-4">
-            <Button onClick={() => navigate('/itinerary-templates')}>목록으로 이동</Button>
+            <Button data-page-back onClick={() => navigate('/itinerary-templates')}>목록으로 이동</Button>
           </div>
         </Card>
       </section>
@@ -684,7 +684,7 @@ export function ItineraryTemplateDetailPage(): JSX.Element {
           <p className="mt-1 text-sm text-slate-600">템플릿 메타정보와 일차별 본문을 수정할 수 있습니다.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => navigate('/itinerary-templates')}>
+          <Button data-page-back variant="outline" onClick={() => navigate('/itinerary-templates')}>
             목록으로
           </Button>
         </div>

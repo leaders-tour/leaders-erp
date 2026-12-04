@@ -1,3 +1,6 @@
+import { returnToPage } from '../app/page-back';
+import {EditActionLabel} from '../components/EditActionLabel';
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card } from '@tour/ui';
 import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -131,7 +134,7 @@ function SelectField<T extends string>({
   return (
     <label className="flex flex-col gap-1">
       <span className="text-xs text-slate-500">{label}</span>
-      <select
+      <AppSelect
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
         className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-400 focus:outline-none"
@@ -141,7 +144,7 @@ function SelectField<T extends string>({
             {o.label}
           </option>
         ))}
-      </select>
+      </AppSelect>
     </label>
   );
 }
@@ -198,7 +201,7 @@ export function DriverDetailPage(): JSX.Element {
       {/* 헤더 */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <button onClick={() => navigate(-1)} className="text-slate-400 hover:text-slate-700">
+          <button data-page-back onClick={() => returnToPage(navigate)} className="text-slate-400 hover:text-slate-700">
             ← 목록
           </button>
           <h1 className="text-2xl font-semibold text-slate-900">{driver.nameMn}</h1>
@@ -222,13 +225,13 @@ export function DriverDetailPage(): JSX.Element {
                   if (!driverId) return;
                   if (!window.confirm('기사를 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
                   await deleteDriver(driverId);
-                  navigate(-1);
+                  returnToPage(navigate);
                 }}
               >
                 {deleting ? '삭제 중...' : '삭제'}
               </Button>
               <Button variant="default" onClick={() => setEditing(true)}>
-                편집
+                <EditActionLabel>편집</EditActionLabel>
               </Button>
             </>
           )}

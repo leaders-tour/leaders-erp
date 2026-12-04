@@ -116,7 +116,7 @@ export function MultiDayBlockCreatePage(): JSX.Element {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">연속 일정 블록 생성</h1>
           <p className="mt-1 text-sm text-slate-600">블록은 2~3일짜리 커스텀 묶음입니다. 각 일차 목적지와 본문을 직접 입력합니다.</p>
         </div>
-        <Button variant="outline" onClick={() => navigate('/multi-day-blocks/list')}>
+        <Button data-page-back variant="outline" onClick={() => navigate('/multi-day-blocks/list')}>
           목록으로
         </Button>
       </header>

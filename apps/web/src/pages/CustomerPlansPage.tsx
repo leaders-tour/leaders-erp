@@ -1,3 +1,5 @@
+import { returnToPage } from '../app/page-back';
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card, Input } from '@tour/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -52,7 +54,7 @@ export function CustomerPlansPage(): JSX.Element {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">고객별 일정</h1>
           <p className="mt-1 text-sm text-slate-600">{user ? `${user.name} 고객의 일정 목록` : '고객 정보를 불러오는 중...'}</p>
         </div>
-        <Button variant="outline" onClick={() => navigate(-1)}>
+        <Button data-page-back variant="outline" onClick={() => returnToPage(navigate)}>
           고객 목록으로
         </Button>
       </header>
@@ -109,7 +111,7 @@ export function CustomerPlansPage(): JSX.Element {
 
             <label className="grid gap-1 text-sm text-slate-700">
               <span>담당자</span>
-              <select
+              <AppSelect
                 value={ownerEmployeeId}
                 onChange={(event) => setOwnerEmployeeId(event.target.value)}
                 className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm"
@@ -120,7 +122,7 @@ export function CustomerPlansPage(): JSX.Element {
                     {staff.name} ({staff.email})
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
           </div>
 
@@ -136,7 +138,7 @@ export function CustomerPlansPage(): JSX.Element {
           onCancel={() => setDeletePanelOpen(false)}
           onConfirmDelete={async () => {
             await deleteUser(deleteTargetUser.id);
-            navigate(-1);
+            returnToPage(navigate);
           }}
         />
       ) : null}

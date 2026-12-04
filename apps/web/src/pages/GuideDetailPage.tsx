@@ -1,3 +1,6 @@
+import { returnToPage } from '../app/page-back';
+import {EditActionLabel} from '../components/EditActionLabel';
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card } from '@tour/ui';
 import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -61,7 +64,7 @@ export function GuideDetailPage(): JSX.Element {
   if (!guide) {
     return (
       <p className="text-sm text-rose-500">
-        가이드를 찾을 수 없습니다. <button onClick={() => navigate(-1)} className="underline">뒤로</button>
+        가이드를 찾을 수 없습니다. <button data-page-back onClick={() => returnToPage(navigate)} className="underline">뒤로</button>
       </p>
     );
   }
@@ -111,8 +114,8 @@ export function GuideDetailPage(): JSX.Element {
   return (
     <section className="grid max-w-4xl gap-6">
       <div className="flex items-center justify-between">
-        <button
-          onClick={() => navigate(-1)}
+        <button data-page-back
+          onClick={() => returnToPage(navigate)}
           className="text-sm text-slate-500 hover:text-slate-800"
         >
           ← 목록
@@ -127,13 +130,13 @@ export function GuideDetailPage(): JSX.Element {
                   if (!guideId) return;
                   if (!window.confirm('가이드를 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
                   await deleteGuide(guideId);
-                  navigate(-1);
+                  returnToPage(navigate);
                 }}
               >
                 {deleting ? '삭제 중...' : '삭제'}
               </Button>
               <Button variant="default" onClick={startEdit}>
-                편집
+                <EditActionLabel>편집</EditActionLabel>
               </Button>
             </>
           ) : (
@@ -242,7 +245,7 @@ export function GuideDetailPage(): JSX.Element {
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">레벨</span>
-              <select
+              <AppSelect
                 value={form.level}
                 onChange={(e) => setForm((prev) => ({ ...prev, level: e.target.value }))}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
@@ -250,12 +253,12 @@ export function GuideDetailPage(): JSX.Element {
                 {LEVEL_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">상태</span>
-              <select
+              <AppSelect
                 value={form.status}
                 onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
@@ -263,31 +266,31 @@ export function GuideDetailPage(): JSX.Element {
                 {STATUS_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">성별</span>
-              <select
+              <AppSelect
                 value={form.gender}
                 onChange={(e) => setForm((prev) => ({ ...prev, gender: e.target.value }))}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
               >
                 <option value="MALE">남</option>
                 <option value="FEMALE">여</option>
-              </select>
+              </AppSelect>
             </label>
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">흡연 여부</span>
-              <select
+              <AppSelect
                 value={form.isSmoker}
                 onChange={(e) => setForm((prev) => ({ ...prev, isSmoker: e.target.value }))}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
               >
                 <option value="false">비흡연</option>
                 <option value="true">흡연</option>
-              </select>
+              </AppSelect>
             </label>
 
             <label className="col-span-full flex flex-col gap-1">

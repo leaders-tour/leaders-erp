@@ -1,3 +1,4 @@
+import { returnToPage } from '../app/page-back';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Card } from '@tour/ui';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -486,7 +487,7 @@ export function ConfirmationBuilderPage(): JSX.Element {
               >
                 {isEstimatePreviewOpen ? '견적서 미리보기 끄기' : '견적서 미리보기 켜기'}
               </Button>
-              <Button variant="outline" type="button" className="w-full" onClick={() => navigate(-1)}>
+              <Button data-page-back variant="outline" type="button" className="w-full" onClick={() => returnToPage(navigate)}>
                 뒤로가기
               </Button>
               <Button type="button" variant="primary" className="w-full" disabled={saving} onClick={() => void handleSave()}>

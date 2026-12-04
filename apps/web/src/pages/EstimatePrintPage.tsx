@@ -1,3 +1,4 @@
+import { returnToPage } from '../app/page-back';
 import { useState } from 'react';
 import { Button, Card } from '@tour/ui';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -24,17 +25,7 @@ export function EstimatePrintPage(): JSX.Element {
   });
 
   const handleBackClick = (): void => {
-    if (window.history.length > 1) {
-      navigate(-1);
-      return;
-    }
-
-    if (mode === 'version' && version?.planId) {
-      navigate(`/plans/${version.planId}`);
-      return;
-    }
-
-    navigate('/itinerary-builder');
+    returnToPage(navigate, mode === 'version' && version?.planId ? `/plans/${version.planId}` : '/itinerary-builder');
   };
 
   const handleDownloadClick = async (): Promise<void> => {
@@ -60,7 +51,7 @@ export function EstimatePrintPage(): JSX.Element {
           출력 소스: {mode === 'version' ? '저장된 버전' : '일정 빌더 임시본'}
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleBackClick}>
+          <Button data-page-back variant="outline" onClick={handleBackClick}>
             이전 화면
           </Button>
           <Button onClick={() => void handleDownloadClick()} disabled={downloading || loading || !data}>

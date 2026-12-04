@@ -1,3 +1,6 @@
+import { returnToPage } from '../app/page-back';
+import {EditActionLabel} from '../components/EditActionLabel';
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card } from '@tour/ui';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -121,10 +124,12 @@ function OptionCard({
   opt,
   accommodationId,
   onDeleted,
+  compact = false,
 }: {
   opt: AccommodationOption;
   accommodationId: string;
   onDeleted: () => void;
+  compact?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -233,7 +238,7 @@ function OptionCard({
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {/* 이미지 슬라이더 */}
-      {opt.imageUrls.length > 0 && (
+      {opt.imageUrls.length > 0 && (!compact || expanded || editing) && (
         <div className="flex gap-2 overflow-x-auto p-2">
           {opt.imageUrls.map((url, i) => (
             <div key={i} className="relative shrink-0 group">
@@ -278,8 +283,8 @@ function OptionCard({
         </div>
       )}
 
-      <div className="p-4">
-        <div className="flex items-center justify-between gap-2">
+      <div className={compact ? "room-rate-row" : "p-4"}>
+        <div className="room-heading flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-semibold text-slate-900">{current.roomType}</h3>
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${LEVEL_COLORS[displayLevel]}`}>
@@ -296,7 +301,7 @@ function OptionCard({
               </span>
             )}
           </div>
-          <div className="flex gap-1">
+          <div className="room-actions flex gap-1">
             <button
               className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
               onClick={() => setExpanded(!expanded)}
@@ -331,7 +336,7 @@ function OptionCard({
                     setEditing(true);
                   }}
                 >
-                  편집
+                  <EditActionLabel>편집</EditActionLabel>
                 </button>
                 <button
                   className="rounded-lg px-2 py-1 text-xs text-rose-500 hover:bg-rose-50"
@@ -346,20 +351,21 @@ function OptionCard({
         </div>
 
         {/* 가격 */}
-        <div className="mt-2 flex flex-wrap gap-3 text-sm">
-          {displayPriceOffSeason != null && (
+        <div className="room-prices mt-2 flex flex-wrap gap-3 text-sm">
+          {(compact || displayPriceOffSeason != null) && (
             <span className="text-slate-700">
-              비수기 <strong className="text-slate-900">{formatAccommodationPrice(displayPriceOffSeason, displayPriceCurrencyCode)}</strong>
-              {displayPaymentMethod && (
+              비수기 <strong className="text-slate-900">{displayPriceOffSeason == null ? '미등록' : formatAccommodationPrice(displayPriceOffSeason, displayPriceCurrencyCode)}</strong>
+              {!compact && displayPaymentMethod && (
                 <span className="text-slate-400 ml-1">/{PAYMENT_LABEL[displayPaymentMethod]}</span>
               )}
             </span>
           )}
-          {displayPricePeakSeason != null && (
+          {(compact || displayPricePeakSeason != null) && (
             <span className="text-slate-700">
-              성수기 <strong className="text-slate-900">{formatAccommodationPrice(displayPricePeakSeason, displayPriceCurrencyCode)}</strong>
+              성수기 <strong className="text-slate-900">{displayPricePeakSeason == null ? '미등록' : formatAccommodationPrice(displayPricePeakSeason, displayPriceCurrencyCode)}</strong>
             </span>
           )}
+          {compact && <small>{displayPaymentMethod ? PAYMENT_LABEL[displayPaymentMethod] : '단위 미등록'}</small>}
         </div>
 
         {/* 상세 정보 */}
@@ -395,7 +401,7 @@ function OptionCard({
                 </label>
                 <label className="flex flex-col gap-1 sm:col-span-2">
                   <span className="text-xs font-medium text-slate-500">객실 등급</span>
-                  <select
+                  <AppSelect
                     value={displayLevel}
                     onChange={(e) => setDraft((p) => ({ ...p, level: e.target.value as AccommodationLevel }))}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none md:max-w-xs"
@@ -403,18 +409,18 @@ function OptionCard({
                     {LEVEL_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </label>
                 <label className="flex flex-col gap-1 sm:col-span-2">
                   <span className="text-xs font-medium text-slate-500">가격 통화</span>
-                  <select
+                  <AppSelect
                     value={displayPriceCurrencyCode}
                     onChange={(e) => setDraft((p) => ({ ...p, priceCurrencyCode: e.target.value as AccommodationPriceCurrencyCode }))}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none md:max-w-xs"
                   >
                     <option value="MNT">{PRICE_CURRENCY_LABEL.MNT} (₮)</option>
                     <option value="USD">{PRICE_CURRENCY_LABEL.USD} ($)</option>
-                  </select>
+                  </AppSelect>
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-xs font-medium text-slate-500">비수기 가격 ({PRICE_CURRENCY_SYMBOL[displayPriceCurrencyCode]})</span>
@@ -442,7 +448,7 @@ function OptionCard({
                 </label>
                 <label className="flex flex-col gap-1 sm:col-span-2">
                   <span className="text-xs font-medium text-slate-500">결제 기준</span>
-                  <select
+                  <AppSelect
                     value={draft.paymentMethod !== undefined ? (draft.paymentMethod ?? '') : (opt.paymentMethod ?? '')}
                     onChange={(e) => {
                       const v = e.target.value;
@@ -456,7 +462,7 @@ function OptionCard({
                     <option value="">미설정</option>
                     <option value="PER_PERSON">{PAYMENT_LABEL.PER_PERSON}</option>
                     <option value="PER_ROOM">{PAYMENT_LABEL.PER_ROOM}</option>
-                  </select>
+                  </AppSelect>
                 </label>
                 <label className="flex items-center gap-2 sm:col-span-2">
                   <input
@@ -582,7 +588,7 @@ function AddOptionModal({
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">등급</span>
-            <select
+            <AppSelect
               value={form.level}
               onChange={(e) => setForm((p) => ({ ...p, level: e.target.value as AccommodationLevel }))}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
@@ -590,7 +596,7 @@ function AddOptionModal({
               {LEVEL_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">몇인실</span>
@@ -606,14 +612,14 @@ function AddOptionModal({
           </label>
           <label className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-xs font-medium text-slate-500">가격 통화</span>
-            <select
+            <AppSelect
               value={form.priceCurrencyCode}
               onChange={(e) => setForm((p) => ({ ...p, priceCurrencyCode: e.target.value as AccommodationPriceCurrencyCode }))}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none md:max-w-xs"
             >
               <option value="MNT">{PRICE_CURRENCY_LABEL.MNT} (₮)</option>
               <option value="USD">{PRICE_CURRENCY_LABEL.USD} ($)</option>
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">비수기 가격 ({PRICE_CURRENCY_SYMBOL[form.priceCurrencyCode]})</span>
@@ -751,9 +757,44 @@ export function AccommodationDetailPage(): JSX.Element {
     setEditingAccom(false);
   };
 
+  const sourceFilters = [
+    ['date', '날짜'], ['season', '시즌'], ['roomId', '객실'], ['currency', '통화'], ['level', '등급'], ['rateKind', '요금 종류'],
+  ].flatMap(([key, label]) => {
+    const value = catalogParams.get(key!);
+    if (!value) return [];
+    const labels: Record<string, string> = { OFF: '비수기', PEAK: '성수기', PURCHASE: '매입', SALE: '판매' };
+    const room = key === 'roomId' && accommodation.options.find(option => option.id === value);
+    return [`${label} ${room ? room.roomType : labels[value] ?? value}`];
+  });
+  const rooms = (
+      <div>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-medium text-slate-800">
+            {safeCatalogReturn ? '객실별 요금' : '객실 옵션'} ({accommodation.options.length}개)
+          </h2>
+          {safeCatalogReturn && accommodation.options.some(option => option.priceOffSeason != null) && <small className="ml-auto mr-3 text-slate-500">비수기 최저 {formatLowestOffSeasonPrices(accommodation.options)}</small>}
+          <Button onClick={() => setAddOptionOpen(true)}>+ 옵션 추가</Button>
+        </div>
+        <div className={safeCatalogReturn ? "grid gap-2" : "grid gap-4"}>
+          {accommodation.options.map((opt) => (
+            <OptionCard
+              key={opt.id}
+              compact={!!safeCatalogReturn}
+              opt={opt}
+              accommodationId={accommodation.id}
+              onDeleted={() => refetch()}
+            />
+          ))}
+        </div>
+      </div>
+  );
   return (
     <section className={`mx-auto grid max-w-5xl gap-8 ${safeCatalogReturn ? 'place-workspace place-accommodation' : ''}`}>
-      {safeCatalogReturn?<aside className="rounded-xl border p-4"><button onClick={()=>navigate(safeCatalogReturn)}>← 장소 목록으로</button><p>전달된 조회 조건: {[['date','날짜'],['season','시즌'],['roomId','객실'],['currency','통화'],['level','등급'],['rateKind','요금 종류']].map(([key,label])=>`${label}: ${{OFF:'비수기',PEAK:'성수기',PURCHASE:'매입',SALE:'판매'}[catalogParams.get(key!) as string] || catalogParams.get(key!) || '미지정'}`).join(' · ')}</p><p>이 화면은 관리 원본 전체입니다. 날짜별 요금 적용기간은 원본에 없어 확정하지 않습니다.</p></aside>:null}
+      {safeCatalogReturn && <nav className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <button className="min-h-10 font-semibold" onClick={() => navigate(safeCatalogReturn)}>← 장소 목록으로</button>
+        <span className="text-slate-500">숙소 원본 · 전체 객실 요금</span>
+        {sourceFilters.length > 0 && <small className="w-full text-slate-500">장소에서 본 조건 · {sourceFilters.join(' · ')}</small>}
+      </nav>}
       <input
         ref={coverImageInputRef}
         type="file"
@@ -765,11 +806,11 @@ export function AccommodationDetailPage(): JSX.Element {
         onChange={handleCoverUploadChange}
       />
       {/* 헤더 */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4 flex-1">
-          <button onClick={() => navigate(-1)} className="mt-1 text-slate-400 hover:text-slate-700 shrink-0">
+          {!safeCatalogReturn && <button data-page-back onClick={() => returnToPage(navigate)} className="mt-1 text-slate-400 hover:text-slate-700 shrink-0">
             ← 목록
-          </button>
+          </button>}
           {editingAccom ? (
             <label className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="text-xs text-slate-500">숙소명</span>
@@ -818,19 +859,20 @@ export function AccommodationDetailPage(): JSX.Element {
                   if (!accommodationId) return;
                   if (!window.confirm('숙소를 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
                   await deleteAccommodation(accommodationId);
-                  navigate(-1);
+                  returnToPage(navigate);
                 }}
               >
                 {deleting ? '삭제 중...' : '삭제'}
               </Button>
-              <Button variant="outline" onClick={startEditAccom}>숙소 편집</Button>
+              <Button variant="outline" onClick={startEditAccom}><EditActionLabel>숙소 편집</EditActionLabel></Button>
             </>
           )}
         </div>
       </div>
 
+      {safeCatalogReturn && !editingAccom && rooms}
       {/* 커버 이미지 */}
-      <div className="relative h-64 w-full overflow-hidden rounded-3xl border border-slate-100 bg-slate-100 shadow">
+      <div className={safeCatalogReturn ? `relative overflow-hidden rounded-xl bg-slate-50 ${coverImage ? 'h-32' : 'h-14'}` : "relative h-64 w-full overflow-hidden rounded-3xl border border-slate-100 bg-slate-100 shadow"}>
         {coverImage ? (
           <img
             src={coverImage}
@@ -842,7 +884,7 @@ export function AccommodationDetailPage(): JSX.Element {
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400" aria-hidden>
-            <span className="text-4xl leading-none">👣</span>
+            {!safeCatalogReturn && <span className="text-4xl leading-none">👣</span>}
             <span className="text-xs">대표 사진 없음</span>
           </div>
         )}
@@ -873,7 +915,7 @@ export function AccommodationDetailPage(): JSX.Element {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-0.5">
             <span className="text-xs text-slate-500">지역</span>
-            <select
+            <AppSelect
               value={accomDraft.region}
               onChange={(e) => setAccomDraft((p) => ({ ...p, region: e.target.value }))}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-400 focus:outline-none"
@@ -881,7 +923,7 @@ export function AccommodationDetailPage(): JSX.Element {
               {REGIONS.map((r) => (
                 <option key={r} value={r}>{r}</option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-xs text-slate-500">목적지</span>
@@ -914,7 +956,7 @@ export function AccommodationDetailPage(): JSX.Element {
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-xs text-slate-500">예약 우선순위</span>
-            <select
+            <AppSelect
               value={accomDraft.bookingPriority}
               onChange={(e) => setAccomDraft((p) => ({ ...p, bookingPriority: e.target.value }))}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-400 focus:outline-none"
@@ -924,7 +966,7 @@ export function AccommodationDetailPage(): JSX.Element {
               <option value="2순위">2순위</option>
               <option value="3순위">3순위</option>
               <option value="보류">보류</option>
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-xs text-slate-500">오픈일</span>
@@ -965,8 +1007,7 @@ export function AccommodationDetailPage(): JSX.Element {
         </div>
       )}
 
-      {/* 요약 */}
-      <Card className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      {(!safeCatalogReturn || editingAccom) && <Card className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap gap-6 text-sm">
           <div>
             <p className="text-slate-400 text-xs">총 옵션</p>
@@ -991,28 +1032,9 @@ export function AccommodationDetailPage(): JSX.Element {
             <p className="font-semibold text-slate-900">{accommodation.destination}</p>
           </div>
         </div>
-      </Card>
+      </Card>}
 
-      {/* 옵션 목록 */}
-      <div>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-medium text-slate-800">
-            객실 옵션 ({accommodation.options.length}개)
-          </h2>
-          <Button onClick={() => setAddOptionOpen(true)}>+ 옵션 추가</Button>
-        </div>
-        <div className="grid gap-4">
-          {accommodation.options.map((opt) => (
-            <OptionCard
-              key={opt.id}
-              opt={opt}
-              accommodationId={accommodation.id}
-              onDeleted={() => refetch()}
-            />
-          ))}
-        </div>
-      </div>
-
+      {(!safeCatalogReturn || editingAccom) && rooms}
       <AddOptionModal
         open={addOptionOpen}
         accommodationId={accommodation.id}

@@ -1,3 +1,5 @@
+import { returnToPage } from '../app/page-back';
+import {EditActionLabel, EditIcon} from '../components/EditActionLabel';
 import { Button, Card } from '@tour/ui';
 import { formatVehicleAssignmentsForDisplay, normalizeVehicleAssignments } from '@tour/validation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -482,7 +484,7 @@ function ConfirmedTripNotesCard({ tripId }: { tripId: string }): JSX.Element {
                             className="text-xs font-medium text-blue-700 hover:underline"
                             onClick={() => startEdit(note)}
                           >
-                            수정
+                            <EditActionLabel>수정</EditActionLabel>
                           </button>
                         )}
                         <button
@@ -537,33 +539,13 @@ function ConfirmedTripNotesCard({ tripId }: { tripId: string }): JSX.Element {
   );
 }
 
-/** 인라인 수정 가능 필드 옆 표시용 (글쓰기/수정) */
-function InlineWriteIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <svg
-      className={className}
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-    </svg>
-  );
-}
 
 export function ConfirmedTripDetailPage(): JSX.Element {
   const navigate = useNavigate();
   const { tripId } = useParams<{ tripId: string }>();
   const handleGoBack = useCallback(() => {
     if (tripId) markConfirmedTripRecentlyReturned(tripId);
-    navigate(-1);
+    returnToPage(navigate);
   }, [navigate, tripId]);
   useEffect(() => {
     if (!tripId) return;
@@ -891,7 +873,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
   if (!tripId) {
     return (
       <section className="grid gap-4 py-8">
-        <Button variant="outline" type="button" className="w-fit" onClick={handleGoBack}>
+        <Button data-page-back variant="outline" type="button" className="w-fit" onClick={handleGoBack}>
           ← 뒤로가기
         </Button>
         <p className="text-sm text-slate-600">잘못된 접근입니다.</p>
@@ -902,7 +884,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
   if (loading) {
     return (
       <section className="grid gap-4 py-8">
-        <Button variant="outline" type="button" className="w-fit" onClick={handleGoBack}>
+        <Button data-page-back variant="outline" type="button" className="w-fit" onClick={handleGoBack}>
           ← 뒤로가기
         </Button>
         <p className="text-sm text-slate-600">불러오는 중...</p>
@@ -913,7 +895,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
   if (!trip) {
     return (
       <section className="grid gap-4 py-8">
-        <Button variant="outline" type="button" className="w-fit" onClick={handleGoBack}>
+        <Button data-page-back variant="outline" type="button" className="w-fit" onClick={handleGoBack}>
           ← 뒤로가기
         </Button>
         <p className="text-sm text-slate-600">확정 건을 찾을 수 없습니다.</p>
@@ -1155,7 +1137,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
   return (
     <section className="grid gap-4 md:gap-6">
       <div>
-        <Button
+        <Button data-page-back
           variant="outline"
           type="button"
           className={`w-fit ${headerActionClassName}`}
@@ -1178,7 +1160,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
           )}
         </div>
         <div className="flex flex-wrap gap-1.5 md:gap-2">
-          <Button
+          <Button data-page-back
             variant="outline"
             className={headerActionClassName}
             onClick={() => {
@@ -1202,7 +1184,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                 )
               }
             >
-              {publishedConfirmation ? '확정서 수정' : '확정서 만들기'}
+              {publishedConfirmation ? <EditActionLabel>확정서 수정</EditActionLabel> : '+ 확정서 만들기'}
             </Button>
           ) : null}
           {trip.planId && trip.planVersionId ? (
@@ -1226,7 +1208,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                 setMigrationEditChoiceOpen(true);
               }}
             >
-              수정
+              <EditActionLabel>수정</EditActionLabel>
             </Button>
           ) : null}
           {trip.status === 'ACTIVE' ? (
@@ -1453,7 +1435,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                                 setOpenChatUrlEditing(true);
                               }}
                             >
-                              <InlineWriteIcon className="h-4 w-4" />
+                              <EditIcon className="h-4 w-4" />
                             </button>
                           </span>
                           <a
@@ -1476,7 +1458,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                               setOpenChatUrlEditing(true);
                             }}
                           >
-                            등록하기
+                            + 등록하기
                           </button>
                           <button
                             type="button"
@@ -1487,7 +1469,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                               setOpenChatUrlEditing(true);
                             }}
                           >
-                            <InlineWriteIcon className="h-4 w-4" />
+                            <EditIcon className="h-4 w-4" />
                           </button>
                         </span>
                       )}
@@ -1579,7 +1561,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                             setReservationDateEditing(true);
                           }}
                         >
-                          <InlineWriteIcon className="h-4 w-4" />
+                          <EditIcon className="h-4 w-4" />
                         </button>
                       </div>
                     )
@@ -1616,7 +1598,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                       }}
                       className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-200"
                     >
-                      {trip.planId && trip.planVersionId ? '일정에서 수정' : '편집'}
+                      <EditActionLabel>{trip.planId && trip.planVersionId ? '일정에서 수정' : '편집'}</EditActionLabel>
                     </button>
                   )}
                   {trip.status === 'ACTIVE' && pickupDropEditing && !(trip.planId && trip.planVersionId) && (
@@ -2053,7 +2035,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                     variant="outline"
                     onClick={() => navigate(buildConfirmationBuilderPath(trip.id, 'fresh'))}
                   >
-                    새 버전 작성
+                    + 새 버전 작성
                   </Button>
                   <TooltipHelpIcon
                     content={CONFIRMATION_FRESH_SOURCE_TOOLTIP}
@@ -2248,7 +2230,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                   className="flex h-auto w-full flex-col items-start justify-start gap-1 whitespace-normal px-4 py-3 text-left text-sm font-medium leading-snug"
                   onClick={handleOpenItineraryBuilderForNewVersion}
                 >
-                  일정 빌더에서 새 버전 만들기
+                  + 일정 빌더에서 새 버전 만들기
                   <span className="text-xs font-normal text-slate-500">
                     일정 빌더에서 새 버전을 저장하면 이 확정 건의 연결 견적 버전이 바뀔 수 있습니다.
                   </span>
@@ -2285,7 +2267,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                   openDirectEditModal();
                 }}
               >
-                이 화면에서만 수정
+                <EditActionLabel>이 화면에서만 수정</EditActionLabel>
                 <span className="text-xs font-normal text-slate-500">
                   일정·금액·첨부 등 기존 입력란만 고칩니다.
                 </span>
@@ -2303,7 +2285,7 @@ export function ConfirmedTripDetailPage(): JSX.Element {
                   navigate(`/itinerary-builder?${params.toString()}`);
                 }}
               >
-                새 견적 작성
+                + 새 견적 작성
                 <span className="text-xs font-normal text-white/90">
                   일정 빌더에서 견적을 저장하면 이 확정 건에 플랜이 붙습니다.
                 </span>

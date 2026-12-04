@@ -50,7 +50,7 @@ export function OutreachLeadDetailPage(): JSX.Element {
     <PageShell className="grid gap-6">
       <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <Link to="/outreach/leads" className="text-sm font-medium text-blue-700 hover:text-blue-800">
+          <Link data-page-back to="/outreach/leads" className="text-sm font-medium text-blue-700 hover:text-blue-800">
             ← 리스트로 돌아가기
           </Link>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{lead?.title ?? '리드 상세'}</h1>

@@ -28,7 +28,7 @@ export function MultiDayBlockEditPage(): JSX.Element {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{headerTitle}</h1>
           <p className="mt-1 text-sm text-slate-600">블록 일차별 데이터를 수정합니다.</p>
         </div>
-        <Button variant="outline" onClick={() => navigate(`/multi-day-blocks/${stayId}`)}>
+        <Button data-page-back variant="outline" onClick={() => navigate(`/multi-day-blocks/${stayId}`)}>
           상세로
         </Button>
       </header>

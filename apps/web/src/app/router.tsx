@@ -1,3 +1,4 @@
+import {trackPageReturns} from './page-back';
 import {CatalogJobResultRoute} from '../features/dataset/CatalogJobResultPanel';
 import {DatasetCompositionPage} from '../pages/dataset/DatasetCompositionPage';
 import {DatasetCsvPage} from '../pages/dataset/DatasetCsvPage';
@@ -8,7 +9,6 @@ import {DatasetAdoptionPage} from '../pages/dataset/DatasetAdoptionPage';
 import {DatasetUsagePage} from '../pages/dataset/DatasetUsagePage';
 import { DatasetTelemetryWorkspacePage } from '../pages/dataset/DatasetTelemetryWorkspacePage';
 import { DatasetPlaceWorkspacePage } from '../pages/dataset/DatasetPlaceWorkspacePage';
-import { DatasetWorkspacePage } from '../pages/dataset/DatasetWorkspacePage';
 import { EmployeeRole } from '@tour/domain';
 import { lazy, Suspense } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
@@ -186,7 +186,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'dataset',
-        element: <Navigate to="/dataset/workspace" replace />,
+        element: <Navigate to="/dataset/elements" replace />,
       },
       {path:'dataset/jobs',element:<RequireStaffOrAbove><CatalogJobResultRoute/></RequireStaffOrAbove>},
       {
@@ -239,7 +239,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'dataset/workspace',
-        element: <RequireStaffOrAbove><DatasetWorkspacePage /></RequireStaffOrAbove>,
+        element: <Navigate to="/dataset/elements" replace />,
       },
       {path:'dataset/composition-import',element:<RequireStaffOrAbove><DatasetCompositionPage /></RequireStaffOrAbove>},
       {path:'dataset/import',element:<RequireStaffOrAbove><DatasetCsvPage /></RequireStaffOrAbove>},
@@ -461,3 +461,6 @@ export const router = createBrowserRouter([
     ],
   },
 ]);
+
+const recordReturn = trackPageReturns(router.state.location);
+router.subscribe(state => recordReturn(state.location, state.historyAction));

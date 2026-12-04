@@ -1,3 +1,4 @@
+import { returnToPage } from '../app/page-back';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -486,11 +487,11 @@ export function ConfirmedTripAssignPage(): JSX.Element {
     <section className="grid gap-4">
       {/* 헤더 */}
       <header className="flex items-center gap-3">
-        <button
+        <button data-page-back
           type="button"
           onClick={() => {
             if (cameFromTripDetail) {
-              navigate(-1);
+              returnToPage(navigate);
               return;
             }
             navigate(`/confirmed-trips/${tripId}`, { replace: true });

@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../components/EditActionLabel';
 import { Button, Card } from '@tour/ui';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -30,7 +31,7 @@ export function LocationVersionDetailPage(): JSX.Element {
       <section className="grid gap-4 py-8">
         <h1 className="text-xl font-semibold text-slate-900">버전을 찾을 수 없습니다.</h1>
         <div>
-          <Button onClick={() => navigate('/locations/list')}>목록으로 이동</Button>
+          <Button data-page-back onClick={() => navigate('/locations/list')}>목록으로 이동</Button>
         </div>
       </section>
     );
@@ -65,7 +66,7 @@ export function LocationVersionDetailPage(): JSX.Element {
             to={`/locations/${locationId}/versions/${version.id}/edit?mode=create`}
             className="inline-flex items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
-            이 버전 기반 새 버전 생성
+            + 이 버전 기반 새 버전 생성
           </Link>
           {!isDefault ? (
             <Button
@@ -82,7 +83,7 @@ export function LocationVersionDetailPage(): JSX.Element {
             </Button>
           ) : (
             <Button type="button" variant="default" onClick={() => setEditModalOpen(true)}>
-              수정
+              <EditActionLabel>수정</EditActionLabel>
             </Button>
           )}
         </div>

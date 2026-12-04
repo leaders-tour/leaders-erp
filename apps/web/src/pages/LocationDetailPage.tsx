@@ -1,3 +1,5 @@
+import {EditActionLabel} from '../components/EditActionLabel';
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card } from '@tour/ui';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useState } from 'react';
@@ -73,7 +75,7 @@ export function LocationDetailPage(): JSX.Element {
         <h1 className="text-xl font-semibold text-slate-900">목적지를 찾을 수 없습니다.</h1>
         <p className="text-sm text-slate-600">요청한 ID에 해당하는 목적지가 존재하지 않습니다.</p>
         <div>
-          <Link
+          <Link data-page-back
             to="/locations/list"
             className="inline-flex items-center rounded-xl bg-slate-900 px-4 py-2 text-sm text-white"
           >
@@ -129,7 +131,7 @@ export function LocationDetailPage(): JSX.Element {
           </div>
           {location.defaultVersionId ? (
             <Button type="button" variant="primary" onClick={() => setEditModalOpen(true)}>
-              수정
+              <EditActionLabel>수정</EditActionLabel>
             </Button>
           ) : null}
         </div>
@@ -180,7 +182,7 @@ export function LocationDetailPage(): JSX.Element {
           <div className="grid gap-3">
             <p className="text-sm text-slate-600">연결된 소개가 없습니다.</p>
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <AppSelect
                 value={selectedGuideId}
                 onChange={(event) => setSelectedGuideId(event.target.value)}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
@@ -191,7 +193,7 @@ export function LocationDetailPage(): JSX.Element {
                     {guide.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <Button
                 variant="outline"
                 disabled={!selectedGuideId}

@@ -543,7 +543,7 @@ export function ItineraryTemplateCreatePage(): JSX.Element {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">신규 템플릿 생성</h1>
           <p className="mt-1 text-sm text-slate-600">메타정보와 일차별 본문을 입력해 템플릿을 생성합니다.</p>
         </div>
-        <Button variant="outline" onClick={() => navigate('/itinerary-templates')}>
+        <Button data-page-back variant="outline" onClick={() => navigate('/itinerary-templates')}>
           목록으로
         </Button>
       </header>

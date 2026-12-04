@@ -1,3 +1,4 @@
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card, Input } from '@tour/ui';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -35,7 +36,7 @@ export function CustomerCreatePage(): JSX.Element {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">고객 생성</h1>
           <p className="mt-1 text-sm text-slate-600">새 고객을 등록합니다.</p>
         </div>
-        <Button variant="outline" onClick={() => navigate('/customers')}>
+        <Button data-page-back variant="outline" onClick={() => navigate('/customers')}>
           고객 목록으로
         </Button>
       </header>
@@ -52,7 +53,7 @@ export function CustomerCreatePage(): JSX.Element {
           </label>
           <label>
             <FieldLabel>담당 직원</FieldLabel>
-            <select
+            <AppSelect
               value={ownerEmployeeId}
               onChange={(event) => setOwnerEmployeeId(event.target.value)}
               className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
@@ -63,7 +64,7 @@ export function CustomerCreatePage(): JSX.Element {
                   {staff.name} ({staff.email})
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <div>
             <Button

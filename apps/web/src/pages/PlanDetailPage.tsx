@@ -1,3 +1,4 @@
+import { returnToPage } from '../app/page-back';
 import { ApolloError } from '@apollo/client';
 import { Button, Card } from '@tour/ui';
 import { useEffect, useMemo, useState } from 'react';
@@ -52,7 +53,7 @@ export function PlanDetailPage(): JSX.Element {
       navigate(returnTo);
       return;
     }
-    navigate(-1);
+    returnToPage(navigate);
   };
 
   const openCreateVersion = (versionId: string) => {
@@ -78,7 +79,7 @@ export function PlanDetailPage(): JSX.Element {
     try {
       await deletePlanVersion(versionId, planId);
       if (willDeletePlan) {
-        navigate(-1);
+        returnToPage(navigate);
       }
     } catch (error) {
       const message =
@@ -124,7 +125,7 @@ export function PlanDetailPage(): JSX.Element {
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={handleBackToCustomerPlans}>
+            <Button data-page-back variant="outline" onClick={handleBackToCustomerPlans}>
               고객 Plan 목록
             </Button>
             <Button
@@ -138,7 +139,7 @@ export function PlanDetailPage(): JSX.Element {
               }}
               disabled={sortedVersions.length === 0}
             >
-              새 버전 생성
+              + 새 버전 생성
             </Button>
           </div>
         </div>
