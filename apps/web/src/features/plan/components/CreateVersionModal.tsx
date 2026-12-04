@@ -1,3 +1,4 @@
+import { AppSelect } from '../../../components/AppSelect';
 import { Button, Card, Input } from '@tour/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { PlanVersionRow } from '../hooks';
@@ -68,7 +69,7 @@ export function CreateVersionModal({
         <div className="mt-4 grid gap-3">
           <label className="grid gap-1 text-sm">
             <span className="text-xs text-slate-600">부모 버전</span>
-            <select
+            <AppSelect
               value={parentVersionId}
               onChange={(event) => setParentVersionId(event.target.value)}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2"
@@ -78,7 +79,7 @@ export function CreateVersionModal({
                   v{version.versionNumber} ({toVariantLabel(version.variantType)})
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="grid gap-1 text-sm">
             <span className="text-xs text-slate-600">변경 메모</span>

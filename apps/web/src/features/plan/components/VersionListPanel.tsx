@@ -80,7 +80,7 @@ export function VersionListPanel({
                       PDF 출력
                     </Button>
                     <Button variant="primary" onClick={() => onCreateVersion(version.id)}>
-                      새 버전 생성
+                      + 새 버전 생성
                     </Button>
                     <Button
                       variant="destructive"

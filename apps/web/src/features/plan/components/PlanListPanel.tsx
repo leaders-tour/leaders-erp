@@ -49,7 +49,7 @@ export function PlanListPanel({
       <div className="flex items-center justify-between border-b border-slate-200 p-4">
         <h2 className="text-sm font-semibold text-slate-900">일정 목록</h2>
         <Button variant="primary" onClick={onCreatePlan}>
-          신규 일정 생성
+          + 신규 일정 생성
         </Button>
       </div>
       <div className="overflow-x-auto">

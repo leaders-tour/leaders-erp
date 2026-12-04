@@ -1,3 +1,5 @@
+import {EditActionLabel} from '../components/EditActionLabel';
+import { AppSelect } from '../components/AppSelect';
 import { useMutation, useQuery } from '@apollo/client';
 import { Button, Card, Input, SectionHeader } from '@tour/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -145,7 +147,7 @@ export function PricingPoliciesPage(): JSX.Element {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-slate-900">정책 목록</h2>
           <Button variant="outline" onClick={openCreateModal}>
-            새 정책
+            + 새 정책
           </Button>
         </div>
 
@@ -176,7 +178,7 @@ export function PricingPoliciesPage(): JSX.Element {
                   {policy.status === 'ACTIVE' ? '활성' : '비활성'}
                 </span>
                 <Button type="button" variant="outline" className="h-8 px-2 text-xs" onClick={() => openEditModal(policy)}>
-                  편집
+                  <EditActionLabel>편집</EditActionLabel>
                 </Button>
               </div>
             </div>
@@ -285,7 +287,7 @@ export function PricingPoliciesPage(): JSX.Element {
                   </label>
                   <label className="grid gap-1 text-sm">
                     <span>상태</span>
-                    <select
+                    <AppSelect
                       className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
                       value={policyForm.status}
                       onChange={(event) =>
@@ -294,7 +296,7 @@ export function PricingPoliciesPage(): JSX.Element {
                     >
                       <option value="ACTIVE">ACTIVE</option>
                       <option value="INACTIVE">INACTIVE</option>
-                    </select>
+                    </AppSelect>
                   </label>
                   <label className="grid gap-1 text-sm">
                     <span>시작일</span>

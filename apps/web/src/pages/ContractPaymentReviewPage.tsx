@@ -1,3 +1,5 @@
+import {EditActionLabel} from '../components/EditActionLabel';
+import { RefreshButton } from '../components/RefreshButton';
 import { Button, Card, Input, PageShell } from '@tour/ui';
 import { normalizeContractPersonName } from '@tour/validation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -676,9 +678,7 @@ function TeamPaymentManageSection(): JSX.Element {
                   <p className="text-sm font-semibold text-slate-900">이 팀의 수동 입금 내역</p>
                   <p className="mt-1 text-sm text-slate-600">수동으로 추가한 row만 표시됩니다.</p>
                 </div>
-                <Button variant="outline" onClick={() => void refreshManualSection()}>
-                  새로고침
-                </Button>
+                <RefreshButton onClick={() => void refreshManualSection()} aria-label="수동 입금 내역 새로고침"/>
               </div>
               {manualReceiptsLoading ? <p className="text-sm text-slate-500">불러오는 중...</p> : null}
               {!manualReceiptsLoading && manualReceipts.length === 0 ? (
@@ -719,7 +719,7 @@ function TeamPaymentManageSection(): JSX.Element {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Button variant="outline" onClick={() => handleEditManualReceipt(receipt)}>
-                          수정
+                          <EditActionLabel>수정</EditActionLabel>
                         </Button>
                         <Button
                           variant="outline"
@@ -744,9 +744,7 @@ function TeamPaymentManageSection(): JSX.Element {
                     자동매칭 되돌리기를 누르면 연결이 해제되고, 동명이인 등 조건이면 검토 탭에 다시 표시됩니다.
                   </p>
                 </div>
-                <Button variant="outline" onClick={() => void refreshTeamSection()}>
-                  새로고침
-                </Button>
+                <RefreshButton onClick={() => void refreshTeamSection()} aria-label="연결된 시트 입금 새로고침"/>
               </div>
               {manualErrorMessage ? <p className="text-sm text-rose-600">{manualErrorMessage}</p> : null}
               {teamReceiptsLoading ? <p className="text-sm text-slate-500">불러오는 중...</p> : null}
@@ -1370,9 +1368,7 @@ export function ContractPaymentReviewPage(): JSX.Element {
           </p>
         </div>
         {pageMode === 'sheet_review' ? (
-          <Button variant="outline" onClick={() => void refreshHeaderCounts()}>
-            새로고침
-          </Button>
+          <RefreshButton onClick={() => void refreshHeaderCounts()} aria-label="입금 검토 현황 새로고침"/>
         ) : null}
       </header>
 

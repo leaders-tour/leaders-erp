@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import { Input } from '@tour/ui';
 import type { Dispatch, SetStateAction } from 'react';
 import {
@@ -170,7 +171,7 @@ export function PricingRuleStepBasics({
 
         <label className="grid gap-1 text-sm">
           <span>세부 가격 항목</span>
-          <select
+          <AppSelect
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
             value={selectedOption}
             onChange={(event) => applyOptionSelection(event.target.value as PricingPriceItemOptionKey)}
@@ -180,7 +181,7 @@ export function PricingRuleStepBasics({
                 {option.label}
               </option>
             ))}
-          </select>
+          </AppSelect>
           <span className="text-xs text-slate-500">
             {availableOptions.find((option) => option.value === selectedOption)?.description}
           </span>
@@ -188,7 +189,7 @@ export function PricingRuleStepBasics({
 
         <label className="grid gap-1 text-sm">
           <span>수량</span>
-          <select
+          <AppSelect
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50 disabled:text-slate-500"
             value={effectiveForm.quantitySource}
             onChange={(event) =>
@@ -201,7 +202,7 @@ export function PricingRuleStepBasics({
                 {option.label}
               </option>
             ))}
-          </select>
+          </AppSelect>
           {constraints.quantitySourceLocked ? (
             <span className="text-xs text-slate-500">{constraints.quantitySourceReason}</span>
           ) : (

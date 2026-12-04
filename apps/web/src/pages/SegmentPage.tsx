@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../components/EditActionLabel';
 import { gql, useQuery } from '@apollo/client';
 import { Button, Card, Input, Table, Td, Textarea, Th } from '@tour/ui';
 import { useEffect, useMemo, useState } from 'react';
@@ -1774,7 +1775,7 @@ export function SegmentPage({ mode = 'all' }: SegmentPageProps): JSX.Element {
               to="/connections/create"
               className="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
-              연결 생성
+              + 연결 생성
             </Link>
           ) : null}
         </div>
@@ -2442,7 +2443,7 @@ export function SegmentPage({ mode = 'all' }: SegmentPageProps): JSX.Element {
                         setEditExtraFromOpen(false);
                       }}
                     >
-                      수정
+                      <EditActionLabel>수정</EditActionLabel>
                     </Button>
                     <Button
                       variant="outline"

@@ -107,7 +107,7 @@ export function LocationVersionEditPanel({
               to={`/locations/${locationId}/versions/${version.id}/edit?mode=create`}
               className="inline-flex items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
-              새 버전 생성
+              + 새 버전 생성
             </Link>
             <Link
               to={`/locations/${locationId}/versions/${version.id}`}

@@ -1,3 +1,4 @@
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card } from '@tour/ui';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -159,7 +160,7 @@ function CreateGuideModal({
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">레벨</span>
-            <select
+            <AppSelect
               value={form.level}
               onChange={(e) => setForm((p) => ({ ...p, level: e.target.value as GuideRow['level'] }))}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
@@ -167,11 +168,11 @@ function CreateGuideModal({
               {GUIDE_LEVEL_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">상태</span>
-            <select
+            <AppSelect
               value={form.status}
               onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as GuideRow['status'] }))}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
@@ -179,18 +180,18 @@ function CreateGuideModal({
               {GUIDE_STATUS_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">성별</span>
-            <select
+            <AppSelect
               value={form.gender}
               onChange={(e) => setForm((p) => ({ ...p, gender: e.target.value as 'MALE' | 'FEMALE' }))}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
             >
               <option value="MALE">남</option>
               <option value="FEMALE">여</option>
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">전화번호</span>

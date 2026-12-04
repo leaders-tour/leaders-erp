@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../components/EditActionLabel';
 import { Button, Card, Input, Table, Td, Th, searchComboboxTokens } from '@tour/ui';
 import { guideLocationNameHasNoWaypointInForm } from '@tour/validation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -590,7 +591,7 @@ export function LocationGuidePage(): JSX.Element {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold text-slate-900">만들어진 것</h2>
               <Button type="button" variant="primary" onClick={() => openCreateModal()}>
-                생성
+                + 생성
               </Button>
             </div>
             <div className="flex flex-wrap items-center justify-start gap-2">
@@ -693,7 +694,7 @@ export function LocationGuidePage(): JSX.Element {
                                 }
                               }}
                             >
-                              {editable ? '수정' : '상세 보기'}
+                              {editable ? <EditActionLabel>수정</EditActionLabel> : '상세 보기'}
                             </Button>
                             <Button
                               variant="outline"

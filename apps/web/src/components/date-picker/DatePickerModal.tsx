@@ -1,3 +1,4 @@
+import { AppSelect } from '../AppSelect';
 import { Button, Card } from '@tour/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -231,7 +232,7 @@ export function DatePickerModal({
             <div className="grid content-start gap-3">
               <label className="grid gap-1 text-sm">
                 <span className="text-xs font-medium text-slate-600">연도</span>
-                <select
+                <AppSelect
                   value={selectedYear}
                   onChange={(event) => setSelectedYear(Number(event.target.value))}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
@@ -241,7 +242,7 @@ export function DatePickerModal({
                       {year}년
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
 
               <div className="grid gap-2">

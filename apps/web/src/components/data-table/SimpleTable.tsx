@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../EditActionLabel';
 import { Button, Card, Table, Td, Th } from '@tour/ui';
 import type { ReactNode } from 'react';
 
@@ -56,7 +57,7 @@ export function SimpleTable<TItem extends { id: string }>({
                 <Td>
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={() => onEdit(row)}>
-                      수정
+                      <EditActionLabel>수정</EditActionLabel>
                     </Button>
                     {allowDelete ? (
                       <Button variant="destructive" onClick={() => onDelete(row.id)}>

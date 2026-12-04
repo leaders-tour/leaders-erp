@@ -475,13 +475,14 @@ export function useGuidePlaceVisits(options?: {
 }
 
 export function useGuideProjectVisitRegions() {
-  const { data, loading, error } = useQuery<{
+  const { data, loading, error, refetch } = useQuery<{
     guideProjectVisitRegions: GuideProjectVisitRegionRow[];
   }>(GUIDE_PROJECT_VISIT_REGIONS_QUERY, {
     fetchPolicy: 'cache-and-network',
   });
 
   return {
+    refetch,
     regions: data?.guideProjectVisitRegions ?? [],
     loading,
     errorMessage: error?.message ?? null,

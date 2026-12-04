@@ -1631,7 +1631,7 @@ function UserDetailDrawer({
                   onClick={() => setIsNoteComposerOpen((current) => !current)}
                   className={dealPipelineTokens.drawer.noteComposerToggle}
                 >
-                  {isNoteComposerOpen ? '입력 닫기' : '노트 추가'}
+                  {isNoteComposerOpen ? '입력 닫기' : '+ 노트 추가'}
                 </button>
               </div>
 

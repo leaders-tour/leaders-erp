@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../../components/EditActionLabel';
 import { useEffect, useState } from 'react';
 import { useAccommodations, accommodationDisplayImageUrl } from '../accommodation/hooks';
 import type { AccommodationRow } from '../accommodation/hooks';
@@ -820,7 +821,7 @@ function DayRow({
                   lodging ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-100' : 'text-blue-600 hover:bg-blue-50'
                 }`}
               >
-                {lodging ? '편집' : '+ 배정'}
+                {lodging ? <EditActionLabel>편집</EditActionLabel> : '+ 배정'}
               </button>
               {lodging && (
                 <button
@@ -867,7 +868,7 @@ function DayRow({
                 : 'bg-blue-600 text-white hover:bg-blue-700'
             }`}
           >
-            {lodging ? '편집' : '배정'}
+            {lodging ? <EditActionLabel>편집</EditActionLabel> : '배정'}
           </button>
         )}
       </div>

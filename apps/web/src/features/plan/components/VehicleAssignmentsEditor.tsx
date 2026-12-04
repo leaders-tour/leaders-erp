@@ -1,3 +1,4 @@
+import { AppSelect } from '../../../components/AppSelect';
 import {
   CUSTOM_VEHICLE_TYPE,
   CUSTOM_VEHICLE_TYPE_LABEL,
@@ -46,7 +47,7 @@ export function VehicleAssignmentsEditor({
         const hiaceDisabled = headcountTotal < 2;
         return (
           <div key={`vehicle-row-${index}`} className="flex flex-wrap items-center gap-2">
-            <select
+            <AppSelect
               value={row.vehicleType}
               onChange={(event) => {
                 const nextType = event.target.value as AssignmentVehicleType;
@@ -77,7 +78,7 @@ export function VehicleAssignmentsEditor({
                 </option>
               ))}
               <option value={CUSTOM_VEHICLE_TYPE}>{CUSTOM_VEHICLE_TYPE_LABEL}</option>
-            </select>
+            </AppSelect>
             {row.vehicleType === CUSTOM_VEHICLE_TYPE ? (
               <input
                 type="text"

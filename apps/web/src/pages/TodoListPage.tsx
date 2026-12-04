@@ -1,3 +1,4 @@
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card, Input, Table, Td, Th } from '@tour/ui';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -286,7 +287,7 @@ export function TodoListPage(): JSX.Element {
         <div className="grid gap-4 border-b border-slate-200 p-4">
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_220px_auto]">
             <Input value={searchKeyword} onChange={(event) => setSearchKeyword(event.target.value)} placeholder="고객명, 제목, 설명 검색" />
-            <select
+            <AppSelect
               value={selectedStage}
               onChange={(event) => setSelectedStage(event.target.value as 'ALL' | DealStageValue)}
               className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
@@ -297,7 +298,7 @@ export function TodoListPage(): JSX.Element {
                   {stage.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
             <Button type="button" variant="outline" onClick={resetFilters}>
               필터 초기화
             </Button>

@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import { Button, Input } from '@tour/ui';
 import type { Dispatch, SetStateAction } from 'react';
 import {
@@ -136,7 +137,7 @@ function ConditionPanel({
         <div className="grid gap-4 md:grid-cols-2">
           <label className="grid gap-1 text-sm">
             <span>항공 IN 시간대</span>
-            <select
+            <AppSelect
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               value={ruleForm.flightInTimeBand}
               onChange={(event) => setRuleForm((prev) => ({ ...prev, flightInTimeBand: event.target.value as '' | PricingTimeBand }))}
@@ -147,11 +148,11 @@ function ConditionPanel({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="grid gap-1 text-sm">
             <span>항공 OUT 시간대</span>
-            <select
+            <AppSelect
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               value={ruleForm.flightOutTimeBand}
               onChange={(event) => setRuleForm((prev) => ({ ...prev, flightOutTimeBand: event.target.value as '' | PricingTimeBand }))}
@@ -162,7 +163,7 @@ function ConditionPanel({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
         </div>
       );
@@ -171,7 +172,7 @@ function ConditionPanel({
         <div className="grid gap-4 md:grid-cols-2">
           <label className="grid gap-1 text-sm">
             <span>픽업 장소 조건</span>
-            <select
+            <AppSelect
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               value={ruleForm.pickupPlaceType}
               onChange={(event) => setRuleForm((prev) => ({ ...prev, pickupPlaceType: event.target.value as '' | PlaceType }))}
@@ -182,11 +183,11 @@ function ConditionPanel({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="grid gap-1 text-sm">
             <span>드랍 장소 조건</span>
-            <select
+            <AppSelect
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               value={ruleForm.dropPlaceType}
               onChange={(event) => setRuleForm((prev) => ({ ...prev, dropPlaceType: event.target.value as '' | PlaceType }))}
@@ -197,7 +198,7 @@ function ConditionPanel({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
         </div>
       );
@@ -207,7 +208,7 @@ function ConditionPanel({
           <div className="grid gap-4 md:grid-cols-2">
             <label className="grid gap-1 text-sm">
               <span>실투어외 픽드랍 조건</span>
-              <select
+              <AppSelect
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
                 value={ruleForm.externalTransferMode}
                 onChange={(event) =>
@@ -223,7 +224,7 @@ function ConditionPanel({
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
             <label className="grid gap-1 text-sm">
               <span>실투어외 픽드랍 최소 건수</span>
@@ -266,7 +267,7 @@ function ConditionPanel({
       return ruleForm.priceItemPreset === 'LODGING_SELECTION' ? (
         <label className="grid gap-1 text-sm">
           <span>숙소 업그레이드 등급</span>
-          <select
+          <AppSelect
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
             value={ruleForm.lodgingSelectionLevel}
             onChange={(event) =>
@@ -282,7 +283,7 @@ function ConditionPanel({
                 {option.label}
               </option>
             ))}
-          </select>
+          </AppSelect>
           <span className="text-xs text-slate-500">선택하면 수량과 표시 기준은 자동으로 고정됩니다.</span>
         </label>
       ) : (

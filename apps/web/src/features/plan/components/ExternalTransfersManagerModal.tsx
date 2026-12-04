@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../../../components/EditActionLabel';
 import { Button, Card } from '@tour/ui';
 import type { ExternalTransfer, ExternalTransferTeamLike } from '../external-transfer';
 
@@ -90,7 +91,7 @@ export function ExternalTransfersManagerModal({
                           </div>
                           <div className="flex gap-2">
                             <Button variant="outline" onClick={() => onEdit(index)}>
-                              수정
+                              <EditActionLabel>수정</EditActionLabel>
                             </Button>
                             <Button variant="outline" onClick={() => onRemove(index)}>
                               삭제

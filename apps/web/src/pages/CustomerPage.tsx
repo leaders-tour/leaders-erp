@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../components/EditActionLabel';
 import { Card } from '@tour/ui';
 import { useApolloClient } from '@apollo/client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -368,7 +369,7 @@ export function CustomerPage(): JSX.Element {
           to="/customers/create"
           className="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
         >
-          고객 생성
+          + 고객 생성
         </Link>
       </header>
 
@@ -425,7 +426,7 @@ export function CustomerPage(): JSX.Element {
                       to={`/customers/${selectedUser.id}/plans`}
                       className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
                     >
-                      고객 정보 수정
+                      <EditActionLabel>고객 정보 수정</EditActionLabel>
                     </Link>
                     <button
                       type="button"

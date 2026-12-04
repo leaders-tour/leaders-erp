@@ -1,3 +1,4 @@
+import { AppSelect } from '../components/AppSelect';
 import { Button, Card, listFiltersTokens } from '@tour/ui';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -354,7 +355,7 @@ function CreateAccommodationModal({
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">지역 *</span>
-            <select
+            <AppSelect
               value={form.region}
               onChange={(e) => setForm((p) => ({ ...p, region: e.target.value }))}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
@@ -362,7 +363,7 @@ function CreateAccommodationModal({
               {REGIONS.map((r) => (
                 <option key={r} value={r}>{r}</option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">목적지 *</span>

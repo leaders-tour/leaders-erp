@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../../components/EditActionLabel';
 import { Button, Table, Td, Th } from '@tour/ui';
 import { useMemo } from 'react';
 import {
@@ -215,7 +216,7 @@ export function PricingRulesTable({
             <span className="text-xs text-slate-500">{selectedGroupRules.length}개 규칙</span>
           </div>
           <Button type="button" variant="primary" onClick={() => onAddGroup(selectedGroup)}>
-            {getPriceItemGroupLabel(selectedGroup)} 규칙 추가
+            + {getPriceItemGroupLabel(selectedGroup)} 규칙 추가
           </Button>
         </div>
         <div className="w-full overflow-x-auto">
@@ -288,7 +289,7 @@ export function PricingRulesTable({
                       <Td>
                         <div className="flex gap-2">
                           <Button variant="outline" onClick={() => onEdit(rule)}>
-                            수정
+                            <EditActionLabel>수정</EditActionLabel>
                           </Button>
                           <Button variant="outline" onClick={() => onDelete(rule)}>
                             삭제

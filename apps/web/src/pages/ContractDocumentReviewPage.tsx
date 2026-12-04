@@ -1,3 +1,4 @@
+import { RefreshButton } from '../components/RefreshButton';
 import { Button, Card, Input, PageShell, StatusBadge } from '@tour/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -263,7 +264,7 @@ function buildNewEstimateAction(
     params.set('submittedCount', String(statusRow.submittedCount));
     return {
       href: `/itinerary-builder?${params.toString()}`,
-      label: '새 견적서 만들기',
+      label: '+ 새 견적서 만들기',
       title: '실제 인원이 늘어난 경우',
       description: `예상 인원(${statusRow.expectedCount ?? '?'})보다 더 많이 제출되었습니다. 새 견적서를 만든 뒤 이 화면에서 해당 견적서에 매칭하세요.`,
     };
@@ -487,9 +488,7 @@ export function ContractDocumentReviewPage(): JSX.Element {
             계약서 작성 현황을 확인하고, 견적 매칭·인원 조정·새 버전 생성을 처리합니다.
           </p>
         </div>
-        <Button variant="outline" onClick={() => void refreshPage()}>
-          새로고침
-        </Button>
+        <RefreshButton onClick={() => void refreshPage()}/>
       </header>
 
       <Card className="grid gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-[1fr_auto]">

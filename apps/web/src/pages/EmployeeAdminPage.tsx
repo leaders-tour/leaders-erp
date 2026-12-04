@@ -1,3 +1,4 @@
+import { AppSelect } from '../components/AppSelect';
 import { EmployeeRole } from '@tour/domain';
 import { Button, Card, Input } from '@tour/ui';
 import { useEffect, useMemo, useState } from 'react';
@@ -118,7 +119,7 @@ export function EmployeeAdminPage(): JSX.Element {
           </label>
           <label>
             <FieldLabel>권한</FieldLabel>
-            <select
+            <AppSelect
               value={createForm.role}
               onChange={(event) => setCreateForm((current) => ({ ...current, role: event.target.value as EmployeeRole }))}
               className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
@@ -126,7 +127,7 @@ export function EmployeeAdminPage(): JSX.Element {
               <option value={EmployeeRole.STAFF}>일반</option>
               <option value={EmployeeRole.OPS_STAFF}>운영 담당</option>
               <option value={EmployeeRole.ADMIN}>관리자</option>
-            </select>
+            </AppSelect>
           </label>
           <div className="flex items-end">
             <Button
@@ -203,7 +204,7 @@ export function EmployeeAdminPage(): JSX.Element {
                   </label>
                   <label>
                     <FieldLabel>권한</FieldLabel>
-                    <select
+                    <AppSelect
                       value={draft.role}
                       onChange={(event) =>
                         setDrafts((current) => ({
@@ -216,11 +217,11 @@ export function EmployeeAdminPage(): JSX.Element {
                       <option value={EmployeeRole.STAFF}>일반</option>
                       <option value={EmployeeRole.OPS_STAFF}>운영 담당</option>
                       <option value={EmployeeRole.ADMIN}>관리자</option>
-                    </select>
+                    </AppSelect>
                   </label>
                   <label>
                     <FieldLabel>상태</FieldLabel>
-                    <select
+                    <AppSelect
                       value={draft.isActive ? 'ACTIVE' : 'INACTIVE'}
                       onChange={(event) =>
                         setDrafts((current) => ({
@@ -232,7 +233,7 @@ export function EmployeeAdminPage(): JSX.Element {
                     >
                       <option value="ACTIVE">활성</option>
                       <option value="INACTIVE">비활성</option>
-                    </select>
+                    </AppSelect>
                   </label>
                 </div>
 

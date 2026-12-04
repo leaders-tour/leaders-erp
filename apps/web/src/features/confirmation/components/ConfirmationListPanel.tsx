@@ -80,7 +80,7 @@ export function ConfirmationListPanel({
         </div>
         <div className="flex items-center gap-1.5">
           <Button variant="outline" onClick={onCreateFromFresh} disabled={!canCreate}>
-            새 버전 작성
+            + 새 버전 작성
           </Button>
           <TooltipHelpIcon
             content={CONFIRMATION_FRESH_SOURCE_TOOLTIP}

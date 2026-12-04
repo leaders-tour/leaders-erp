@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../../../components/EditActionLabel';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@tour/ui';
 import type { ConfirmationDocumentRow } from '../model/types';
@@ -163,7 +164,7 @@ export function ConfirmationDocumentMemoCell({
         )}
       </ConfirmationMemoBubble>
       <Button type="button" variant="outline" className="h-8 w-fit px-3 text-xs" onClick={openEditor}>
-        {hasMemo ? '메모 수정' : '메모 작성'}
+        {hasMemo ? <EditActionLabel>메모 수정</EditActionLabel> : '+ 메모 작성'}
       </Button>
     </div>
   );

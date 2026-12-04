@@ -1,5 +1,8 @@
+import { ErpMap } from '../components/ErpMap';
+import { AppSelect } from '../components/AppSelect';
+import { RefreshButton } from '../components/RefreshButton';
 import { Button, Card } from '@tour/ui';
-import { GoogleMap, InfoWindowF, MarkerF } from '@react-google-maps/api';
+import { InfoWindowF, MarkerF } from '@react-google-maps/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuideMapPathsLayer } from '../features/guide/GuideMapPathsLayer';
 import {
@@ -31,7 +34,7 @@ import {
   type LeaderstepsActiveProjectRow,
 } from '../features/guide/hooks';
 import { GOOGLE_MAPS_API_KEY } from '../lib/google-maps-api-key';
-import { DEFAULT_GOOGLE_MAP_TYPE_ID, useGoogleMapsLoader } from '../lib/google-maps-loader';
+import { useGoogleMapsLoader } from '../lib/google-maps-loader';
 
 const DEFAULT_MAP_CENTER = { lat: 47.9189, lng: 106.9176 };
 const MAP_HEIGHT_CLASS = 'h-[680px]';
@@ -392,15 +395,12 @@ function GuideGoogleMap({
 
   return (
     <div ref={mapContainerRef} className={`relative ${MAP_HEIGHT_CLASS} w-full`}>
-      <GoogleMap
+      <ErpMap
         mapContainerStyle={MAP_CONTAINER_STYLE}
         center={DEFAULT_MAP_CENTER}
         zoom={11}
-        mapTypeId={DEFAULT_GOOGLE_MAP_TYPE_ID}
         options={{
-          mapTypeId: DEFAULT_GOOGLE_MAP_TYPE_ID,
           zoomControl: true,
-          mapTypeControl: false,
           streetViewControl: false,
           fullscreenControl: true,
         }}
@@ -518,7 +518,7 @@ function GuideGoogleMap({
                   href={selectedPlaceCreateHref}
                   className="mt-2 inline-flex h-8 items-center justify-center rounded-lg bg-orange-600 px-3 text-xs font-medium text-white hover:bg-orange-700"
                 >
-                  이 방문으로 장소 등록
+                  + 이 방문으로 장소 등록
                 </a>
               ) : null}
             </div>
@@ -545,7 +545,7 @@ function GuideGoogleMap({
           </div>
         </InfoWindowF>
       ) : null}
-      </GoogleMap>
+      </ErpMap>
       {visiblePlaceVisits.length > 0 ? (
         <div className="pointer-events-none absolute inset-x-0 top-3 z-[5] flex justify-center px-3 pr-14">
           <div
@@ -764,7 +764,7 @@ export function GuideLocationMapPage(): JSX.Element {
           <label htmlFor="guide-location-project" className="mb-2 block text-sm font-medium text-slate-700">
             프로젝트
           </label>
-          <select
+          <AppSelect
             id="guide-location-project"
             className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800"
             value={projectId}
@@ -780,13 +780,13 @@ export function GuideLocationMapPage(): JSX.Element {
                 {project.name}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
         <div>
           <label htmlFor="guide-location-person" className="mb-2 block text-sm font-medium text-slate-700">
             참여자
           </label>
-          <select
+          <AppSelect
             id="guide-location-person"
             className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800"
             value={personId}
@@ -803,16 +803,12 @@ export function GuideLocationMapPage(): JSX.Element {
                 {location.guideNameMn ? ` · ${location.guideNameMn}` : ''}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
-        <Button
-          type="button"
-          variant="outline"
+        <RefreshButton
           disabled={locationsLoading || refreshing}
           onClick={() => void refetch()}
-        >
-          {refreshing ? '갱신 중...' : '새로고침'}
-        </Button>
+         aria-busy={refreshing}/>
       </Card>
 
       {errorMessage ? (

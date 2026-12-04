@@ -1,3 +1,5 @@
+import {EditActionLabel} from '../../components/EditActionLabel';
+import { AppSelect } from '../../components/AppSelect';
 import { Button, Card } from '@tour/ui';
 import { useCallback, useMemo, useState } from 'react';
 
@@ -188,7 +190,7 @@ export function ConfirmedTripScheduleSection({
               </label>
               <label className="grid gap-1 text-xs">
                 <span className="text-slate-500">제목 *</span>
-                <select
+                <AppSelect
                   value={addDraft.kind}
                   onChange={(e) =>
                     setAddDraft((d) => ({ ...d, kind: e.target.value as SectionKind }))
@@ -200,7 +202,7 @@ export function ConfirmedTripScheduleSection({
                       {KIND_LABEL[k]}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
               <label className="grid gap-1 text-xs">
                 <span className="text-slate-500">시간 (선택)</span>
@@ -385,7 +387,7 @@ function ScheduleNoteRow({
                   setEditing(true);
                 }}
               >
-                편집
+                <EditActionLabel>편집</EditActionLabel>
               </Button>
               <Button type="button" variant="outline" className="text-xs text-red-600" onClick={() => void handleDelete()}>
                 삭제
@@ -407,7 +409,7 @@ function ScheduleNoteRow({
             </label>
             <label className="grid gap-1 text-xs">
               <span className="text-slate-500">제목 *</span>
-              <select
+              <AppSelect
                 value={draft.kind}
                 onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value as SectionKind }))}
                 className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
@@ -417,7 +419,7 @@ function ScheduleNoteRow({
                     {KIND_LABEL[k]}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
             <label className="grid gap-1 text-xs">
               <span className="text-slate-500">시간 (선택)</span>

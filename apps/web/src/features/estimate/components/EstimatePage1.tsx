@@ -1,3 +1,4 @@
+import { AppSelect } from '../../../components/AppSelect';
 import { useMemo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { DatePickerModal } from '../../../components/date-picker/DatePickerModal';
 import { getCurrentLocalYear } from '../../../components/date-picker/date-picker-utils';
@@ -771,7 +772,7 @@ export function EstimatePage1({
                       ) : null}
                     </div>
                   ) : editor?.onVehicleTypeChange ? (
-                    <select
+                    <AppSelect
                       autoFocus
                       value={editor.vehicleType ?? ''}
                       onChange={(event) => editor.onVehicleTypeChange?.(event.target.value)}
@@ -782,7 +783,7 @@ export function EstimatePage1({
                           {option}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   ) : null
                 }
                 onActivate={setActiveField}

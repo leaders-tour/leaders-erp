@@ -1,3 +1,4 @@
+import {EditIcon} from '../components/EditActionLabel';
 import { Button, Card } from '@tour/ui';
 import { formatVehicleAssignmentsForDisplay, normalizeVehicleAssignments } from '@tour/validation';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
@@ -74,26 +75,6 @@ function DetailValue({
   );
 }
 
-/** 인라인 수정 필드 옆 (확정여행 상세와 동일) */
-function InlineWriteIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <svg
-      className={className}
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-    </svg>
-  );
-}
 
 export function PlanVersionDetailPage(): JSX.Element {
   const navigate = useNavigate();
@@ -401,7 +382,7 @@ export function PlanVersionDetailPage(): JSX.Element {
               navigate(`/itinerary-builder?${params.toString()}`);
             }}
           >
-            이 버전 기반 새 버전 생성
+            + 이 버전 기반 새 버전 생성
           </Button>
           <Button
             variant="primary"
@@ -479,7 +460,7 @@ export function PlanVersionDetailPage(): JSX.Element {
                           setChangeNoteEditing(true);
                         }}
                       >
-                        <InlineWriteIcon className="h-4 w-4" />
+                        <EditIcon className="h-4 w-4" />
                       </button>
                     </span>
                   ) : (
@@ -492,7 +473,7 @@ export function PlanVersionDetailPage(): JSX.Element {
                           setChangeNoteEditing(true);
                         }}
                       >
-                        등록하기
+                        + 등록하기
                       </button>
                       <button
                         type="button"
@@ -503,7 +484,7 @@ export function PlanVersionDetailPage(): JSX.Element {
                           setChangeNoteEditing(true);
                         }}
                       >
-                        <InlineWriteIcon className="h-4 w-4" />
+                        <EditIcon className="h-4 w-4" />
                       </button>
                     </span>
                   )}

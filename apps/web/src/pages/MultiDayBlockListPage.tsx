@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../components/EditActionLabel';
 import { gql, useMutation, useQuery } from '@apollo/client';
 import { Button, Card, Table, Td, Th } from '@tour/ui';
 import { Fragment, useState } from 'react';
@@ -123,7 +124,7 @@ export function MultiDayBlockListPage(): JSX.Element {
           to="/multi-day-blocks/create"
           className="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
         >
-          블록 생성
+          + 블록 생성
         </Link>
       </header>
 
@@ -247,7 +248,7 @@ export function MultiDayBlockListPage(): JSX.Element {
                                 setEditingBlockId(row.id);
                               }}
                             >
-                              수정
+                              <EditActionLabel>수정</EditActionLabel>
                             </Button>
                             <Button
                               type="button"

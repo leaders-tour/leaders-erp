@@ -1,3 +1,4 @@
+import { AppSelect } from '../components/AppSelect';
 import { ApolloError, gql, useMutation, useQuery } from '@apollo/client';
 import { pickDefaultLocationMealSet, type PricingManualSnapshot } from '@tour/domain';
 import { renderRentalItemPresetText, type RentalItemPreset } from '@tour/validation';
@@ -4368,54 +4369,61 @@ export function ItineraryBuilderPage(): JSX.Element {
       return;
     }
 
-    const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
-      if (
-        !regionSetId &&
-        !travelStartDate &&
-        !travelEndDate &&
-        totalDays === 6 &&
-        headcountTotal === 6 &&
-        headcountMale === buildDefaultMaleHeadcount(6) &&
-        vehicleAssignments.length === 1 &&
-        vehicleAssignments[0]?.vehicleType === '스타렉스' &&
-        vehicleAssignments[0]?.count === 1 &&
-        transportGroups.length === 1 &&
-        !transportGroups[0]?.flightInDate?.trim() &&
-        !transportGroups[0]?.flightOutDate?.trim() &&
-        !transportGroups[0]?.flightInTime?.trim() &&
-        !transportGroups[0]?.flightOutTime?.trim() &&
-        !transportGroups[0]?.pickupDate &&
-        !transportGroups[0]?.pickupTime &&
-        transportGroups[0]?.pickupPlaceType === DEFAULT_PICKUP_DROP_PLACE_TYPE &&
-        !transportGroups[0]?.pickupPlaceCustomText &&
-        !transportGroups[0]?.dropDate &&
-        !transportGroups[0]?.dropTime &&
-        transportGroups[0]?.dropPlaceType === DEFAULT_PICKUP_DROP_PLACE_TYPE &&
-        !transportGroups[0]?.dropPlaceCustomText &&
-        externalTransfers.length === 0 &&
-        !specialNote.trim() &&
-        includeRentalItems &&
-        rentalItemsText.trim() === buildRentalItemsText(headcountTotal).trim() &&
-        eventIds.length === 0 &&
-        !remark.trim() &&
-        selectedRoute.length === 0 &&
-        planRows.length === 0 &&
-        extraLodgingCounts.every((count) => count === 0) &&
-        manualAdjustments.length === 0 &&
-        !manualDepositInput.trim() &&
-        !routePresetTemplateId &&
-        !changeNote.trim() &&
-        (isVersionMode || planTitle.trim() === buildDefaultPlanTitle(leaderName))
-      ) {
-        return;
-      }
+    if (
+      !regionSetId &&
+      !travelStartDate &&
+      !travelEndDate &&
+      totalDays === 6 &&
+      headcountTotal === 6 &&
+      headcountMale === buildDefaultMaleHeadcount(6) &&
+      vehicleAssignments.length === 1 &&
+      vehicleAssignments[0]?.vehicleType === '스타렉스' &&
+      vehicleAssignments[0]?.count === 1 &&
+      transportGroups.length === 1 &&
+      !transportGroups[0]?.flightInDate?.trim() &&
+      !transportGroups[0]?.flightOutDate?.trim() &&
+      !transportGroups[0]?.flightInTime?.trim() &&
+      !transportGroups[0]?.flightOutTime?.trim() &&
+      !transportGroups[0]?.pickupDate &&
+      !transportGroups[0]?.pickupTime &&
+      transportGroups[0]?.pickupPlaceType === DEFAULT_PICKUP_DROP_PLACE_TYPE &&
+      !transportGroups[0]?.pickupPlaceCustomText &&
+      !transportGroups[0]?.dropDate &&
+      !transportGroups[0]?.dropTime &&
+      transportGroups[0]?.dropPlaceType === DEFAULT_PICKUP_DROP_PLACE_TYPE &&
+      !transportGroups[0]?.dropPlaceCustomText &&
+      externalTransfers.length === 0 &&
+      !specialNote.trim() &&
+      includeRentalItems &&
+      rentalItemsText.trim() === buildRentalItemsText(headcountTotal).trim() &&
+      eventIds.length === 0 &&
+      !remark.trim() &&
+      selectedRoute.length === 0 &&
+      planRows.length === 0 &&
+      extraLodgingCounts.every((count) => count === 0) &&
+      manualAdjustments.length === 0 &&
+      !manualDepositInput.trim() &&
+      !routePresetTemplateId &&
+      !changeNote.trim() &&
+      (isVersionMode || planTitle.trim() === buildDefaultPlanTitle(leaderName))
+    ) {
+      return;
+    }
 
+    const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
       event.preventDefault();
       event.returnValue = '';
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    const guardReturn = (event: Event) => {
+      if (!window.confirm('작성 중인 일정을 두고 돌아갈까요?')) event.preventDefault();
+    };
+    window.addEventListener('erp:page-back', guardReturn);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('erp:page-back', guardReturn);
+    };
   }, [
     changeNote,
     createdId,
@@ -5863,7 +5871,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                         setHomeCreateUserError('');
                       }}
                     >
-                      고객 생성
+                      + 고객 생성
                     </Button>
                   </div>
                 </div>
@@ -7371,7 +7379,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                     템플릿 불러오기 (현재 지역 세트/일수)
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <select
+                    <AppSelect
                       value={routePresetTemplateId}
                       onChange={(event) => setRoutePresetTemplateId(event.target.value)}
                       disabled={!regionSetId || totalDays <= 0 || routePresetOptions.length === 0}
@@ -7383,7 +7391,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                           {template.name}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                     <Button
                       variant="outline"
                       disabled={
@@ -8373,7 +8381,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                       {showAdjustmentLineTeamSelect ? (
                                         <label className="grid gap-1">
                                           <span className="text-[11px] font-medium text-slate-500">적용 팀</span>
-                                          <select
+                                          <AppSelect
                                             disabled={line.strikethrough}
                                             value={
                                               line.isSharedAcrossTeams
@@ -8414,7 +8422,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                                 {teamPricing.teamName}
                                               </option>
                                             ))}
-                                          </select>
+                                          </AppSelect>
                                         </label>
                                       ) : null}
                                       <input
@@ -8731,7 +8739,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                         }}
                                         className="w-full max-w-[140px] rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-sm"
                                       />
-                                      <select
+                                      <AppSelect
                                         value={
                                           effectivePricingPreview.securityDepositMode === 'PER_TEAM'
                                             ? 'PER_TEAM'
@@ -8748,7 +8756,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                       >
                                         <option value="PER_PERSON">인당</option>
                                         <option value="PER_TEAM">팀당</option>
-                                      </select>
+                                      </AppSelect>
                                     </div>
                                   ) : (
                                     <div className="text-center">
@@ -8802,7 +8810,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                                 }}
                                                 className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-sm"
                                               />
-                                              <select
+                                              <AppSelect
                                                 value={
                                                   teamPricing.securityDepositMode === 'PER_TEAM'
                                                     ? 'PER_TEAM'
@@ -8829,7 +8837,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                               >
                                                 <option value="PER_PERSON">인당</option>
                                                 <option value="PER_TEAM">팀당</option>
-                                              </select>
+                                              </AppSelect>
                                             </>
                                           ) : (
                                             <input

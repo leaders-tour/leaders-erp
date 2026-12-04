@@ -1,3 +1,4 @@
+import {EditActionLabel} from '../components/EditActionLabel';
 import { gql, useQuery } from '@apollo/client';
 import { Button, Card, Input, SectionHeader, Table, Td, Textarea, Th } from '@tour/ui';
 import { useMemo, useState } from 'react';
@@ -360,7 +361,7 @@ export function RegionLodgingPage(): JSX.Element {
                           setErrorMessage(null);
                         }}
                       >
-                        수정
+                        <EditActionLabel>수정</EditActionLabel>
                       </Button>
                       <Button
                         variant="outline"

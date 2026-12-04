@@ -1,3 +1,4 @@
+import { AppSelect } from '../components/AppSelect';
 import { useMutation, useQuery } from '@apollo/client';
 import {
   APP_SETTINGS_DEFAULT,
@@ -776,7 +777,7 @@ function AppSettingsSectionPage({ section }: { section: AppSettingsSection }): J
                         className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm"
                       />
                       <div className="grid gap-2">
-                        <select
+                        <AppSelect
                           value={formulaSelectValue}
                           aria-label="수량 계산식"
                           onChange={(event) => {
@@ -803,7 +804,7 @@ function AppSettingsSectionPage({ section }: { section: AppSettingsSection }): J
                             </option>
                           ))}
                           <option value={CUSTOM_FORMULA_OPTION_VALUE}>직접 입력</option>
-                        </select>
+                        </AppSelect>
                         {formulaSelectValue === CUSTOM_FORMULA_OPTION_VALUE ? (
                           <input
                             value={item.quantityFormula}
