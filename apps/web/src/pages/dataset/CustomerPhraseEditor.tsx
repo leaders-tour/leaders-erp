@@ -1,3 +1,4 @@
+import {DatasetSection} from '../../features/dataset/ui';
 import {useEffect,useRef,useState} from 'react';
 import {gql,useQuery} from '@apollo/client';
 import {CUSTOMER_VARIABLES,customerVariables,renderCustomerTemplate,type CustomerVariable,type ElementFields} from '@tour/validation';
@@ -13,12 +14,12 @@ export function CustomerPhraseEditor({value,onChange,type,action,name,fields,pla
  function change(){if(!editor.current)return;const text=serialize(editor.current);last.current=text;setError(text.length>500?'문구는 500자 이내로 작성해주세요.':'');onChange(text);}
  function remember(){const s=window.getSelection();if(s?.rangeCount&&editor.current?.contains(s.anchorNode))range.current=s.getRangeAt(0).cloneRange();}
  function insert(key:CustomerVariable){if(!editor.current)return;const token=`{{${key}}}`;if(value.length+token.length>500){setError('문구는 500자 이내로 작성해주세요.');return;}editor.current.focus();const validRange=range.current&&editor.current.contains(range.current.commonAncestorContainer);const r=validRange?range.current!:document.createRange();if(!validRange){r.selectNodeContents(editor.current);r.collapse(false);}r.deleteContents();const chip=tokenNode(token,key);r.insertNode(chip);r.setStartAfter(chip);r.collapse(true);const selection=window.getSelection();selection?.removeAllRanges();selection?.addRange(r);range.current=r.cloneRange();change();}
- return <section className="customer-phrase-section grid gap-4 p-5" aria-label="고객 안내 문구"><div><h2>고객 안내 문구</h2><p className="mt-2 text-sm text-slate-500">고객에게 보여줄 문장을 쓰세요. 달라지는 정보는 아래 버튼으로 넣을 수 있습니다.</p></div>
+ return <DatasetSection className="customer-phrase-section" aria-label="고객 안내 문구" title="고객 안내 문구" description="활동마다 달라지는 값은 아래 버튼으로 넣으세요.">
  <div ref={editor} role="textbox" aria-label="요소 고객 기본문구" aria-multiline="true" contentEditable suppressContentEditableWarning className="customer-phrase-input" onInput={change} onKeyUp={remember} onMouseUp={remember} onBlur={remember} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();document.execCommand('insertText',false,'\n');}}} onPaste={e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));}}/>
  <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-slate-500">일정 정보 넣기</span>{keys.map(key=><button type="button" className="customer-phrase-insert" key={key} onMouseDown={e=>e.preventDefault()} onClick={()=>insert(key)}>+ {CUSTOMER_VARIABLES[key]}</button>)}</div>
  {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
 
- </section>;
+ </DatasetSection>;
 }
 
 export function CustomerPhrasePreview({value,type,action,name,fields,places,placesLoading=false,placesFailed=false}:{value:string;type:string;action:string;name:string;fields:ElementFields;places:WorkspaceSource[];placesLoading?:boolean;placesFailed?:boolean}){
@@ -75,6 +76,6 @@ export function CustomerPhrasePreview({value,type,action,name,fields,places,plac
  function goTo(selector:string){const node=document.querySelector<HTMLElement>(selector);if(!node)return;for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent instanceof HTMLDetailsElement)parent.open=true;node.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});const control=node.matches('input,select,button,[contenteditable]')?node:node.querySelector<HTMLElement>('input,select,button');control?.focus({preventScroll:true});}
 
  return <section className="element-customer-preview" aria-label="고객 문구 미리보기"> <div className="customer-phrase-preview" aria-live="polite"><h3>고객에게 보일 문장</h3><p className="whitespace-pre-wrap mt-3">{preview.text||'문구를 입력하면 여기에 표시됩니다.'}</p>{attention.length>0&&<div className="mt-4"><p className="text-xs font-semibold">문구 확인 {attention.length}개</p>{hintList(attention)}</div>}{later.length>0&&<details className="customer-phrase-later"><summary>일정 연결·계산 후 확인할 정보 {later.length}개</summary>{hintList(later)}</details>}</div>
- <p className="text-xs text-slate-500">대괄호로 표시된 부분은 아직 문장에 넣을 값이 정해지지 않은 자리입니다. 이 미리보기로 기존 고객 문구가 바뀌지는 않습니다.</p>
+ {preview.missing.length>0 && <p className="text-xs text-slate-500">대괄호 안의 값은 아직 정해지지 않았습니다.</p>}
  </section>;
 }

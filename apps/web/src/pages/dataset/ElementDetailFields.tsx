@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import {fuelDetailKeys,usesFuelDetails,requiredActivityKeys} from './element-editor-simplification';
 import {useState} from 'react';
 import {ElementLocaleSummary} from './ElementLocaleSummary';
@@ -11,7 +12,7 @@ import { DatasetButton, datasetControlClass } from '../../features/dataset/ui';
 const control = datasetControlClass + ' !h-11 !w-full !min-w-0';
 const LOOKUPS = gql`query CatalogElementLookups{catalogElementLookups}`;
 interface Lookups { routes: Array<{ entityId: string; usageStatus: string; currentVersion: { content: { name: string } } | null }>; accommodations: Array<{ id: string; name: string; options: Array<{ id: string; roomType: string; level: string; capacity: number | null }> }> }
-export interface ElementDetailFieldsProps { localeEntityId?:string|null;localeVersion?:number|null; type: string; action: string; fields: ElementFields; places: WorkspaceSource[]; regions: WorkspaceSource[]; onChange: (fields: ElementFields) => void; onNewPlace: (key: string) => void; section: ElementField['section'];contextLabel?:string; hideUnintegrated?:boolean; excludeKeys?:string[]; onlyKeys?:string[] }
+export interface ElementDetailFieldsProps { locationPart?:'inputs'|'locale'; localeEntityId?:string|null;localeVersion?:number|null; type: string; action: string; fields: ElementFields; places: WorkspaceSource[]; regions: WorkspaceSource[]; onChange: (fields: ElementFields) => void; onNewPlace: (key: string) => void; section: ElementField['section'];contextLabel?:string; hideUnintegrated?:boolean; excludeKeys?:string[]; onlyKeys?:string[] }
 export function ElementDetailFields(props: ElementDetailFieldsProps) {
   const query = useQuery<{ catalogElementLookups: Lookups }>(LOOKUPS, { fetchPolicy: 'network-only' });
   const [showFuel,setShowFuel]=useState(false);
@@ -35,19 +36,19 @@ export function ElementDetailFields(props: ElementDetailFieldsProps) {
     }
     props.onChange(next); }
   function options(field: ElementField, current: string) {
-    if (field.target === 'PLACE' || field.target === 'REGION') return (field.target === 'PLACE' ? props.places : props.regions).filter(row => row.usageStatus === 'ACTIVE' || row.id === current).map(row => ({ id: row.id, label: String(row.content.name) + (row.usageStatus === 'ACTIVE' ? '' : ' · 기존 연결 / 사용 안 함') }));
-    if (field.target === 'ROUTE') return (query.data?.catalogElementLookups.routes ?? []).filter(row => row.currentVersion && (row.usageStatus === 'ACTIVE' || row.entityId === current)).map(row => ({ id: row.entityId, label: row.currentVersion!.content.name + (row.usageStatus === 'ACTIVE' ? '' : ' · 기존 연결 / 사용 안 함') }));
+    if (field.target === 'PLACE' || field.target === 'REGION') return (field.target === 'PLACE' ? props.places : props.regions).filter(row => row.usageStatus === 'ACTIVE' || row.id === current).map(row => ({ id: row.id, label: String(row.content.name) + (row.usageStatus === 'ACTIVE' ? '' : ' · 기존 연결 / 사용 중지') }));
+    if (field.target === 'ROUTE') return (query.data?.catalogElementLookups.routes ?? []).filter(row => row.currentVersion && (row.usageStatus === 'ACTIVE' || row.entityId === current)).map(row => ({ id: row.entityId, label: row.currentVersion!.content.name + (row.usageStatus === 'ACTIVE' ? '' : ' · 기존 연결 / 사용 중지') }));
     const accommodations = query.data?.catalogElementLookups.accommodations ?? [];
     if (field.target === 'ACCOMMODATION') return accommodations.map(row => ({ id: row.id, label: row.name }));
     return (accommodations.find(row => row.id === props.fields.accommodationId)?.options ?? []).map(row => ({ id: row.id, label: `${row.roomType} · ${row.level} · ${row.capacity == null ? '수용인원 미등록' : `${row.capacity}명`}` }));
   }
   const choice = (label: string, value: string, values: Record<string, string>, onChange: (value: string) => void) =>
-    <select aria-label={label} className={control} value={value} onChange={e => onChange(e.target.value)}>{!Object.hasOwn(values, 'UNSET') && <option value="">미설정</option>}{Object.entries(values).map(([key, text]) =>
-      <option key={key} value={key}>{text==='배치 후 결정'?'일정에 넣을 때 결정':text}</option>)}</select>;
+    <AppSelect aria-label={label} className={control} value={value} onChange={e => onChange(e.target.value)}>{!Object.hasOwn(values, 'UNSET') && <option value="">미설정</option>}{Object.entries(values).map(([key, text]) =>
+      <option key={key} value={key}>{text==='배치 후 결정'?'일정에 넣을 때 결정':text}</option>)}</AppSelect>;
   const reference = (field: ElementField, value: string, onChange: (value: string) => void) => {
-const rows = options(field, value); return <select aria-label={field.label} className={control} value={value} onChange={e => onChange(e.target.value)}>
+const rows = options(field, value); return <AppSelect aria-label={field.label} className={control} value={value} onChange={e => onChange(e.target.value)}>
       <option value="">대상 선택</option>{value && !rows.some(row => row.id === value) && <option value={value}>기존 연결 · 조회 필요</option>}{rows.map(row =>
-        <option key={row.id} value={row.id}>{row.label}</option>)}</select>;
+        <option key={row.id} value={row.id}>{row.label}</option>)}</AppSelect>;
 };
   function quantity(field:ElementField,value:unknown,onChange:(value:unknown)=>void,label=field.label){return <ElementQuantityControl field={field} value={value} onChange={onChange} label={label} fields={props.fields} contextLabel={props.contextLabel}/>;}
   function input(field: ElementField) {
@@ -92,16 +93,16 @@ const rows = options(field, value); return <select aria-label={field.label} clas
   </div>;
   return <div className="grid min-w-0 gap-5 sm:grid-cols-2">
     {query.error&&<p role="alert" className="text-sm text-rose-700 sm:col-span-2">숙소·경로 기준정보를 조회하지 못했습니다.<DatasetButton onClick={()=>void query.refetch()}>다시 조회</DatasetButton></p>}
-    {props.section==='location'&&!props.type&&<p className="text-sm text-slate-500 sm:col-span-2">활동 종류를 먼저 선택해주세요.</p>}
-    {props.section==='location'&&props.type==='OVERNIGHT'&&<p className="element-location-note sm:col-span-2">박 수는 요금 계산의 기준입니다. 실제 입실·퇴실 일정은 숙박 구간 연결 기준에서 정해요.</p>}
-    {props.section==='location'&&layout.onBoard&&<p className="element-location-note sm:col-span-2">연결된 이동 중에 식사합니다. 실제 이동과 참여자는 일정에 넣을 때 연결해요.</p>}
-    {(props.section!=='location'||props.type)&&definitions.filter(field=>!advanced.has(field.key)&&!fuelDetailKeys.includes(field.key)&&field.kind!=='operations'&&!['customerCharge','costMode','fuelCost','procedureFee'].includes(field.key)&&!(props.fields.operations&&field.key==='resources')).map(render)}
-    {definitions.some(field=>fuelDetailKeys.includes(field.key))&&<div className="sm:col-span-2">
+    {props.locationPart!=='locale'&&props.section==='location'&&!props.type&&<p className="text-sm text-slate-500 sm:col-span-2">활동 종류를 먼저 선택해주세요.</p>}
+    {props.locationPart!=='locale'&&props.section==='location'&&props.type==='OVERNIGHT'&&<p className="element-location-note sm:col-span-2">박 수는 요금 계산의 기준입니다. 실제 입실·퇴실 일정은 숙박 구간 연결 기준에서 정해요.</p>}
+    {props.locationPart!=='locale'&&props.section==='location'&&layout.onBoard&&<p className="element-location-note sm:col-span-2">연결된 이동 중에 식사합니다. 실제 이동과 참여자는 일정에 넣을 때 연결해요.</p>}
+    {props.locationPart!=='locale'&&(props.section!=='location'||props.type)&&definitions.filter(field=>!advanced.has(field.key)&&!fuelDetailKeys.includes(field.key)&&field.kind!=='operations'&&!['customerCharge','costMode','fuelCost','procedureFee'].includes(field.key)&&!(props.fields.operations&&field.key==='resources')).map(render)}
+    {props.locationPart!=='locale'&&definitions.some(field=>fuelDetailKeys.includes(field.key))&&<div className="sm:col-span-2">
       {(usesFuelDetails(props.fields)||showFuel)?<details className="element-fuel-details" open={showFuel||undefined}><summary>유류비 계산에 필요한 값{fuelDetailKeys.some(k=>Object.hasOwn(props.fields,k))?' · 설정 있음':''}</summary><p className="my-3 text-xs text-slate-500">직접 유류비를 계산할 때 사용합니다. 기존 값은 계산 방식과 관계없이 보관합니다.</p><div className="grid gap-5 sm:grid-cols-2">{definitions.filter(field=>fuelDetailKeys.includes(field.key)).map(render)}</div></details>:<DatasetButton onClick={()=>setShowFuel(true)}>유류비 계산 값 추가</DatasetButton>}
     </div>}
-    {props.section==='location'&&layout.legacy.length>0&&<details open className="element-location-legacy sm:col-span-2"><summary>기존 위치·시간 설정 확인</summary><p>이전에 따로 설정한 값입니다. 확인 없이 바꾸지 않아요.</p><div className="grid gap-5 sm:grid-cols-2">{layout.legacy.map(render)}</div>{!layout.path&&!layout.onBoard&&layout.legacy.some(f=>f.key==='endLocation')&&<DatasetButton onClick={()=>{if(window.confirm('종료 장소를 활동 장소와 같게 바꿀까요?'))props.onChange({...props.fields,endLocation:{mode:'SAME_START'}});}}>종료도 같은 장소로 설정</DatasetButton>}</details>}
-    {props.section==='location'&&props.type&&<ElementLocaleSummary type={props.type} action={props.action} fields={props.fields} entityId={props.localeEntityId??null} version={props.localeVersion??null}/>}
-    {props.type&&definitions.some(field=>advanced.has(field.key))&&<details className="border-t border-slate-100 pt-3 sm:col-span-2"><summary className="cursor-pointer py-2 text-sm font-medium text-slate-600">국가·시간대 기준 변경 / 권역 설정</summary><div className="mt-4 grid gap-5 sm:grid-cols-2">{definitions.filter(field=>advanced.has(field.key)).map(render)}</div></details>}
+    {props.locationPart!=='locale'&&props.section==='location'&&layout.legacy.length>0&&<details open className="element-location-legacy sm:col-span-2"><summary>기존 위치·시간 설정 확인</summary><p>이전에 따로 설정한 값입니다. 확인 없이 바꾸지 않아요.</p><div className="grid gap-5 sm:grid-cols-2">{layout.legacy.map(render)}</div>{!layout.path&&!layout.onBoard&&layout.legacy.some(f=>f.key==='endLocation')&&<DatasetButton onClick={()=>{if(window.confirm('종료 장소를 활동 장소와 같게 바꿀까요?'))props.onChange({...props.fields,endLocation:{mode:'SAME_START'}});}}>종료도 같은 장소로 설정</DatasetButton>}</details>}
+    {props.locationPart!=='inputs'&&props.section==='location'&&props.type&&<ElementLocaleSummary type={props.type} action={props.action} fields={props.fields} entityId={props.localeEntityId??null} version={props.localeVersion??null}/>}
+    {props.locationPart!=='inputs'&&props.type&&definitions.some(field=>advanced.has(field.key))&&<details className="border-t border-slate-100 pt-3 sm:col-span-2"><summary className="cursor-pointer py-2 text-sm font-medium text-slate-600">국가·시간대 기준 변경 / 권역 설정</summary><div className="mt-4 grid gap-5 sm:grid-cols-2">{definitions.filter(field=>advanced.has(field.key)).map(render)}</div></details>}
   </div>;
 
 }

@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import { useRef, useState } from 'react';
 import {
   useAddCatalogElementSetItem,
@@ -95,13 +96,13 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
                 <input className={datasetControlClass} value={name} onChange={(event) => setName(event.target.value)} />
               </DatasetField>
               <DatasetField label="유형">
-                <select className={datasetControlClass} value={kind} onChange={(event) => setKind(event.target.value as CatalogElementKind)}>
+                <AppSelect className={datasetControlClass} value={kind} onChange={(event) => setKind(event.target.value as CatalogElementKind)}>
                   {(Object.keys(ELEMENT_KIND_LABEL) as CatalogElementKind[]).map((value) => (
                     <option key={value} value={value}>
                       {ELEMENT_KIND_LABEL[value]}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </DatasetField>
               <DatasetField label="시간 요약">
                 <input className={datasetControlClass} value={durationText} onChange={(event) => setDurationText(event.target.value)} />
@@ -135,7 +136,7 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
                 ))}
               </ul>
               <div className="flex gap-2">
-                <select className={datasetControlClass} value={memberId} onChange={(event) => setMemberId(event.target.value)}>
+                <AppSelect className={datasetControlClass} value={memberId} onChange={(event) => setMemberId(event.target.value)}>
                   <option value="">구성 추가</option>
                   {elements
                     .filter((row) => row.id !== element.id)
@@ -144,7 +145,7 @@ export function DatasetElementDetailPanel({ element, elements, onClose }: Datase
                         {row.name}
                       </option>
                     ))}
-                </select>
+                </AppSelect>
                 <DatasetButton
                   type="button"
                   variant="primary"

@@ -23,31 +23,30 @@ export function DatasetElementsPage() {
         <h1 className="text-xl font-semibold">일정요소 조회</h1>
         <p role={query.error ? 'alert' : 'status'}>{query.loading ? '원본을 불러오는 중…' : query.error ? '원본을 불러오지 못했습니다.' : '선택한 원본을 찾을 수 없습니다.'}</p>
         <DatasetButton onClick={() => void query.refetch()}>다시 조회</DatasetButton>
-        <DatasetButton onClick={() => navigate('/dataset/elements')}>목록으로</DatasetButton>
+        <DatasetButton data-page-back onClick={() => navigate('/dataset/elements')}>목록으로</DatasetButton>
       </div>
     </DatasetPageShell>;
     const back=()=>{setNotice('');navigate(parentElementPath(params));};
     const metricsParams=new URLSearchParams(params);
     metricsParams.set('view','performance');
     const metricsHref=`/dataset/elements/${elementId}?${metricsParams}`;
-    const metricsLink=source&&<Link className="mb-3 inline-flex min-h-11 items-center rounded-lg border border-violet-200 bg-white px-4 text-sm font-semibold text-violet-700 hover:bg-violet-50" to={metricsHref}>실측·지표</Link>;
     if(source&&params.get('view')==='performance')return <DatasetPageShell>
       <ElementPerformancePage key={source.id} source={source} onBack={()=>{
         const next=new URLSearchParams(params);next.delete('view');
         navigate(`/dataset/elements/${elementId}?${next}`);
       }}/>
     </DatasetPageShell>;
-    if(source?.composition==='SET'&&!source.editable)return <DatasetPageShell>{metricsLink}<LegacyElementReview source={source} rows={rows} onBack={back}/></DatasetPageShell>;
+    if(source?.composition==='SET'&&!source.editable)return <DatasetPageShell><LegacyElementReview metricsHref={metricsHref} source={source} rows={rows} onBack={back}/></DatasetPageShell>;
     const saved=async(id:string)=>{await query.refetch();setNotice(params.get('view')==='rules'?'문구 조건을 저장했습니다. 기존 고객 표시는 유지됩니다.':params.get('view')==='display'?'고객 표시를 저장했습니다. 내부 구성은 유지됩니다.':'원본 초안을 저장했습니다. 기존 일정과 고객 문구는 유지됩니다.');setNonce(n=>n+1);const q=new URLSearchParams(params);q.delete('seed');navigate(`/dataset/elements/${id}${q.toString()?'?'+q:''}`);};
     const view=(display:boolean)=>{const q=new URLSearchParams(params);if(display)q.set('view','display');else q.delete('view');navigate(`/dataset/elements/${elementId}${q.toString()?'?'+q:''}`);};
     if(source?.currentVersionNumber&&source.editable&&params.get('view')==='rules')return <DatasetPageShell><PhraseRulesEditor key={`${elementId}:${nonce}:rules`} source={source} onBack={()=>view(false)} onSaved={saved}/></DatasetPageShell>;
-    if(source?.composition==='SET'&&source.currentVersionNumber&&source.editable&&params.get('view')==='display')return <DatasetPageShell><CustomerDisplayEditor key={`${elementId}:${nonce}:display`} source={source} onBack={()=>view(false)} onSaved={saved}/></DatasetPageShell>;
-    if(elementId==='new-set'||source?.composition==='SET')return <DatasetPageShell>{metricsLink}<ElementSetEditor key={`${elementId}:${nonce}`} source={source} rows={rows} onDisplay={source?.currentVersionNumber&&source.editable?()=>view(true):undefined} onBack={back} onSaved={saved} backLabel={elementTrail(params).length?'상위 세트로 · 초안 유지':elementBlockReturn(params)?'블록으로 · 초안 유지':undefined}/></DatasetPageShell>;
+    const setBackLabel=elementTrail(params).length?'상위 세트로':elementBlockReturn(params)?'블록으로':'목록으로';
+    if(source?.composition==='SET'&&source.currentVersionNumber&&source.editable&&params.get('view')==='display')return <DatasetPageShell><CustomerDisplayEditor key={`${elementId}:${nonce}:display`} source={source} onExit={back} backLabel={setBackLabel} metricsHref={metricsHref} onBack={()=>view(false)} onSaved={saved}/></DatasetPageShell>;
+    if(elementId==='new-set'||source?.composition==='SET')return <DatasetPageShell><ElementSetEditor metricsHref={metricsHref} key={`${elementId}:${nonce}`} source={source} rows={rows} onDisplay={source?.currentVersionNumber&&source.editable?()=>view(true):undefined} onBack={back} onSaved={saved} backLabel={setBackLabel}/></DatasetPageShell>;
     return <DatasetPageShell>
-      {metricsLink}
       {source?.temporary&&<Link className="mb-4 inline-flex min-h-11 items-center text-violet-700 underline" to={`/dataset/temporary-elements?id=${source.id}`}>임시 요청·제출 이력으로 · 수정 후 재제출</Link>}
       {notice&&<p role="status" className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
-      <ElementWorkspaceEditor key={`${elementId}:${nonce}`} source={source} onRules={source?.currentVersionNumber&&source.editable?()=>{const q=new URLSearchParams(params);q.set('view','rules');navigate(`/dataset/elements/${elementId}?${q}`);}:undefined} onStatusChanged={()=>query.refetch()} onBack={back} onSaved={saved} backLabel={elementTrail(params).length?'세트로 · 초안 유지':elementBlockReturn(params)?'블록으로 · 초안 유지':undefined} />
+      <ElementWorkspaceEditor metricsHref={metricsHref} key={`${elementId}:${nonce}`} source={source} onRules={source?.currentVersionNumber&&source.editable?()=>{const q=new URLSearchParams(params);q.set('view','rules');navigate(`/dataset/elements/${elementId}?${q}`);}:undefined} onStatusChanged={()=>query.refetch()} onBack={back} onSaved={saved} backLabel={elementTrail(params).length?'세트로':elementBlockReturn(params)?'블록으로':undefined} />
     </DatasetPageShell>;
   }
   return <DatasetPageShell><ElementListView rows={rows.filter(r=>!r.temporary||r.temporary.status==='APPROVED')} loading={query.loading} error={!!query.error} refetch={()=>query.refetch()}/></DatasetPageShell>;
