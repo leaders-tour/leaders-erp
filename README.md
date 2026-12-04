@@ -1,5 +1,7 @@
 # leaders-erp Outreach Workflow
 
+[처음 참여하는 대표님을 위한 가이드 · 로컬 화면 수정부터 첫 PR까지](docs/ceo-onboarding.md)
+
 ## 전체 시스템 구조
 
 ```text
