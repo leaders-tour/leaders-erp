@@ -3,7 +3,7 @@ import {useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {bulkEditorHref,bulkKinds,csvFieldLabels} from '@tour/validation';
 import {useCatalogWorkspaceCommands} from './catalog-workspace-hooks';
-import {DatasetButton,datasetControlClass} from './ui';
+import {DatasetHeaderActions,DatasetButton,datasetControlClass} from './ui';
 
 const RESULT=gql`query ManagedJob($id:ID!){catalogManagedJob(id:$id)}`;
 const CSV=gql`query ManagedJobCsv($id:ID!,$reviewOnly:Boolean!){catalogManagedJobCsv(id:$id,reviewOnly:$reviewOnly)}`;
@@ -25,8 +25,8 @@ function Comparison({value}:{value:unknown}){
  if(value&&typeof value==='object')return <dl className="grid gap-1">{Object.entries(value).filter(([,v])=>v!==undefined).map(([k,v])=><div key={k} className="grid gap-1 sm:grid-cols-[9rem_minmax(0,1fr)]"><dt className="font-medium">{captions[k]??csvFieldLabels[k]??k}</dt><dd className="min-w-0 break-words"><Comparison value={v}/></dd></div>)}</dl>;
  return <>{value==null?'—':typeof value==='boolean'?(value?'예':'아니오'):status(String(value))}</>;
 }
-export function CatalogJobResultPanel(props:{id:string;title?:string;onSaved?:()=>void}){const [params]=useSearchParams(),id=params.get('jobId')??props.id;return <ResultContent key={id} {...props} id={id}/>;}
-function ResultContent({id,title='작업 결과',onSaved}:{id:string;title?:string;onSaved?:()=>void}){
+export function CatalogJobResultPanel(props:{id:string;title?:string;onSaved?:()=>void;standalone?:boolean}){const [params]=useSearchParams(),id=params.get('jobId')??props.id;return <ResultContent key={id} {...props} id={id}/>;}
+function ResultContent({id,title='작업 결과',onSaved,standalone}:{id:string;title?:string;onSaved?:()=>void;standalone?:boolean}){
  const [params,setParams]=useSearchParams();
  const q=useQuery<{catalogManagedJob:Result}>(RESULT,{variables:{id},fetchPolicy:'network-only'});
  const [readCsv]=useLazyQuery<{catalogManagedJobCsv:{filename:string;text:string}}>(CSV,{fetchPolicy:'no-cache'});
@@ -44,19 +44,24 @@ function ResultContent({id,title='작업 결과',onSaved}:{id:string;title?:stri
  async function apply(){const receipt=await commands.apply();if(!receipt||receipt.status==='FAILED')return;const next=String(receipt.result.id);await commands.runJob(next);navigate(next);onSaved?.();}
  const disabled=busy||commands.loading;
  const visible=job?.rows.filter(r=>!reviewOnly||!['SUCCEEDED','UNCHANGED','CONDITION_SKIPPED'].includes(r.status))??[];
- return <section aria-label={title} className="grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-  <div><h2 className="text-lg font-semibold">{title}{job?` · ${job.status==='SUCCEEDED'?'완료':status(job.status)}`:''}</h2><p className="break-all text-sm text-slate-600">작업 ID {id}</p></div>
-  {q.loading&&!job&&<p role="status">작업 결과를 불러오는 중…</p>}
-  {(q.error||message||commands.message)&&<p className="break-words rounded-md bg-amber-50 p-3 text-sm text-amber-950" role={q.error||message?'alert':'status'}>{q.error?.message??(message||commands.message)}</p>}
-  {job&&<><div className="flex flex-wrap gap-2" aria-label="결과 건수">{Object.entries(job.counts).filter(([,v])=>v>0).map(([k,v])=><span className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-800" key={k}>{status(k)} {v}건</span>)}</div>
-   {job.retainedCount>0&&<p className="text-sm text-slate-700">이번 작업 {job.rows.length-job.retainedCount}건 · 기존 기록 유지 {job.retainedCount}건</p>}
-   <div className="flex flex-wrap items-center gap-2">
+ const actions = job && <DatasetHeaderActions>
     <DatasetButton disabled={disabled} onClick={()=>void act(()=>q.refetch())}>저장 상태 다시 조회</DatasetButton>
     <DatasetButton disabled={disabled} onClick={()=>void act(()=>download(false))}>전체 결과 CSV</DatasetButton>
     <DatasetButton disabled={disabled} onClick={()=>void act(()=>download(true))}>검토 항목 CSV</DatasetButton>
     {job.canResume&&<DatasetButton disabled={disabled} onClick={()=>void act(async()=>{await commands.runJob(id);await q.refetch();onSaved?.();})}>같은 작업 이어서 확인·실행</DatasetButton>}
     {job.canRetry&&<DatasetButton variant="primary" disabled={disabled} onClick={()=>void act(openRetry)}>실패 항목 정정</DatasetButton>}
-   </div>
+   </DatasetHeaderActions>;
+ const Heading = standalone ? 'h1' : 'h2';
+ return <section aria-label={title} className="grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+  <header className="flex flex-wrap items-start justify-between gap-4">
+   <div><Heading className="text-lg font-semibold">{title}{job?` · ${job.status==='SUCCEEDED'?'완료':status(job.status)}`:''}</Heading><p className="break-all text-sm text-slate-600">작업 ID {id}</p></div>
+    {standalone && actions}
+  </header>
+  {q.loading&&!job&&<p role="status">작업 결과를 불러오는 중…</p>}
+  {(q.error||message||commands.message)&&<p className="break-words rounded-md bg-amber-50 p-3 text-sm text-amber-950" role={q.error||message?'alert':'status'}>{q.error?.message??(message||commands.message)}</p>}
+  {job&&<><div className="flex flex-wrap gap-2" aria-label="결과 건수">{Object.entries(job.counts).filter(([,v])=>v>0).map(([k,v])=><span className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-800" key={k}>{status(k)} {v}건</span>)}</div>
+   {job.retainedCount>0&&<p className="text-sm text-slate-700">이번 작업 {job.rows.length-job.retainedCount}건 · 기존 기록 유지 {job.retainedCount}건</p>}
+   {!standalone && actions}
    {job.previousId&&<button type="button" className={links+' justify-self-start'} onClick={()=>navigate(job.previousId!)}>이전 작업 결과</button>}
    {job.nextId&&<button type="button" className={links+' justify-self-start'} onClick={()=>navigate(job.nextId!)}>재처리 작업 결과</button>}
    {(job.counts.RESULT_UNKNOWN??0)>0&&<p role="status" className="text-sm text-amber-900">저장 기록을 먼저 조회합니다. 결과가 확정되기 전에는 새 재처리 작업을 만들 수 없습니다.</p>}
@@ -84,4 +89,4 @@ function ResultContent({id,title='작업 결과',onSaved}:{id:string;title?:stri
  </section>;
 }
 
-export function CatalogJobResultRoute(){const [params]=useSearchParams(),id=params.get('jobId');return id?<CatalogJobResultPanel id={id}/>:<p role="status">작업 이력에서 조회할 작업을 선택해주세요.</p>;}
+export function CatalogJobResultRoute(){const [params]=useSearchParams(),id=params.get('jobId');return id?<CatalogJobResultPanel id={id} standalone/>:<p role="status">작업 이력에서 조회할 작업을 선택해주세요.</p>;}

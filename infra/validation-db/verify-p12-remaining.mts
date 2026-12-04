@@ -117,9 +117,9 @@ try{
    await input(exactTime,'09:32');
    await page.waitForSelector(firstBar+'[aria-label*="09:32"]');
    await input('input[aria-label="블록 변경 사유"]',reason);
-   await click('블록 저장 미리보기');
+   await click('변경 내용 확인');
    const saved=page.waitForResponse((res:any)=>res.url().endsWith('/graphql')&&JSON.parse(res.request().postData()??'{}').operationName==='ExecuteCatalogCommand');
-   await click('확인한 블록 저장');
+   await click('블록 저장');
    assert.equal((await (await saved).json()).data?.executeCatalogCommand?.status,'SUCCEEDED');
    const after=await head('BLOCK',timeline.blockId);
    assert.equal(after.currentVersionNumber,originalBlock.currentVersionNumber!+1);
@@ -133,20 +133,23 @@ try{
   await check('D07 staff change rejects stale proposal and keeps selected field/reason',async()=>{
    const f=fixture('p09-2-fixtures.json'),parent=await head('ELEMENT',f.parentId);
    const tree=await new CatalogPinnedService(db).resolve('ELEMENT',f.parentId,parent.currentVersionNumber!);
-   const occurrence=tree.nodes.find(row=>row.entityId===f.leafId);assert.ok(occurrence);
+   const occurrences=tree.nodes.filter(row=>row.entityId===f.leafId);assert.ok(occurrences.length);
    const key=`catalog.adoption.v1:${employee.id}:ELEMENT:${f.leafId}`;
    const seed={target:{kind:'ELEMENT',entityId:f.leafId,version:f.targetVersion,expectedHead:f.targetVersion},
     owners:[{scope:'SOURCE',kind:'ELEMENT',entityId:f.parentId,expectedVersion:parent.currentVersionNumber,
-     choices:[{placementPath:occurrence.placementPath,referencePath:[],fields:[{path:'elementDefinition.fields.duration',mode:'ADOPT'}]}]}]};
+     choices:occurrences.map(occurrence=>({placementPath:occurrence.placementPath,referencePath:[],fields:[{path:'elementDefinition.fields.duration',mode:'ADOPT'}]}))}]};
    const path=origin+'/dataset/adoption?kind=ELEMENT&id='+f.leafId;
+   await page.goto(path);
    await page.evaluate((key:string,seed:object)=>sessionStorage.setItem(key,JSON.stringify(seed)),key,seed);
    await page.goto(path);
-   const choice='select[aria-label="배치 1 소요시간 반영 방식"]';
+   const choice='select[aria-label$=" 소요시간 반영 방식"]';
+   await page.waitForSelector('select[aria-label="반영할 활동"]');
+   await page.select('select[aria-label="반영할 활동"]','1');
    await page.waitForSelector(choice);
    await page.select(choice,'ADOPT');
+   await page.waitForSelector('textarea[aria-label="반영 변경 사유"]');
    await input('textarea[aria-label="반영 변경 사유"]',reason);
-   await click('반영안 비교·검증');
-   await button('1곳에 반영·저장');
+   await button('일정 1곳에 저장');
    const other=await db.employee.create({data:{name:'P12 synthetic concurrent staff',email:randomUUID()+'@example.invalid',passwordHash:'synthetic',role:'STAFF'}});
    const change=await new CatalogCommandService(db,{employeeId:other.id}).execute({requestId:randomUUID(),operation:'CONTENT',payload:{
     kind:'ELEMENT',entityId:f.parentId,expectedVersionNumber:parent.currentVersionNumber,reason,
@@ -154,22 +157,32 @@ try{
    }});
    assert.equal(change.status,'SUCCEEDED',change.errorMessage??'');
    const afterOther=await head('ELEMENT',f.parentId),jobs=await db.catalogJob.count();
-   await click('1곳에 반영·저장');
+   await click('일정 1곳에 저장');
    await text('입력·선택은 유지됩니다.');
    await text('재검토 필요');
-   assert.equal(await page.$eval(choice,(el:HTMLSelectElement)=>el.value),'ADOPT');
    assert.equal(await page.$eval('textarea[aria-label="반영 변경 사유"]',(el:HTMLTextAreaElement)=>el.value),reason);
+   assert.equal(await page.$eval(choice,(el:HTMLSelectElement)=>el.value),'ADOPT');
    assert.deepEqual(await head('ELEMENT',f.parentId),afterOther);
    assert.equal(await db.catalogJob.count(),jobs);
    seed.owners[0]!.expectedVersion=afterOther.currentVersionNumber;
    await page.evaluate((key:string,seed:object)=>sessionStorage.setItem(key,JSON.stringify(seed)),key,seed);
    await page.goto(path);
+   await page.waitForSelector('select[aria-label="반영할 활동"]');
+   await page.select('select[aria-label="반영할 활동"]','1');
    await page.waitForSelector(choice);
    await page.select(choice,'ADOPT');
+   await page.waitForSelector('textarea[aria-label="반영 변경 사유"]');
    await input('textarea[aria-label="반영 변경 사유"]',reason);
-   await click('반영안 비교·검증');
-   await button('1곳에 반영·저장');
+   await button('일정 1곳에 저장');
    assert.equal(await db.catalogJob.count(),jobs);
+   const finished=page.waitForResponse((res:any)=>res.url().endsWith('/graphql')&&JSON.parse(res.request().postData()??'{}').operationName==='DriveAdoptionJob');
+   await click('일정 1곳에 저장');
+   await finished;
+   assert.equal(await db.catalogJob.count(),jobs+1);
+   const savedParent=await head('ELEMENT',f.parentId);
+   assert.equal(savedParent.currentVersionNumber,afterOther.currentVersionNumber!+1);
+   assert.equal(savedParent.currentVersion!.reason,reason);
+
   });
  }});
  if(failures.length)throw new AggregateError(failures,'P12.2 remaining browser checks failed');

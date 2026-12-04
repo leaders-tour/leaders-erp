@@ -17,8 +17,8 @@ export function useCatalogWorkspaceCommands(){
  const [preview,setPreview]=useState<{id:string;operation:string;payload:Record<string,unknown>;basis:unknown}|null>(null);
  const [loading,setLoading]=useState(false),[message,setMessage]=useState<string|null>(null);const busy=useRef(false);const pendingMemory=useRef(new Map<string,{requestId:string;previewId?:string;retryOfId?:string}>());
  const signature=async(operation:string,payload:unknown)=>{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stable([operation,payload])));return `catalog.pending:${employee?.id??'unknown'}:`+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');};
- async function plan(operation:string,payload:Record<string,unknown>){if(busy.current)return;busy.current=true;setLoading(true);setMessage(null);try{const result=await prepare({variables:{operation,payload}});setPreview(result.data.prepareCatalogCommand);}catch(error){setMessage((error as Error).message);}finally{busy.current=false;setLoading(false);}}
- async function apply(){if(!preview||busy.current)return null;busy.current=true;setLoading(true);setMessage(null);let storageKey='';
+ async function plan(operation:string,payload:Record<string,unknown>){if(busy.current)return;busy.current=true;setLoading(true);setMessage(null);try{const result=await prepare({variables:{operation,payload}});setPreview(result.data.prepareCatalogCommand);return result.data.prepareCatalogCommand as NonNullable<typeof preview>;}catch(error){setMessage((error as Error).message);}finally{busy.current=false;setLoading(false);}}
+ async function applyPrepared(previewToApply:typeof preview){const preview=previewToApply;if(!preview||busy.current)return null;busy.current=true;setLoading(true);setMessage(null);let storageKey='';
   try{
    storageKey=await signature(preview.operation,preview.payload);let pending:{requestId:string;previewId?:string;retryOfId?:string}|null=null;
    pending=pendingMemory.current.get(storageKey)??null;try{pending=JSON.parse(sessionStorage.getItem(storageKey)??'null')??pending;}catch{/* Keep the same request in memory when storage is unavailable. */}
@@ -34,5 +34,5 @@ export function useCatalogWorkspaceCommands(){
   finally{busy.current=false;setLoading(false);}
  }
  async function runJob(id:string){if(busy.current)return null;busy.current=true;setLoading(true);try{const result=await drive({variables:{id,requestId:crypto.randomUUID()}});return result.data.runCatalogJob;}catch(error){setMessage((error as Error).message);return null;}finally{busy.current=false;setLoading(false);}}
- return {clearMessage:()=>setMessage(null),discardPreview:()=>{if(!busy.current)setPreview(null);},preview,loading,message,plan,apply,runJob,readUse,readJob,readReview};
+ return {clearMessage:()=>setMessage(null),discardPreview:()=>{if(!busy.current)setPreview(null);},preview,loading,message,plan,apply:()=>applyPrepared(preview),applyPrepared,runJob,readUse,readJob,readReview};
 }

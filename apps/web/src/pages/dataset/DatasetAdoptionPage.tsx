@@ -1,38 +1,242 @@
+import { AppSelect } from '../../components/AppSelect';
 import {AdoptionJobResult,AdoptionJobHistory,ADOPTION_JOB_PLAN,ADOPTION_DEPENDENCIES,type AdoptionBatchPlan} from '../../features/dataset/AdoptionJobResult';
-import {useState,useEffect} from 'react';
+import {useState,useEffect,useRef} from 'react';
 import {gql,useLazyQuery,useQuery} from '@apollo/client';
 import {Link,useSearchParams,useNavigate} from 'react-router-dom';
 import {adoptionSame,adoptionInputSchema,usageCanonical,type AdoptionDependency,type UsageValue} from '@tour/validation';
 import {useAuth} from '../../features/auth/context';
 import {useCatalogWorkspaceCommands,type CommandReceipt} from '../../features/dataset/catalog-workspace-hooks';
 import {adoptionStorageKey,adoptionChoiceKey,selectedAdoptionInput,type AdoptionSeed,type AdoptionOptions,type AdoptionPlan} from '../../features/dataset/catalog-adoption';
-import {DatasetButton,DatasetPageHeader,datasetControlClass} from '../../features/dataset/ui';
+import { DatasetReviewTable, DatasetButton,DatasetPageHeader,datasetControlClass} from '../../features/dataset/ui';
 const OPTIONS=gql`query CatalogAdoptionOptions($input:JSON!){catalogAdoptionOptions(input:$input)}`;
 
-const label=(path:string)=>({name:'이름',customerText:'고객 문구',durationText:'시간 설명',costRuleText:'원가 설명','elementDefinition.fields.duration':'소요시간','elementDefinition.participation':'참여 기본값'}[path]??path.replace('elementDefinition.fields.',''));
-function value(v:UsageValue){if(!v.present)return '미정·미등록';if(v.value===null)return '명시적 비움';if(v.value==='')return '빈 문자열';if(v.value&&typeof v.value==='object'){const q=v.value as {mode?:string;amount?:number;unit?:string};if(q.mode==='FIXED'&&typeof q.amount==='number')return `${q.amount} ${q.unit==='MIN'?'분':q.unit??''}`;return JSON.stringify(v.value);}return String(v.value);}
-function costs(set:AdoptionPlan['rows'][number]['before']['set']){if(!set)return '계산 근거에서 확인';const known=Object.entries(set.costs).map(([currency,amount])=>`${amount.toLocaleString()} ${currency}`).join(' · ');return [known,!set.costComplete?'미정 원가 있음':!known?'등록 원가 없음':''].filter(Boolean).join(' · ');}
+const label=(path:string)=>({name:'이름',customerText:'고객 문구',durationText:'시간 설명',costRuleText:'원가 설명','elementDefinition.fields.operations':'운영 조건·원가','elementDefinition.fields.duration':'소요시간','elementDefinition.participation':'참여 기본값'}[path]??path.replace('elementDefinition.fields.',''));
+function value(v:UsageValue,path:string){if(path==='elementDefinition.fields.duration'&&v.present&&typeof v.value==='number')return minutes(v.value);if(!v.present)return '미정·미등록';if(v.value===null)return '값 비움';if(v.value==='')return '빈 문구';if(v.value&&typeof v.value==='object'){const q=v.value as {mode?:string;amount?:number;unit?:string};if(q.mode==='FIXED'&&typeof q.amount==='number')return q.unit==='MIN'?minutes(q.amount):`${q.amount} ${q.unit??''}`;return JSON.stringify(v.value);}return String(v.value);}
+function costs(set:AdoptionPlan['rows'][number]['before']['set']){if(!set)return '상세 계산 자료 참조';const known=Object.entries(set.costs).map(([currency,amount])=>`${amount.toLocaleString()} ${currency}`).join(' · ');return [known,!set.costComplete?'미정 원가 있음':!known?'등록 원가 없음':''].filter(Boolean).join(' · ');}
+function minutes(amount: number | null | undefined) {
+  return amount == null ? '미정' : `${amount.toLocaleString()}분`;
+}
+
+function durationChange(before: number | null | undefined, after: number | null | undefined) {
+  if (before == null || after == null) return '비교할 시간 미정';
+  if (before === after) return '같음';
+  return `${Math.abs(after - before)}분 ${after > before ? '증가' : '감소'}`;
+}
+
+type Owner = AdoptionOptions['owners'][number];
+type Occurrence = Owner['occurrences'][number];
+type PlanRow = AdoptionPlan['rows'][number];
+type Change = PlanRow['changes'][number];
+
+function samePath(a: string[], b: string[]) {
+  return a.length === b.length && a.every((segment, i) => segment === b[i]);
+}
+
+function occurrenceName(owner: Owner, occurrence: Occurrence) {
+  const matches = owner.occurrences.filter(item => item.name === occurrence.name);
+  const index = matches.indexOf(occurrence);
+  const multiple = occurrence.position ? (occurrence.total ?? 0)>1 : matches.length>1;
+  const number = multiple ? ` · ${occurrence.position || index + 1}번째` : '';
+  const clock = owner.clockActivities?.find(item => samePath(item.path, occurrence.placementPath));
+  return occurrence.name + number + (clock?.startLabel ? ` · ${clock.startLabel}` : '');
+}
+
+function changeName(owner: Owner | undefined, change: Change) {
+  const occurrence = owner?.occurrences.find(item => samePath(item.placementPath, change.path)
+    && samePath(item.referencePath, change.referencePath ?? []));
+  return owner && occurrence ? occurrenceName(owner, occurrence) : '선택한 활동';
+}
+
+function wording(count: number) {
+  return count ? `고객 문구 ${count}개 변경` : '고객 문구 유지';
+}
+
+function actionText(change: Change) {
+  switch (change.mode) {
+    case 'RESET': return '따로 지정한 값을 해제하고 기존 원본값을 사용합니다.';
+    case 'REPLACE_TEXT': return '이 일정의 고객 문구를 직접 작성한 내용으로 바꿉니다.';
+    case 'KEEP_OVERRIDE': if (change.overrideAfter) return '현재 값을 유지하고 연결된 원본 버전만 갱신합니다.';
+  }
+  return change.overrideBefore ? '따로 지정한 값을 해제하고 새 원본값을 사용합니다.' : '새 원본값을 사용합니다.';
+}
+
+function ChangeSummary({row, owner}: {row: PlanRow; owner?: Owner}) {
+  const changes = row.changes.filter(change => change.changed);
+  return <article className="adopt-summary">
+    <header><h3>{row.name}</h3><small>v{row.version} → v{row.nextVersion}</small></header>
+    {changes.map((change,i) => <div className="adopt-diff" key={i}>
+      <div><small>{label(change.field)}</small><p>{changeName(owner,change)}</p></div>
+      <div className="adopt-values"><span>{value(change.before,change.field)}</span><span aria-label="반영 후">→</span><strong>{value(change.after,change.field)}</strong></div>
+      {adoptionSame(change.before,change.after) && <small>{actionText(change)}</small>}
+    </div>)}
+    {row.after.set && <div className="adopt-total"><span>세트 전체</span><b>{minutes(row.before.set?.minutes)} → {minutes(row.after.set.minutes)}</b><small>{durationChange(row.before.set?.minutes,row.after.set.minutes)}</small></div>}
+    <div className="adopt-meta">{row.after.set && <span>예상 원가 · {costs(row.before.set)===costs(row.after.set)?costs(row.after.set):`${costs(row.before.set)} → ${costs(row.after.set)}`}</span>}<span>{wording(changes.filter(c=>c.field==='customerText').length)}</span></div>
+  </article>;
+}
+
+function ActivityChoices({owner,occurrence,index,choices,texts,allFields,disabled,onChange,onText}: {
+  owner:Owner; occurrence:Occurrence; index:number; choices:Record<string,string>; texts:Record<string,string>;
+  allFields:boolean; disabled:boolean; onChange:(key:string,mode:string)=>void; onText:(key:string,text:string)=>void;
+}) {
+  const keyFor = (path:string) => adoptionChoiceKey(owner.entityId,occurrence.placementPath,occurrence.referencePath,path);
+  const fields = occurrence.fields.filter(f=>allFields||choices[keyFor(f.path)]||f.hasOverride||!adoptionSame(f.current,f.target));
+  if (!fields.length) return null;
+  return <section className="adopt-occurrence min-w-0 border-t border-slate-200 py-2">
+    <h3 title={[...occurrence.placementPath,...occurrence.referencePath].join(' → ')} className="mb-1 text-sm font-semibold">{occurrenceName(owner,occurrence)}</h3>
+    {fields.map(f=>{
+      const key=keyFor(f.path), mode=choices[key]??'';
+      const kept=value(f.current,f.path), adopted=value(f.target,f.path);
+      return <div key={key} className={'grid min-w-0 items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-sm sm:grid-cols-[minmax(5rem,0.6fr)_minmax(0,1fr)_minmax(0,1.4fr)] '+(mode?'bg-violet-50':'')}>
+        <span className="font-medium">{label(f.path)}</span>
+        <span className="min-w-0 break-words text-slate-600" title={`기존 원본 v${f.adoptedVersion} · ${value(f.reference,f.path)}`}>{kept}{!adoptionSame(f.current,f.target)&&<> → <b>{adopted}</b></>}</span>
+        <AppSelect aria-label={`배치 ${index+1} ${label(f.path)} 반영 방식`} className={datasetControlClass+' !h-10 !w-full !min-w-0'} disabled={disabled} value={mode} onChange={e=>onChange(key,e.target.value)}>
+          <option value="">현재 값 유지</option><option value="ADOPT">새 원본값 사용</option>
+          {f.hasOverride&&<option value="KEEP_OVERRIDE">개별 값 유지 · 원본 버전 갱신</option>}
+          {f.hasOverride&&<option value="RESET">개별 값 해제 · v{f.adoptedVersion} · {value(f.reference,f.path)}</option>}
+          {f.path==='customerText'&&<option value="REPLACE_TEXT">고객 문구 직접 작성</option>}
+        </AppSelect>
+        {mode==='REPLACE_TEXT'&&<textarea aria-label={`${occurrence.name} 교체 고객 문구`} maxLength={20000} disabled={disabled} className={datasetControlClass+' sm:col-span-3 !h-20 !w-full'} value={texts[key]??''} onChange={e=>onText(key,e.target.value)}/>}
+      </div>;
+    })}
+  </section>;
+}
+
+type ClockEvent = PlanRow['before']['clocks'][number]['rows'][number];
+
+function gapsAfter(events: ClockEvent[]) {
+  const gaps = new Map<string, {id:string; gap:number}>();
+  if (events.some(event=>event.start===null || event.end===null)) return gaps;
+  const ordered = [...events].sort((a,b)=>a.start!-b.start!);
+  let latestEnd = -Infinity;
+  for (const [index,event] of ordered.entries()) {
+    latestEnd = Math.max(latestEnd,event.end!);
+    const next=ordered[index+1];
+    if (next && latestEnd===event.end && next.start!>=latestEnd) {
+      gaps.set(event.executionId,{id:next.executionId,gap:next.start!-latestEnd});
+    }
+  }
+  return gaps;
+}
+
+function TimeComparison({before, after, owner, onPick}: {owner?: Owner; onPick?:(path:string[])=>void} & Pick<AdoptionPlan['rows'][number], 'before' | 'after'>) {
+  if (!after.clocks.length && !before.clocks.length) {
+    return <p className="text-sm text-slate-600">이 일정에는 시간표가 없습니다. 전체 소요시간은 ‘변경 전후’에서 확인하세요.</p>;
+  }
+  const clocks = new Map([...before.clocks, ...after.clocks].map(clock => [JSON.stringify(clock.path), clock]));
+  return <div className="grid min-w-0 gap-4">{Array.from(clocks, ([key, clock]) => {
+    const oldRows = before.clocks.find(c => JSON.stringify(c.path) === key)?.rows ?? [];
+    const newRows = after.clocks.find(c => JSON.stringify(c.path) === key)?.rows ?? [];
+    const oldGaps=gapsAfter(oldRows), newGaps=gapsAfter(newRows);
+    const executions = new Map([...oldRows, ...newRows].map(r => [r.executionId, r]));
+    const times = [...oldRows, ...newRows].flatMap(r => [r.start, r.end]).filter((n): n is number => n !== null);
+    const first = Math.min(...times), last = Math.max(...times);
+    function slot(r: typeof oldRows[number] | undefined, proposed: boolean) {
+      if (!r) return <span>배치 없음</span>;
+      return <div className="grid min-w-0 gap-1"><span>{r.startLabel} → {r.endLabel}</span>
+        {r.start !== null && r.end !== null && last > first && <div aria-hidden="true" className="relative h-1.5 rounded bg-slate-100">
+          <span className={'absolute h-full rounded '+(proposed ? 'bg-violet-500' : 'bg-slate-400')} style={{left:`${100*(r.start-first)/(last-first)}%`,width:`${100*(r.end-r.start)/(last-first)}%`}}/>
+        </div>}</div>;
+    }
+    return <section key={key} className="grid gap-2"><h3 className="font-semibold">{clock.name}</h3>
+      {executions.size ? <div className="overflow-x-auto"><DatasetReviewTable aria-label="활동별 반영 전후 시각" className="table-fixed"><thead className="text-xs text-slate-500"><tr><th>활동</th><th>현재 시각</th><th>반영 후 시각</th></tr></thead>
+        <tbody>{Array.from(executions, ([id,event],index) => {
+          const prior=oldRows.find(r=>r.executionId===id), next=newRows.find(r=>r.executionId===id);
+          const path=[...clock.path,event.placementKey];
+          const occurrence=owner?.occurrences.find(o=>samePath(o.placementPath,path)&&!o.referencePath.length);
+          const name=owner&&occurrence?occurrenceName(owner,occurrence):owner?.clockActivities?.find(c=>samePath(c.path,path))?.name??`활동 ${index+1}`;
+          const oldGap=oldGaps.get(id), newGap=newGaps.get(id);
+          const endDelta=prior?.end!=null&&next?.end!=null?next.end-prior.end:0;
+          return <tr key={id} className="border-t border-slate-200 align-top"><th scope="row" className="break-words py-3 pr-2">{occurrence&&onPick?<button className="min-h-11 text-left text-violet-700" onClick={()=>onPick(path)}>{name}</button>:name}</th>
+            <td className="py-3 pr-2">{slot(prior,false)}</td><td className="py-3">{slot(next,true)}
+              {!!endDelta&&<small className="block text-violet-700">{Math.abs(endDelta)}분 {endDelta<0?'일찍':'늦게'} 종료</small>}
+              {oldGap&&newGap&&oldGap.id===newGap.id&&oldGap.gap!==newGap.gap&&<small className="block">다음 활동까지 {newGap.gap}분 ({newGap.gap>oldGap.gap?'+':''}{newGap.gap-oldGap.gap}분)</small>}
+            </td></tr>;
+        })}</tbody></DatasetReviewTable></div>
+        : <p className="text-sm text-slate-500">배치 시각 미정</p>}</section>;
+  })}</div>;
+}
 const card='grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-5';
 export function DatasetAdoptionPage(){const [p]=useSearchParams(),{employee}=useAuth(),kind=p.get('kind')??'',id=p.get('id')??'';const [seed]=useState<AdoptionSeed|null>(()=>{try{const r=adoptionInputSchema.parse({...JSON.parse(sessionStorage.getItem(adoptionStorageKey(employee?.id,kind,id))??'null'),reason:'선택 범위 조회'});return {target:r.target,owners:r.owners};}catch{return null;}});
  const jobId=p.get('jobId');if(jobId)return <AdoptionJobResult key={jobId} id={jobId} autoRun={p.get('start')==='1'}/>;if(p.get('history')==='1')return <AdoptionJobHistory/>;
- return seed?<AdoptionView seed={seed}/>:<section className={card}><h1 className="text-xl font-semibold">반영안 검토·적용</h1><p>이 직원의 선택 범위가 없습니다. 사용처에서 배치를 선택해주세요.</p><Link className="text-violet-700 underline" to={`/dataset/usage?kind=${kind}&id=${id}`}>사용처로</Link></section>;}
-function AdoptionView({seed}:{seed:AdoptionSeed}){const navigate=useNavigate(),{employee}=useAuth(),draftKey=adoptionStorageKey(employee?.id,seed.target.kind,seed.target.entityId)+':form',basis=usageCanonical(seed);function prior(){try{const old=JSON.parse(sessionStorage.getItem(draftKey)??'null');return old?.basis===basis?old:null;}catch{return null;}}const options=useQuery<{catalogAdoptionOptions:AdoptionOptions}>(OPTIONS,{variables:{input:{...seed,reason:'선택 범위 조회'}},fetchPolicy:'network-only'}),dependencies=useQuery<{catalogAdoptionDependencyOptions:Array<AdoptionDependency&{parentName:string;childName:string;baseVersion:number}>}>(ADOPTION_DEPENDENCIES,{variables:{input:{input:{...seed,reason:'의존 경로 조회'},links:[]}},fetchPolicy:'network-only'}),[readPlan,query]=useLazyQuery<{catalogAdoptionJobPlan:AdoptionBatchPlan}>(ADOPTION_JOB_PLAN,{fetchPolicy:'network-only'}),commands=useCatalogWorkspaceCommands(),[choices,setChoices]=useState<Record<string,'KEEP_OVERRIDE'|'ADOPT'|'RESET'|'REPLACE_TEXT'>>(()=>prior()?.choices??{}),[texts,setTexts]=useState<Record<string,string>>(()=>prior()?.texts??{}),[reason,setReason]=useState<string>(()=>prior()?.reason??''),[links,setLinks]=useState<AdoptionDependency[]>(()=>prior()?.links??[]),[batch,setBatch]=useState<AdoptionBatchPlan|null>(null),[plan,setPlan]=useState<AdoptionPlan|null>(null),[selected,setSelected]=useState(0),[tab,setTab]=useState('changes'),[receipt,setReceipt]=useState<CommandReceipt|null>(null),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false),[signature,setSignature]=useState(''),[allFields,setAllFields]=useState(false);const data=options.data?.catalogAdoptionOptions,current=data?selectedAdoptionInput(seed,data,choices,reason,texts):null,busy=commands.loading||query.loading;
+ return seed?<AdoptionView seed={seed}/>:<DatasetPageHeader breadcrumb="일정 데이터 관리 / 원본과 사용처 비교" title="선택한 일정에 원본값 반영" description="사용처에서 반영할 배치를 선택해주세요." actions={<Link to={`/dataset/usage?kind=${kind}&id=${id}`}>사용처로</Link>}/>;}
+function AdoptionView({seed}:{seed:AdoptionSeed}){const navigate=useNavigate(),{employee}=useAuth(),draftKey=adoptionStorageKey(employee?.id,seed.target.kind,seed.target.entityId)+':form',basis=usageCanonical(seed);function prior(){try{const old=JSON.parse(sessionStorage.getItem(draftKey)??'null');return old?.basis===basis?old:null;}catch{return null;}}const options=useQuery<{catalogAdoptionOptions:AdoptionOptions}>(OPTIONS,{variables:{input:{...seed,reason:'선택 범위 조회'}},fetchPolicy:'network-only'}),dependencies=useQuery<{catalogAdoptionDependencyOptions:Array<AdoptionDependency&{parentName:string;childName:string;baseVersion:number}>}>(ADOPTION_DEPENDENCIES,{variables:{input:{input:{...seed,reason:'의존 경로 조회'},links:[]}},fetchPolicy:'network-only'}),[readPlan,query]=useLazyQuery<{catalogAdoptionJobPlan:AdoptionBatchPlan}>(ADOPTION_JOB_PLAN,{fetchPolicy:'network-only'}),commands=useCatalogWorkspaceCommands(),[choices,setChoices]=useState<Record<string,'KEEP_OVERRIDE'|'ADOPT'|'RESET'|'REPLACE_TEXT'>>(()=>prior()?.choices??{}),[texts,setTexts]=useState<Record<string,string>>(()=>prior()?.texts??{}),[reason,setReason]=useState<string>(()=>prior()?.reason??''),[links,setLinks]=useState<AdoptionDependency[]>(()=>prior()?.links??[]),[batch,setBatch]=useState<AdoptionBatchPlan|null>(null),[plan,setPlan]=useState<AdoptionPlan|null>(null),[selected,setSelected]=useState(0),[tab,setTab]=useState('changes'),[receipt,setReceipt]=useState<CommandReceipt|null>(null),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false),[saving,setSaving]=useState(false),saveLock=useRef(false),[allFields,setAllFields]=useState(false),[activityIndex,setActivityIndex]=useState(0),[calculatedKey,setCalculatedKey]=useState(''),[retry,setRetry]=useState(0);const data=options.data?.catalogAdoptionOptions,current=data?selectedAdoptionInput(seed,data,choices,reason,texts):null,busy=saving||commands.loading||query.loading;
  useEffect(()=>{try{sessionStorage.setItem(draftKey,JSON.stringify({basis,choices,reason,links,texts}));}catch{/* Current draft remains in memory. */}},[basis,choices,reason,links,texts,draftKey]);
- function change(key:string,mode:string){setChoices(v=>{const next={...v};if(mode)next[key]=mode as 'KEEP_OVERRIDE'|'ADOPT'|'RESET'|'REPLACE_TEXT';else delete next[key];return next;});setPlan(null);commands.discardPreview();setError('');setUncertain(false);}
- async function verify(){if(!current)return;setReceipt(null);setError('');commands.discardPreview();try{const valid=adoptionInputSchema.parse(current);setReason(valid.reason);const r=await readPlan({variables:{input:{input:valid,links}}});if(!r.data)throw Error('반영안을 받지 못했습니다.');const jobPlan=r.data.catalogAdoptionJobPlan;setBatch(jobPlan);const next=jobPlan.comparison;setPlan(next);setSelected(0);setSignature(usageCanonical({input:valid,links}));await commands.plan('USAGE_JOB_CREATE',{input:valid,links,planHash:jobPlan.planHash,reason:valid.reason});}catch(e){setPlan(null);setError((e as Error).message);}}
- async function apply(){if(!plan||!current||signature!==usageCanonical({input:current,links}))return;const r=await commands.apply();if(!r){setUncertain(true);return;}setReceipt(r);setUncertain(false);if(!['SUCCEEDED','UNCHANGED'].includes(r.status))setError(r.errorMessage??'반영 기준을 다시 확인해주세요.');else navigate(`/dataset/adoption?jobId=${r.result.id}&start=1`);}
- const back=`/dataset/usage?kind=${seed.target.kind}&id=${seed.target.entityId}`,row=plan?.rows[selected],result=receipt?.result as {results?:Array<{scope:string;kind:string;id:string;version:number;status:string}>}|undefined;
- return <div className="grid min-w-0 gap-5 text-slate-800"><DatasetPageHeader breadcrumb="일정 데이터 관리 / 사용처·변경 영향 / 반영안 검토" title="반영안 검토 · 적용" description="선택한 부모·배치·필드만 비교한 뒤 저장합니다. 개별값과 고객 문구는 별도로 선택합니다." actions={<><Link className="inline-flex min-h-11 items-center px-3 text-sm text-violet-700 underline" to="/dataset/adoption?history=1">작업 이력</Link><Link className="inline-flex min-h-11 items-center px-3 text-sm text-violet-700 underline" to={back}>대상 설정으로</Link></>}/>
- <section className={card+' md:grid-cols-3'} aria-label="반영안 요약"><div><p className="text-xs text-slate-500">반영할 원본</p><h2 className="mt-2 text-lg font-semibold">{plan?.target.name??'선택한 원본'}</h2><p className="mt-2 text-sm text-violet-700">고정 대상 v{seed.target.version} · 검토 시작 최신 v{seed.target.expectedHead}</p></div><div><p className="text-xs text-slate-500">예정 저장 / 고객 문구 교체</p><p className="mt-2 text-2xl font-semibold">{plan?`${plan.writeCount}곳 / ${plan.customerCount}개`:'검증 전'}</p></div><div><p className="text-xs text-slate-500">진행 상태</p><p className="mt-2 font-semibold">{receipt?receipt.status==='SUCCEEDED'?'저장 완료':receipt.status==='UNCHANGED'?'변경 없음':'재검토 필요':busy?'검증·처리 중':plan?'검증 완료 · 적용 전':'필드 선택 · 적용 전'}</p><p className="mt-2 text-xs text-slate-500">미선택 상위 원본·다른 사용본·발행본 유지</p></div></section>
- {options.loading&&<p role="status">선택 배치의 고정 근거를 조회 중입니다…</p>}{options.error&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4"><p>{options.error.message}</p><DatasetButton onClick={()=>void options.refetch()}>다시 조회</DatasetButton></div>}
- {data&&<section className={card} aria-label="필드별 반영 방식"><div className="flex flex-wrap items-center gap-3"><h2 className="mr-auto text-lg font-semibold">선택 배치 · 반영할 필드</h2><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={allFields} onChange={e=>setAllFields(e.target.checked)}/>동일한 필드도 보기</label></div><p className="text-sm text-slate-500">개별 지정이 있으면 ‘채택 근거 갱신·개별값 유지’를 기본 방식으로 검토하세요. 고객 문구는 별도로 선택해야 바뀝니다.</p>{data.owners.map(owner=><details key={owner.scope+owner.entityId} open className="rounded-lg border border-slate-200 p-4"><summary className="cursor-pointer font-semibold text-violet-700">{owner.name} · {owner.scope==='USE'?'사용본 개정':'원본 v'}{owner.expectedVersion} · {owner.occurrences.length}배치</summary>{owner.occurrences.map((o,i)=><article key={JSON.stringify([o.placementPath,o.referencePath])} className="mt-4 grid min-w-0 gap-3 border-t border-slate-100 pt-4"><h3 className="text-sm font-semibold">배치 {i+1} · {o.name}</h3><details><summary className="cursor-pointer text-xs text-slate-500">정확한 경로 보기</summary><p className="break-all text-xs">{o.placementPath.join(' → ')} / {o.referencePath.join(' → ')}</p></details>{o.fields.filter(f=>allFields||f.hasOverride||!adoptionSame(f.current,f.target)).map(f=>{const key=adoptionChoiceKey(owner.entityId,o.placementPath,o.referencePath,f.path);return <div key={key} className="grid min-w-0 gap-3 rounded-lg bg-slate-50 p-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(220px,1fr)]"><div className="grid min-w-0 gap-2 text-sm"><strong className="break-words">{label(f.path)} {f.path==='customerText'?'· 별도 선택':''}</strong><div className="grid min-w-0 grid-cols-3 gap-2 text-xs"><div className="min-w-0"><p className="text-slate-500">참조 원본</p><p className="break-words">{value(f.reference)}</p></div><div className="min-w-0"><p className="text-slate-500">현재 적용값</p><p className="break-words font-semibold text-amber-800">{value(f.current)}</p></div><div className="min-w-0"><p className="text-slate-500">대상 원본</p><p className="break-words font-semibold text-violet-700">{value(f.target)}</p></div></div>{f.hasOverride&&<span className="text-xs text-amber-800">명시 개별 지정 · 값이 같아도 유지/해제의 의미가 다릅니다.</span>}</div><label className="grid gap-2 text-sm">이 필드의 처리<select aria-label={`배치 ${i+1} ${label(f.path)} 반영 방식`} className={datasetControlClass+' !h-11 !w-full !min-w-0'} disabled={busy||!!receipt} value={choices[key]??''} onChange={e=>change(key,e.target.value)}><option value="">미선택 · 현재값과 출처 유지</option><option value="KEEP_OVERRIDE">채택 근거 갱신 · 개별값 유지</option><option value="ADOPT">대상 원본값 채택 · 이 필드 개별값 해제</option>{f.path==='customerText'&&<option value="REPLACE_TEXT">이 문구만 직접 편집·교체</option>}{f.hasOverride&&<option value="RESET">개별값만 해제 · 종전 채택 근거로 복귀</option>}</select>{f.path==='customerText'&&choices[key]==='REPLACE_TEXT'&&<><textarea aria-label={`${owner.name} 배치 ${i+1} 교체 고객 문구`} className={datasetControlClass+' !h-24 !w-full'} maxLength={20000} value={texts[key]??''} disabled={busy||!!receipt} onChange={e=>{setTexts(t=>({...t,[key]:e.target.value}));setPlan(null);commands.discardPreview();}}/><span className="text-xs text-slate-500">최종 적용 시간·장소를 확인해 작성하세요. 이 문구만 바꾸며 내부 시간은 바꾸지 않습니다. 다시 검증한 뒤 저장합니다.</span></>}</label></div>;})}</article>)}</details>)}<label className="grid gap-2 text-sm">변경 사유 · 필수<textarea aria-label="반영 변경 사유" className={datasetControlClass+' !h-24 !w-full'} maxLength={500} value={reason} disabled={busy||!!receipt} onChange={e=>{setReason(e.target.value);setPlan(null);commands.discardPreview();}}/></label></section>}
- <section className={card} aria-label="하위 결과 연결과 저장 순서"><h2 className="text-lg font-semibold">하위 저장 결과 연결 · 별도 선택</h2><p className="text-sm text-slate-500">기본은 각 부모 안의 선택 필드만 반영합니다. 아래를 선택하면 선행 저장이 성공한 실제 버전으로 해당 하위 배치를 연결합니다. 양쪽 부모의 반영 필드도 선택해야 하며 미선택 값이 달라지면 검증을 막습니다.</p>{dependencies.error&&<p role="alert">{dependencies.error.message}</p>}{dependencies.data?.catalogAdoptionDependencyOptions.map(d=>{const selected=links.some(l=>usageCanonical(l)===usageCanonical({parentKey:d.parentKey,childKey:d.childKey,placementPath:d.placementPath}));return <label key={usageCanonical(d)} className="flex min-h-11 items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm"><input type="checkbox" className="mt-1" disabled={busy||!!receipt} checked={selected} onChange={e=>{const link={parentKey:d.parentKey,childKey:d.childKey,placementPath:d.placementPath};setLinks(v=>e.target.checked?[...v,link]:v.filter(l=>usageCanonical(l)!==usageCanonical(link)));setPlan(null);commands.discardPreview();}}/><span><strong>{d.childName} 저장 성공 → {d.parentName}</strong><span className="mt-1 block break-all text-xs text-slate-500">하위 기준 v{d.baseVersion} · 배치 {d.placementPath.join(' / ')}</span></span></label>;})}{dependencies.data?.catalogAdoptionDependencyOptions.length===0&&<p className="text-sm">선택된 부모 사이에 연결할 하위 저장이 없습니다. 독립 항목으로 처리합니다.</p>}{batch&&plan&&<ol className="grid gap-2 text-sm" aria-label="검증된 저장 순서">{batch.order.map((key,i)=><li key={key} className="rounded-lg bg-violet-50 p-3">{i+1}. {batch.comparison.rows.find(r=>`${r.scope}:${r.id}`===key)?.name} · {links.some(l=>l.parentKey===key)?'선행 성공 후 실제 결과 버전 연결':'독립 저장'}</li>)}</ol>}<DatasetButton disabled={busy||!!receipt||!reason.trim()||!current?.owners.length} onClick={()=>void verify()}>{busy?'비교·검증 중…':'반영안 비교·검증'}</DatasetButton></section>
- {(error||commands.message)&&<p role={error?"alert":"status"} className={`rounded-xl border p-4 text-sm ${error||receipt?.status==='FAILED'?'border-rose-200 bg-rose-50':'border-emerald-200 bg-emerald-50'}`}>{error||commands.message} 입력·선택은 유지됩니다. 실제 기준이 바뀌었다면 대상을 다시 조회하고 비교해주세요.</p>}
- {plan&&<><section className={card} aria-label="반영 대상과 저장 버전"><h2 className="text-lg font-semibold">반영 대상 {plan.rows.length}곳 · 실제 예정 저장 {plan.writeCount}곳</h2><div className="grid gap-3">{plan.rows.map((r,i)=><button key={r.scope+r.id} className={'grid min-h-16 min-w-0 gap-2 rounded-lg border p-4 text-left text-sm sm:grid-cols-3 '+(selected===i?'border-violet-400 bg-violet-50':'border-slate-200')} onClick={()=>setSelected(i)}><strong className="break-words">{r.name}</strong><span>{r.scope==='USE'?'개정':'v'}{r.version} → {r.nextVersion} · {r.changed?'선택 내용만 새 저장':'변경 없음 · 저장 안 함'}</span><span>필드 {r.changes.length}개 · 문구 {r.changes.filter(c=>c.changed&&c.field==='customerText').length}개</span></button>)}</div></section>
- {row&&<section className={card} aria-label="사용처 변경 전후"><h2 className="text-lg font-semibold">{row.name}</h2><div className="flex flex-wrap gap-2">{([['changes','변경 전후'],['time','시각·빈 구간'],['basis','계산 근거·미정']] as const).map(([id,text])=><DatasetButton key={id} variant={tab===id?'primary':'outline'} onClick={()=>setTab(id)}>{text}</DatasetButton>)}</div>{tab==='changes'&&<><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-slate-50 p-4"><p className="text-xs text-slate-500">세트 필요시간 · 같은 조건</p><p className="mt-2 text-xl font-semibold text-violet-700">{row.before.set?.minutes??'미정'} → {row.after.set?.minutes??'미정'} 분</p></div><div className="rounded-lg bg-slate-50 p-4"><p className="text-xs text-slate-500">예상 원가 · 통화별</p><p className="mt-2 break-words text-sm">{costs(row.before.set)} → {costs(row.after.set)}</p><p className="mt-2 text-xs text-slate-500">미정은 0이 아닙니다. 원가·지표는 아래 계산 근거를 확인하세요.</p></div></div>{row.changes.map((c,i)=><article key={i} className="grid min-w-0 gap-3 rounded-lg border border-slate-200 p-4 text-sm"><p className="font-semibold">{label(c.field)} · {c.changed?'변경 검토':'변경 없음'}</p><div className="grid min-w-0 grid-cols-2 gap-4"><div><p className="text-xs text-slate-500">현재 저장값</p><p className="break-words">{value(c.before)}</p></div><div><p className="text-xs text-slate-500">반영 후 미리보기</p><p className="break-words font-semibold text-violet-700">{value(c.after)}</p></div></div><p className="text-xs text-slate-500">채택 근거 v{c.referenceBefore} → v{c.referenceAfter} · {c.overrideAfter?'개별 지정 유지':'개별값 없음'} · {c.mode==='REPLACE_TEXT'?'고객 문구 직접 교체':c.mode==='RESET'?'종전 근거로 복귀':c.mode==='ADOPT'?'대상값 채택':'개별값 보존 기본'}</p></article>)}</>}
- {tab==='time'&&<div className="grid min-w-0 gap-4">{row.after.clocks.map((clock,i)=><article key={i} className="grid gap-3 rounded-lg border border-slate-200 p-4"><h3 className="font-semibold">{clock.name}</h3>{clock.state==='UNSET'?<p className="text-sm text-amber-800">시각 근거 미정 · 임의 시간표를 만들지 않습니다.</p>:clock.rows.map((e,j)=>{const before=row.before.clocks[i]?.rows.find(b=>b.executionId===e.executionId);return <div key={j} className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2"><p>현재 {before?.startLabel??'미정'} → {before?.endLabel??'미정'}</p><p className="font-medium text-violet-700">반영 후 {e.startLabel} → {e.endLabel} · {e.durationMinutes??'미정'}분</p></div>;})}</article>)}{!row.after.clocks.length&&<p className="text-sm">이 사용처는 실행 시간표가 없는 세트입니다. 구성 필요시간과 별도로 구분합니다.</p>}<p className="text-sm text-slate-500">다음 고정 시각은 이동하지 않습니다. 남은 빈 구간을 자유시간 요소로 생성하지 않습니다.</p></div>}
- {tab==='basis'&&<div className="grid min-w-0 gap-4 text-sm"><p className="rounded-lg bg-amber-50 p-3">필수 저장 검증과 추가 분석의 미정은 구분합니다. 참조·단위·시각 오류는 적용할 수 없고, 가용시간·원가·피로도 모델이 없으면 미정으로 남깁니다.</p><details open><summary className="cursor-pointer font-medium">구성·시간·원가·미정 근거</summary><pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs">{JSON.stringify({before:row.before,after:row.after,integrated:row.analysis},null,2)}</pre></details></div>}</section>}
- <aside aria-label="발행·계약본 보호" className="rounded-xl border border-sky-200 bg-sky-50 p-5 text-sm"><strong>발행·계약본은 당시 값과 문구를 보존합니다</strong><p className="mt-2 text-slate-600">아래 저장 대상은 선택한 사용처뿐입니다. 기존 발행·계약 문서의 값·문구·참조는 변경하지 않습니다. 연결키 없는 문서는 미연동으로 구분하며 개정·재발행은 별도 업무입니다.</p></aside><footer className={card+' md:grid-cols-[minmax(0,1fr)_auto]'}><div><strong>{plan.writeCount}곳만 새 저장 · 고객 문구 {plan.customerCount}개 별도 선택</strong><p className="mt-2 text-xs text-slate-500">한 부모는 새 버전 하나로 저장합니다. 하위 실패는 의존 상위만 미처리로 남기며 독립 항목은 계속 처리합니다. 성공 결과는 실패 항목 재처리에서도 보존합니다.</p></div><DatasetButton variant="primary" disabled={busy||!commands.preview||!!receipt||!current||signature!==usageCanonical({input:current,links})} onClick={()=>void apply()}>{busy?'처리 중…':uncertain?'저장 상태 확인 · 동일 요청 재시도':`${plan.writeCount}곳에 반영·저장`}</DatasetButton></footer></>}
- {receipt&&<section className={card} aria-label="반영 처리 결과"><h2 className="text-lg font-semibold">{receipt.status==='SUCCEEDED'?'반영·저장 완료':receipt.status==='UNCHANGED'?'변경 없음':'재검토 필요'}</h2><p className="break-all text-xs text-slate-500">작업 ID {receipt.id} · 요청 ID {receipt.requestId}</p>{result?.results?.map(r=><div key={r.scope+r.id} className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm"><p className="break-words">{r.id} · {r.status} · {r.scope==='USE'?'개정':'v'}{r.version}</p><Link className="inline-flex min-h-11 items-center text-violet-700 underline" to={r.scope==='USE'?`/dataset/versions?useId=${r.id}&revision=${r.version}`:`/dataset/versions?kind=${r.kind}&id=${r.id}&version=${r.version}`}>저장 결과 열기</Link></div>)}<Link className="inline-flex min-h-11 items-center text-violet-700 underline" to={back}>사용처 다시 확인</Link></section>}
+ function change(key:string,mode:string){setChoices(v=>{const next={...v};if(mode)next[key]=mode as 'KEEP_OVERRIDE'|'ADOPT'|'RESET'|'REPLACE_TEXT';else delete next[key];return next;});commands.discardPreview();setError('');setUncertain(false);}
+ async function readComparison(input: NonNullable<typeof current>){
+   const valid=adoptionInputSchema.parse(input);
+   const r=await readPlan({variables:{input:{input:valid,links}}});
+   if(!r.data) throw Error('비교 결과를 불러오지 못했습니다.');
+   return r.data.catalogAdoptionJobPlan;
+ }
+ const inputKey=usageCanonical({input:current?{...current,reason:'저장 전 비교'}:null,links});
+ const fresh=calculatedKey===inputKey;
+ useEffect(()=>{
+   let cancelled=false;
+   if(!current?.owners.length){setPlan(null);setBatch(null);setCalculatedKey(inputKey);return;}
+   setBatch(null);
+   const timer=window.setTimeout(async()=>{
+     try{
+       const next=await readComparison({...current,reason:'저장 전 비교'});
+       if(cancelled)return;
+       setPlan(next.comparison);setBatch(next);setCalculatedKey(inputKey);setError('');
+     }catch(e){if(!cancelled){setBatch(null);setError((e as Error).message);setCalculatedKey(inputKey);}}
+   },350);
+   return ()=>{cancelled=true;window.clearTimeout(timer);};
+ },[inputKey,retry]);
+ async function apply(){
+   if(!fresh||!batch||!plan||!current||!reason.trim()||saveLock.current)return;
+   saveLock.current=true;setSaving(true);setError('');
+   try{
+     let prepared=uncertain?commands.preview:null;
+     if(!prepared){
+       const valid=adoptionInputSchema.parse(current);
+       const next=await readComparison(valid);
+       if(usageCanonical({...next.comparison,reason:''})!==usageCanonical({...plan,reason:''}) || usageCanonical(next.order)!==usageCanonical(batch.order)){
+         throw Error('비교한 일정이 달라졌습니다. 변경 내용을 다시 확인하세요.');
+       }
+       prepared=(await commands.plan('USAGE_JOB_CREATE',{input:valid,links,planHash:next.planHash,reason:valid.reason}))??null;
+       if(!prepared)return;
+     }
+     const r=await commands.applyPrepared(prepared);
+     if(!r){setUncertain(true);return;}
+     setReceipt(r);setUncertain(false);
+     if(!['SUCCEEDED','UNCHANGED'].includes(r.status))setError(r.errorMessage??'반영 기준을 다시 확인해주세요.');
+     else navigate(`/dataset/adoption?jobId=${r.result.id}&start=1`);
+   }catch(e){setReceipt(null);setError('재검토 필요 · '+(e as Error).message);setBatch(null);}
+   finally{saveLock.current=false;setSaving(false);}
+ }
+ const activeOwner=data?.owners[selected];
+ const displayRows:PlanRow[]=(data?.owners??[]).map(owner=>{
+   const computed=plan?.rows.find(r=>r.id===owner.entityId&&r.scope===owner.scope);
+   const summary=owner.summary??{set:null,clocks:[],issues:[]};
+   return computed??{id:owner.entityId,name:owner.name,kind:owner.kind,scope:owner.scope,version:owner.expectedVersion,nextVersion:owner.expectedVersion,changed:false,changes:[],before:summary,after:summary,analysis:null};
+ });
+ const row=displayRows[selected], occurrence=activeOwner?.occurrences[activityIndex];
+ const back=`/dataset/usage?kind=${seed.target.kind}&id=${seed.target.entityId}`;
+ return <div className="adoption-workspace grid min-w-0 gap-4 text-slate-800"><DatasetPageHeader breadcrumb="일정 데이터 관리 / 원본과 사용처 비교" title="선택한 일정에 원본값 반영" description={`원본 · ${plan?.target.name??data?.owners[0]?.occurrences[0]?.name??'조회 중'} · v${seed.target.version}${seed.target.version!==seed.target.expectedHead ? ` (최신 v${seed.target.expectedHead})` : ''}`} actions={<><Link className="inline-flex min-h-11 items-center px-3 text-sm text-violet-700 underline" to="/dataset/adoption?history=1">작업 이력</Link><Link className="inline-flex min-h-11 items-center px-3 text-sm text-violet-700 underline" to={back}>사용처 다시 선택</Link></>}/>
+ {options.loading&&<p role="status">선택한 배치의 값을 불러오는 중…</p>}{options.error&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4"><p>{options.error.message}</p><DatasetButton onClick={()=>void options.refetch()}>다시 조회</DatasetButton></div>}
+ {(error||commands.message)&&<p role={error?"alert":"status"} className={`rounded-xl border p-4 text-sm ${error||receipt?.status==='FAILED'?'border-rose-200 bg-rose-50':'border-emerald-200 bg-emerald-50'}`}>{error||commands.message} {(error||uncertain||receipt?.status==='FAILED')&&' 입력·선택은 유지됩니다.'}{error&&<DatasetButton onClick={()=>setRetry(n=>n+1)}>다시 계산</DatasetButton>}</p>}
+ {row&&activeOwner&&<><section className={card} aria-label="반영 대상 비교"><div className="flex items-center justify-between"><h2 className="text-lg font-semibold">반영 대상 {displayRows.length}곳</h2><span className="text-sm">{fresh?wording(plan?.customerCount??0):'다시 계산 중'}</span></div><div className="overflow-x-auto"><DatasetReviewTable aria-label="반영할 사용처" className="adopt-targets"><thead><tr><th>사용처</th><th>값 변경 전후</th><th>버전 변경 전후</th><th>고객 문구</th></tr></thead><tbody>{displayRows.map((r,i)=><tr key={r.scope+r.id} data-selected={selected===i}><td><button className="dataset-row-title" type="button" aria-pressed={selected===i} onClick={()=>{setSelected(i);setActivityIndex(0);}}>{r.name}<small className="block">{r.kind==='BLOCK'?'일정 블록':r.kind==='JOURNEY'?'여정 템플릿':'일정 요소·세트'}</small></button></td><td>{!r.changes.length&&'현재 값 유지'}{r.changes.filter(c=>c.field!=='customerText').map((c,j)=><p key={j}>{label(c.field)} · {value(c.before,c.field)} → <b>{value(c.after,c.field)}</b>{c.overrideAfter&&' · 개별값 유지'}</p>)}</td><td>v{r.version} → v{r.nextVersion}</td><td>{wording(r.changes.filter(c=>c.changed&&c.field==='customerText').length)}</td></tr>)}</tbody></DatasetReviewTable></div></section><div className="adopt-review"><section tabIndex={-1} className={card} aria-busy={!fresh} aria-label="사용처 변경 전후">
+ <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{row.name}</h2><span role="status" className="text-sm">{!fresh?'다시 계산 중':error?'확인 필요':'저장 전 미리보기'}</span></div>
+ <div className="adopt-tabs dataset-tabs" role="group" aria-label="반영 결과 보기">{[['changes','일정 변화'],['basis','계산 근거']].map(([id,text])=><DatasetButton key={id} aria-pressed={tab===id} variant="ghost" onClick={()=>setTab(id!)}>{text}</DatasetButton>)}</div>
+ {tab==='changes'&&<><ChangeSummary row={row} owner={data?.owners.find(o=>o.scope===row.scope&&o.entityId===row.id)}/>{(row.after.clocks.length>0||row.before.clocks.length>0)&&<TimeComparison onPick={path=>{const index=activeOwner.occurrences.findIndex(o=>samePath(o.placementPath,path)&&!o.referencePath.length);if(index>=0)setActivityIndex(index);}} owner={data?.owners.find(o=>o.entityId===row.id&&o.scope===row.scope)} before={row.before} after={row.after}/>}</>}
+ {tab==='basis'&&<div className="grid min-w-0 gap-3 text-sm">
+ <dl className="grid gap-2"><div><dt className="text-xs text-slate-500">반영 후 예상 원가</dt><dd>{costs(row.after.set)}</dd></div>
+ {row.after.issues.map((issue,i)=><div key={i}><dt className="text-xs text-slate-500">확인할 항목</dt><dd>{issue.message}</dd></div>)}</dl>
+ {batch&&links.length>0&&<p>저장 순서 · {batch.order.map(key=>displayRows.find(r=>`${r.scope}:${r.id}`===key)?.name).join(' → ')}</p>}
+ {row.changes.map((c,i)=><p key={i}>{changeName(data?.owners.find(o=>o.scope===row.scope&&o.entityId===row.id),c)} · {label(c.field)} · v{c.referenceBefore} → v{c.referenceAfter} · {actionText(c)}</p>)}
+ <details><summary className="cursor-pointer py-2 font-medium">상세 계산 자료 보기</summary><pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs">{JSON.stringify({before:row.before,after:row.after,integrated:row.analysis},null,2)}</pre></details></div>}</section>
+ <aside className={card+' adopt-edit'} aria-label="반영할 내용">
+ <h2 className="text-lg font-semibold">바꿀 항목</h2>
+ {activeOwner.occurrences.length>1&&<label className="grid gap-1 text-sm">활동<AppSelect aria-label="반영할 활동" className={datasetControlClass+' !w-full'} value={activityIndex} onChange={e=>setActivityIndex(Number(e.target.value))}>{activeOwner.occurrences.map((o,i)=><option key={i} value={i}>{occurrenceName(activeOwner,o)}</option>)}</AppSelect></label>}
+ <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allFields} onChange={e=>setAllFields(e.target.checked)}/>같은 값도 보기</label>
+ {occurrence&&<ActivityChoices owner={activeOwner} occurrence={occurrence} index={activityIndex} choices={choices} texts={texts} allFields={allFields} disabled={saving||commands.loading||!!receipt||uncertain} onChange={change} onText={(key,text)=>{setTexts(t=>({...t,[key]:text}));commands.discardPreview();}}/>}
+ <p role="status" className="border-t pt-3 text-sm">{!fresh?'선택한 값으로 다시 계산 중':error?'입력 내용을 확인하세요':batch&&plan?.writeCount?'저장 전':'바꿀 항목을 선택하세요'}</p>
+ {row.after.issues.map((issue,i)=><p key={i}>{issue.message}</p>)}
+ </aside></div>
+ <section aria-label="하위 일정 연결">{(links.length>0||!!dependencies.data?.catalogAdoptionDependencyOptions.length)&&<details><summary className="cursor-pointer py-2 font-semibold">하위 일정 버전 연결{links.length ? ` · ${links.length}건 선택` : ' (선택)'}</summary><p className="text-sm text-slate-500">상위 일정에서 새로 저장할 하위 버전을 쓰려면 두 일정 모두 바꿀 값을 선택하세요.</p>{dependencies.error&&<p role="alert">{dependencies.error.message}</p>}{dependencies.data?.catalogAdoptionDependencyOptions.map(d=>{const selected=links.some(l=>usageCanonical(l)===usageCanonical({parentKey:d.parentKey,childKey:d.childKey,placementPath:d.placementPath}));return <label key={usageCanonical(d)} className="flex min-h-11 items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm"><input type="checkbox" className="mt-1" disabled={busy||!!receipt||uncertain} checked={selected} onChange={e=>{const link={parentKey:d.parentKey,childKey:d.childKey,placementPath:d.placementPath};setLinks(v=>e.target.checked?[...v,link]:v.filter(l=>usageCanonical(l)!==usageCanonical(link)));setPlan(null);commands.discardPreview();}}/><span><strong>{d.childName} 저장 성공 → {d.parentName}</strong><span className="mt-1 block break-all text-xs text-slate-500">하위 기준 v{d.baseVersion} · 배치 {d.placementPath.join(' / ')}</span></span></label>;})}{dependencies.data?.catalogAdoptionDependencyOptions.length===0&&<p className="text-sm">선택된 부모 사이에 연결할 하위 저장이 없습니다. 각 일정은 따로 저장합니다.</p>}</details>}{dependencies.error&&<p role="alert">연결할 일정을 불러오지 못했습니다. <button className="underline" onClick={()=>void dependencies.refetch()}>다시 조회</button></p>}</section>
+ <footer className={card+' adopt-save'} aria-label="저장할 변경">
+ <label className="grid gap-1 text-sm font-medium">변경 사유 (필수)<textarea aria-label="반영 변경 사유" maxLength={500} required disabled={saving||uncertain} className={datasetControlClass+' !h-16 !w-full'} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+ <div className="grid gap-2"><small>{wording(plan?.customerCount??0)}</small><DatasetButton variant="primary" disabled={busy||!fresh||!batch||!!receipt||!reason.trim()||!plan?.writeCount} onClick={()=>void apply()}>{saving?'저장 중…':uncertain?'저장 상태 다시 확인':`일정 ${plan?.writeCount??0}곳에 저장`}</DatasetButton></div></footer></>}
  </div>;
 }

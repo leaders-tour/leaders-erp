@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {gql,useQuery} from '@apollo/client';
 import type {CatalogUsageReport,UsageOwner,UsageOccurrence} from '@tour/validation';
 export const CATALOG_USAGE=gql`query CatalogUsageReport($input:JSON!){catalogUsageReport(input:$input)}`;
-export function useCatalogUsage(input:{kind:string;entityId:string;targetVersion?:number}|null){return useQuery<{catalogUsageReport:CatalogUsageReport}>(CATALOG_USAGE,{variables:{input},skip:!input,fetchPolicy:'network-only',notifyOnNetworkStatusChange:true});}
+export function useCatalogUsage(input:{kind:string;entityId:string;targetVersion?:number;fromVersion?:number}|null){return useQuery<{catalogUsageReport:CatalogUsageReport}>(CATALOG_USAGE,{variables:{input},skip:!input,fetchPolicy:'network-only',notifyOnNetworkStatusChange:true});}
 export interface UsageFilters {search:string;scope:string;kind:string;connection:string;difference:string;override:string;selectedOnly:boolean;page:number;selected:string[];active:string|null;basis:string|null;scroll:number;}
 export const defaultUsageFilters:UsageFilters={search:'',scope:'',kind:'',connection:'',difference:'',override:'',selectedOnly:false,page:1,selected:[],active:null,basis:null,scroll:0};
 export function filterUsageOccurrences(owner:UsageOwner,f:UsageFilters){return owner.occurrences.filter(o=>(!f.connection||(f.connection==='DIRECT')===o.direct)&&(!f.difference||(f.difference==='VERSION'?o.versionDifferent:f.difference==='VALUE'?o.valueDifferent:!o.versionDifferent&&!o.valueDifferent&&!o.fields?.some(f=>f.valueDifferent===null)&&!o.issues?.length))&&(!f.override||(f.override==='YES')===o.hasOverride));}

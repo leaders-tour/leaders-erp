@@ -27,7 +27,7 @@ export const bulkInputSchema=z.object({kind:bulkKinds,scope:z.literal('SOURCE_DE
  for(const change of v.changes){const field=bulkFields[v.kind].find(f=>f.key===change.key);if(!field){issue('이 범위에서 수정할 수 없는 필드입니다.');continue;}if(change.value===null){if(!field.clear)issue('필수 필드는 비울 수 없습니다.');}else if(field.type==='number'?(typeof change.value!=='number'||change.value<0):typeof change.value!=='string')issue('필드의 값과 단위를 확인해주세요.');else if(field.key==='name'&&(!String(change.value).trim()||String(change.value).length>120))issue('명칭은1~120자로 입력해주세요.');}
 });
 export type BulkInput=z.infer<typeof bulkInputSchema>;
-export function bulkEditorHref(kind:BulkKind,id:string){const source=bulkSourceKind(kind);return kind==='PLACE'?`/dataset/places/${id}/edit`:kind==='REGION'?`/dataset/places?${new URLSearchParams({tab:'regions',regionId:id})}`:kind==='ELEMENT'||kind==='SET'?`/dataset/elements/${id}`:kind==='BLOCK'?`/dataset/blocks?editor=${id}`:kind==='JOURNEY'?`/dataset/templates?editor=${id}`:`/dataset/workspace?kind=${source}&entityId=${id}`;}
+export function bulkEditorHref(kind:BulkKind,id:string){return kind==='PLACE'?`/dataset/places/${id}/edit`:kind==='REGION'?`/dataset/places/regions/${encodeURIComponent(id)}/edit`:kind==='ELEMENT'||kind==='SET'?`/dataset/elements/${id}`:kind==='BLOCK'?`/dataset/blocks?editor=${id}`:kind==='JOURNEY'?`/dataset/templates?editor=${id}`:`/dataset/places/routes/${id}`;}
 
 export interface BulkSearchRow {id:string;name:string;version:number;revision:number;country:string|null;status:string;type:string|null;activity:string|null;mode:string|null;regions:Array<{id:string;name:string}>;}
 export function bulkMatches(row:BulkSearchRow,filters:z.infer<typeof bulkSelectionContextSchema>){

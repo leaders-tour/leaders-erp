@@ -1,31 +1,28 @@
 import {parseCatalogDocumentTrace,resolveCatalogDocumentTrace} from './catalog-document-trace';
 import type {CatalogSourceKind,Prisma} from '@prisma/client';
 import {z} from 'zod';
-import {catalogSetDefinitionSchema,blockTimeSchema,resolveBlockTime,setSourceMinutes,usageCanonical,usageContentDifferences,usageCounts,usageDifference,usageValue,type CatalogUsageReport,type UsageOwner,type UsageOccurrence,type UsageDifference} from '@tour/validation';
+import {catalogSetDefinitionSchema,blockTimeSchema,resolveBlockTime,setSourceMinutes,usageCompositionDifference,usageCanonical,usageContentDifferences,usageCounts,usageDifference,usageValue,type CatalogUsageReport,type UsageOwner,type UsageOccurrence,type UsageDifference} from '@tour/validation';
 import {CatalogPinnedService,type PinnedNode} from './catalog-pinned.service';
 import {CatalogUseService} from './catalog-use.service';
 import {catalogPolicy} from './catalog-policy';
 import {DomainError} from '../../lib/errors';
 import type {CatalogResolvedActor} from './catalog-command.types';
 import {canonical,hash} from './catalog-version.service';
-const inputSchema=z.object({kind:z.enum(['REGION','PLACE','ROUTE','ELEMENT','BLOCK','JOURNEY']),entityId:z.string().min(1).max(191),targetVersion:z.number().int().positive().optional()}).strict();
+const inputSchema=z.object({kind:z.enum(['REGION','PLACE','ROUTE','ELEMENT','BLOCK','JOURNEY']),entityId:z.string().min(1).max(191),targetVersion:z.number().int().positive().optional(),fromVersion:z.number().int().positive().optional()}).strict();
 type Reference={fieldPath:string;referenceKind:CatalogSourceKind;referenceEntityId:string;referenceVersionNumber:number;content:Record<string,unknown>;references:Reference[]};
 const fieldPaths:Record<string,string>={NAME:'name',CUSTOMER_TEXT:'customerText',DURATION:'durationText',COST:'costRuleText',PARTICIPANTS:'elementDefinition.participation',RESOURCES:'elementDefinition.fields.resources'};
-const placementManifest=z.object({schemaVersion:z.literal(1),placements:z.array(z.object({placementId:z.string()}).passthrough())});
-function compositionDifference(previous:unknown,current:unknown){
- const before=placementManifest.safeParse(previous),after=placementManifest.safeParse(current);
- if(!before.success||!after.success)return {};
- const old=new Map(before.data.placements.map(p=>[p.placementId,p])),next=new Map(after.data.placements.map(p=>[p.placementId,p]));
- const added=[...next.keys()].filter(id=>!old.has(id)).length,removed=[...old.keys()].filter(id=>!next.has(id)).length;
- const changed=[...next].filter(([id,p])=>old.has(id)&&canonical(old.get(id))!==canonical(p)).length;
- return added||removed||changed?{composition:{added,removed,changed}}:{};
-}
 /** Repeatable-read, retained tree traversal. No legacy capture or write lock is acquired. */
 export async function catalogUsageReport(tx:Prisma.TransactionClient,input:unknown,actor:CatalogResolvedActor):Promise<CatalogUsageReport>{
  const parsed=inputSchema.safeParse(input);if(!parsed.success)throw new DomainError('VALIDATION_FAILED','조회 원본과 대상 버전을 확인해주세요.');const data=parsed.data,policy=await catalogPolicy(tx);
  const source=await tx.catalogContentSource.findUnique({where:{kind_entityId:{kind:data.kind,entityId:data.entityId}},include:{currentVersion:true}});if(!source?.currentVersion)throw new DomainError('NOT_FOUND','저장된 원본 버전이 없습니다.');
  const targetNumber=data.targetVersion??source.currentVersionNumber!,target=await tx.catalogContentVersion.findUnique({where:{sourceKind_sourceEntityId_number:{sourceKind:data.kind,sourceEntityId:data.entityId,number:targetNumber}}});if(!target)throw new DomainError('NOT_FOUND','비교 대상 버전이 없습니다.');if(hash(canonical(target.content))!==target.contentHash)throw new DomainError('INTEGRITY_ERROR','대상 원본 해시가 일치하지 않습니다.');
- const latest=target.content as Record<string,unknown>,previous=await tx.catalogContentVersion.findFirst({where:{sourceKind:data.kind,sourceEntityId:data.entityId,number:{lt:targetNumber}},orderBy:{number:'desc'}});
+ if (data.fromVersion !== undefined && data.fromVersion >= targetNumber) throw new DomainError('VALIDATION_FAILED','비교할 이전 버전을 확인해주세요.');
+ const latest=target.content as Record<string,unknown>;
+ const previous=await tx.catalogContentVersion.findFirst({
+   where:{sourceKind:data.kind,sourceEntityId:data.entityId,number:data.fromVersion ?? {lt:targetNumber}},
+   orderBy:{number:'desc'},
+ });
+ if (data.fromVersion !== undefined && !previous) throw new DomainError('NOT_FOUND','선택한 이전 버전이 없습니다.');
  if(previous&&hash(canonical(previous.content))!==previous.contentHash)throw new DomainError('INTEGRITY_ERROR','이전 원본 해시가 일치하지 않습니다.');
  const owners:UsageOwner[]=[],issues:CatalogUsageReport['issues']=[];
  // Cache immutable version/placement/reference reads within this one transaction/report only.
@@ -128,7 +125,7 @@ export async function catalogUsageReport(tx:Prisma.TransactionClient,input:unkno
   }catch(e){if(e instanceof DomainError&&e.code==='LIMIT_EXCEEDED')throw e;issues.push({owner:doc.id,message:e instanceof Error?e.message:'문서 연결 확인 실패'});}
  }
  return {target:{kind:data.kind,id:data.entityId,name:String(latest.name??data.entityId),version:targetNumber,previousVersion:previous?.number??null,currentHead:source.currentVersionNumber!,changes:previous?usageContentDifferences(previous.content as Record<string,unknown>,latest):[],
-  ...compositionDifference((previous?.content as Record<string,unknown>|undefined)?.placementManifest,latest.placementManifest)},owners,issues,complete:issues.length===0,documents:{state:linked?(unlinked||issues.some(i=>docs.some(d=>d.id===i.owner))?'PARTIAL':'LINKED'):'UNLINKED',linked,unlinked,scope:`접근 가능한 발행·보관 확정서 중 구조화 연결 ${linked}건 / 연결키 없는 문서 ${unlinked}건은 미연동. 초안은 제외. 문서 선택·수정 불가 · 발행 당시 고정 근거만 비교. 이름으로 연결하지 않음.`,contracts:{state:'UNLINKED',scope:'계약 수집 원천에는 일정 원본·배치·고정 버전의 발행 연결 계약이 없습니다. 계약 발행본의 연결 건수는 확인되지 않았으며 0건으로 단정하지 않습니다. 이름·문서번호만으로 추측 연결하지 않고 계약 개정·재발행은 별도 업무로 유지합니다.'}},counts:usageCounts(owners.filter(o=>o.scope!=='DOCUMENT'))};
+  ...usageCompositionDifference((previous?.content as Record<string,unknown>|undefined)?.placementManifest,latest.placementManifest)},owners,issues,complete:issues.length===0,documents:{state:linked?(unlinked||issues.some(i=>docs.some(d=>d.id===i.owner))?'PARTIAL':'LINKED'):'UNLINKED',linked,unlinked,scope:`접근 가능한 발행·보관 확정서 중 구조화 연결 ${linked}건 / 연결키 없는 문서 ${unlinked}건은 미연동. 초안은 제외. 문서 선택·수정 불가 · 발행 당시 고정 근거만 비교. 이름으로 연결하지 않음.`,contracts:{state:'UNLINKED',scope:'계약 수집 원천에는 일정 원본·배치·고정 버전의 발행 연결 계약이 없습니다. 계약 발행본의 연결 건수는 확인되지 않았으며 0건으로 단정하지 않습니다. 이름·문서번호만으로 추측 연결하지 않고 계약 개정·재발행은 별도 업무로 유지합니다.'}},counts:usageCounts(owners.filter(o=>o.scope!=='DOCUMENT'))};
 }
 
 /** Only stored schedule/customer text; never regenerate issued prose from current catalog content. */

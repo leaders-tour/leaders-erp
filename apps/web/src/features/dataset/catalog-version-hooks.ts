@@ -29,6 +29,12 @@ export interface CatalogContentSource {
   updatedAt: string;
 }
 
+export const CATALOG_HISTORY_TARGET = gql`
+  query HistoryTarget($kind: CatalogSourceKind!, $id: ID!) {
+    catalogHistoryTarget(kind: $kind, id: $id)
+  }
+`;
+
 const VERSION_FIELDS = gql`
   fragment CatalogImmutableVersionFields on CatalogContentVersion {
     id sourceKind sourceEntityId number schemaVersion content contentHash origin reason sourceUpdatedAt recordedAt

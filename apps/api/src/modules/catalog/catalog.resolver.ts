@@ -3,7 +3,7 @@ import {managedJobResult,managedJobCsv,managedRetryOptions,managedRetryPlan} fro
 import {compositionPlan,compositionExport,compositionJob} from './catalog-composition.service';
 import {csvPlan,csvExport,csvJob} from './catalog-csv.service';
 import {bulkIndex,bulkPlan,bulkJobResult} from './catalog-bulk.service';
-import {catalogHistory,historyDetail,historyTarget,restoreOptions,buildRestore,managementPlan} from './catalog-history.service';
+import {catalogHistory,historyDetail,versionWork,historyTarget,restoreOptions,buildRestore,managementPlan} from './catalog-history.service';
 import {temporaryCopyPreview,temporaryElementList,temporaryElementDetail} from './catalog-temporary-element.service';
 import {adoptionDependencyOptions,buildAdoptionJobPlan,adoptionRetryPlan,adoptionJobResult} from './catalog-adoption-job.service';
 import {buildCatalogAdoption,catalogAdoptionOptions} from './catalog-adoption.service';
@@ -193,6 +193,10 @@ export const catalogResolver = {
     catalogAdoptionJobs:async(_p:unknown,_args:unknown,ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();const jobs=await ctx.prisma.catalogJob.findMany({where:{actorKey:actor.key,rows:{some:{operation:'USAGE_APPLY_ROW'},every:{operation:'USAGE_APPLY_ROW'}}},orderBy:{createdAt:'desc'},take:25});return Promise.all(jobs.map(j=>adoptionJobResult(ctx.prisma,j.id,actor)));},
     catalogHistory:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>catalogHistory(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogHistoryDetail:async(_p:unknown,args:{id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>historyDetail(tx,args.id,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
+    catalogVersionWork:async(_p:unknown,args:{kind:CatalogSourceKind;id:string;number:number},ctx:AppContext)=>{
+      const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();
+      return ctx.prisma.$transaction(tx=>versionWork(tx,args.kind,args.id,args.number,actor));
+    },
     catalogHistoryTarget:async(_p:unknown,args:{kind:'REGION'|'PLACE'|'ROUTE'|'ELEMENT'|'BLOCK'|'JOURNEY';id:string},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>historyTarget(tx,args.kind,args.id,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogRestoreOptions:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(tx=>restoreOptions(tx,args.input,actor),{isolationLevel:'RepeatableRead',timeout:60000});},
     catalogRestorePlan:async(_p:unknown,args:{input:unknown},ctx:AppContext)=>{const actor=await new CatalogCommandService(ctx.prisma,{employeeId:requireStaffOrAbove(ctx).id}).resolvedActor();return ctx.prisma.$transaction(async tx=>{const p=await buildRestore(tx,args.input,actor);return {planHash:p.planHash,...p.summary};},{isolationLevel:'RepeatableRead',timeout:60000});},
@@ -389,6 +393,6 @@ function parseVisitLinkCandidates(value: unknown): Array<{ placeId: string; name
 const unifiedCatalogMutations = new Set(['prepareCatalogCommand','executeCatalogCommand','runCatalogJob','retryCatalogJob','runCatalogAdoptionJob']);
 for (const name of Object.keys(catalogResolver.Mutation)) {
   if (!unifiedCatalogMutations.has(name)) (catalogResolver.Mutation as Record<string, unknown>)[name] = () => {
-    throw new DomainError('LEGACY_WRITE_DISABLED', '이전 저장 경로는 보호를 위해 중지했습니다. 버전 작업공간에서 변경해주세요.');
+    throw new DomainError('LEGACY_WRITE_DISABLED', '이전 저장 경로는 보호를 위해 중지했습니다. 각 자료의 전용 편집 화면에서 변경해주세요.');
   };
 }

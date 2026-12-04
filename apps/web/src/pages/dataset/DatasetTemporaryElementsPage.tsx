@@ -1,50 +1,178 @@
+import {EditActionLabel} from '../../components/EditActionLabel';
+import { AppSelect } from '../../components/AppSelect';
+import { RefreshButton } from '../../components/RefreshButton';
+import {DatasetSearchSection, DatasetSearchInput} from '../../features/dataset/DatasetSearchSection';
 import {gql,useQuery} from '@apollo/client';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
-import {ELEMENT_ACTION_TYPES,ELEMENT_FIELDS,POSITION_MODES,TEMPORARY_STATES,type CatalogElementDefinition} from '@tour/validation';
+import {ELEMENT_ACTION_TYPES,ELEMENT_FIELDS,POSITION_MODES,usageCanonical,TEMPORARY_STATES,type CatalogElementDefinition} from '@tour/validation';
+import {JourneyDialog} from './JourneyDialog';
+import {JourneyIcon} from './JourneyIcon';
 import {useAuth} from '../../features/auth/context';
 import {useCatalogWorkspaceCommands} from '../../features/dataset/catalog-workspace-hooks';
-import {DatasetButton,DatasetPageHeader,datasetControlClass} from '../../features/dataset/ui';
-import {ElementDetailFields} from './ElementDetailFields';
-import {usePlaceWorkspace} from '../../features/dataset/place-workspace-hooks';
+import { DatasetTable, DatasetTableContent, type DatasetColumn, DatasetButton,DatasetPageHeader,datasetControlClass} from '../../features/dataset/ui';
 const LIST=gql`query TemporaryElements{catalogTemporaryElements}`;
 const DETAIL=gql`query TemporaryElement($id:ID!){catalogTemporaryElement(id:$id)}`;
-const card='grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-5',control=datasetControlClass+' !h-11 !w-full !min-w-0';
+const card='temp-panel',control=datasetControlClass+' !h-11 !w-full !min-w-0';
 type Status=keyof typeof TEMPORARY_STATES;
 interface Filter {search:string;status:string;requester:string;type:string;sort:string;min:string;max:string;locationMode:string;costMode:string;}
 const emptyFilter:Filter={search:'',status:'PENDING',requester:'',type:'',sort:'recent',min:'',max:'',locationMode:'',costMode:''};
 interface RequestRow {id:string;code:string;name:string;type:string;status:Status;revision:number;requester:{id:string;name:string};creationReason:string;submittedVersion:number|null;updatedAt:string;provenance:unknown;summary:{minutes:number|null;locationMode:string;costMode:string};}
 interface Detail {elementId:string;status:Status;revision:number;requesterEmployeeId:string;requester:{id:string;name:string};creationReason:string;submittedVersion:number|null;approvedVersion:number|null;submittedHash:string|null;version:number;currentVersion:number;contentHash:string;content:{name:string;customerText?:string;defaultPlaceId?:string;elementDefinition:CatalogElementDefinition};canEdit:boolean;canReview:boolean;provenance:{source:{id:string;version:number;name:string};owner:{scope:string;kind:string;id:string|null;version:number|null;placementPath:string[];label:string;draft:boolean};used:{event:unknown;memberCount:number|null};excluded:string[];references:Array<{fieldPath:string;referenceKind:string;referenceEntityId:string;referenceVersionNumber:number}>};currentOrigin:{sourceVersion?:number;sourceChanged?:boolean;ownerChanged?:boolean;unavailable?:boolean};comparison:Array<{key:string;label:string;original:unknown;used:unknown;submitted:unknown;changed:boolean}>;events:Array<{id:string;action:string;status:Status;versionNumber:number;note:string;actor:{name:string};recordedAt:string}>;}
-function value(v:unknown,key?:string):string {const field=ELEMENT_FIELDS.find(f=>f.key===key);if(typeof v==='string'&&field?.options?.[v])return field.options[v]!;if(v===null||v===undefined)return '미설정·배치 시 결정';if(v&&typeof v==='object'){const q=v as {mode?:string;amount?:number|null;unit?:string;rule?:string};if(field?.kind==='position'){const p=v as {mode?:string;id?:string};return `${POSITION_MODES[p.mode as keyof typeof POSITION_MODES]??p.mode??'미설정'}${p.id?' · '+p.id:''}`;}if(q.mode==='FIXED')return `${q.amount??'미정'} ${q.unit==='MIN'?'분':q.unit==='HOUR'?'시간':q.unit??''}`;if(q.mode==='DEFERRED')return '배치 후 결정';if(q.mode==='REFERENCE')return `참조 규칙 · ${q.rule??''}`;return JSON.stringify(v);}return String(v);}
+function value(v:unknown,key?:string):string {const field=ELEMENT_FIELDS.find(f=>f.key===key);if(typeof v==='string'&&field?.options?.[v])return field.options[v]!;if(v===null||v===undefined)return '미설정';if(v&&typeof v==='object'){const q=v as {mode?:string;amount?:number|null;unit?:string;rule?:string};if(q.mode==='DEFERRED')return '일정마다 지정';if(field?.kind==='position'){const p=v as {mode?:string;id?:string};return `${POSITION_MODES[p.mode as keyof typeof POSITION_MODES]??p.mode??'미설정'}${p.id?' · '+p.id:''}`;}if(q.mode==='FIXED')return q.amount==null?'미정':`${q.amount}${q.unit==='MIN'?'분':q.unit==='HOUR'?'시간':q.unit??''}`;if(q.mode==='REFERENCE')return `참조 규칙 · ${q.rule??''}`;return JSON.stringify(v);}return String(v);}
 function actorType(type:string){return ELEMENT_ACTION_TYPES[type as keyof typeof ELEMENT_ACTION_TYPES]?.label??type;}
 const when=(s:string)=>new Date(s).toLocaleString('ko-KR');
 export function DatasetTemporaryElementsPage(){
  const {employee}=useAuth(),[params,setParams]=useSearchParams(),key=`catalog.temporary.list:${employee?.id??'unknown'}`;
- const [filter,setFilter]=useState<Filter>(()=>{try{const stored=JSON.parse(sessionStorage.getItem(key)??'null') as Partial<Filter>|null;return {...emptyFilter,...Object.fromEntries(Object.entries(stored??{}).filter(([,v])=>typeof v==='string'))};}catch{return {...emptyFilter};}}),list=useQuery<{catalogTemporaryElements:{complete:boolean;rows:RequestRow[]}}>(LIST,{fetchPolicy:'network-only'}),rows=list.data?.catalogTemporaryElements.rows??[],[selected,setSelected]=useState(params.get('id')??''),[advanced,setAdvanced]=useState(false);
+ const [filter,setFilter]=useState<Filter>(()=>{if(params.has('id'))return {...emptyFilter,status:''};try{const stored=JSON.parse(sessionStorage.getItem(key)??'null') as Partial<Filter>|null;return {...emptyFilter,...Object.fromEntries(Object.entries(stored??{}).filter(([,v])=>typeof v==='string'))};}catch{return {...emptyFilter};}}),list=useQuery<{catalogTemporaryElements:{complete:boolean;rows:RequestRow[]}}>(LIST,{fetchPolicy:'network-only'}),rows=list.data?.catalogTemporaryElements.rows??[],[advanced,setAdvanced]=useState(false);
+ const [completed,setCompleted]=useState<{id:string;name:string;status:Status}|null>(null);
+ const selected=params.get('id')??'';
+ const initialSelection=useRef(!selected);
+ const listScroll=useRef<{element:Element;top:number}|null>(null);
+ function openRow(button:HTMLButtonElement,id:string) {
+   lastRow.current=button;
+   let container:Element|null=button.parentElement;
+   while(container&&!/(auto|scroll)/.test(getComputedStyle(container).overflowY))container=container.parentElement;
+   const element=container??document.scrollingElement;
+   if(element)listScroll.current={element,top:element.scrollTop};
+   choose(id);
+   if(window.matchMedia('(max-width:899px)').matches)requestAnimationFrame(()=>{
+     const back=document.querySelector<HTMLButtonElement>('.temp-back');
+     back?.focus({preventScroll:true});
+     back?.scrollIntoView({block:'nearest'});
+   });
+ }
+ function backToList() {
+   setMobileDetail(false);
+   requestAnimationFrame(()=>{
+     lastRow.current?.focus({preventScroll:true});
+     const saved=listScroll.current;
+     if(saved)saved.element.scrollTop=saved.top;
+   });
+ }
+ const lastRow=useRef<HTMLButtonElement|null>(null);
+ const [mobileDetail,setMobileDetail]=useState(Boolean(selected));
  useEffect(()=>{try{sessionStorage.setItem(key,JSON.stringify(filter));}catch{}},[key,filter]);
  const base=rows.filter(r=>{const text=[r.name,r.id,r.code,r.creationReason,r.requester.name,JSON.stringify(r.provenance)].join(' ').toLowerCase();return (!filter.search||text.includes(filter.search.toLowerCase()))&&(!filter.requester||r.requester.id===filter.requester)&&(!filter.type||r.type===filter.type)&&(!filter.min||r.summary.minutes!==null&&r.summary.minutes>=Number(filter.min))&&(!filter.max||r.summary.minutes!==null&&r.summary.minutes<=Number(filter.max))&&(!filter.locationMode||r.summary.locationMode===filter.locationMode)&&(!filter.costMode||r.summary.costMode===filter.costMode);}),visible=base.filter(r=>!filter.status||r.status===filter.status).sort((a,b)=>filter.sort==='name'?a.name.localeCompare(b.name,'ko'):b.updatedAt.localeCompare(a.updatedAt));
- const choose=(id:string)=>{setSelected(id);const next=new URLSearchParams(params);next.set('id',id);setParams(next);};
- useEffect(()=>{if(!selected&&visible.length)choose(visible[0]!.id);},[selected,visible[0]?.id]);
- const patch=(v:Partial<typeof filter>)=>setFilter((s:typeof filter)=>({...s,...v}));
- return <div className="grid min-w-0 gap-5 text-slate-800"><DatasetPageHeader breadcrumb="일정 데이터 관리 / 일정요소 / 원본 관리" title="임시 일정요소 검토" description="반복 사용할 기본값을 비교하고 제출한 버전을 정규 요소로 등록합니다." actions={<Link className="inline-flex min-h-11 items-center text-sm text-violet-700 underline" to="/dataset/elements">원본 목록으로</Link>}/>
- <section className={card} aria-label="임시 요청 검색"><div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]"><label className="grid gap-2 text-sm">검색<input aria-label="임시 요청 검색" className={control} placeholder="이름·ID·생성 사유·출처" value={filter.search} onChange={e=>patch({search:e.target.value})}/></label><label className="grid gap-2 text-sm">요청자<select aria-label="임시 요청자" className={control} value={filter.requester} onChange={e=>patch({requester:e.target.value})}><option value="">전체</option>{[...new Map(rows.map(r=>[r.requester.id,r.requester])).values()].map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label className="grid gap-2 text-sm">요소 유형<select aria-label="임시 유형" className={control} value={filter.type} onChange={e=>patch({type:e.target.value})}><option value="">전체</option>{Object.entries(ELEMENT_ACTION_TYPES).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label><label className="grid gap-2 text-sm">정렬<select className={control} value={filter.sort} onChange={e=>patch({sort:e.target.value})}><option value="recent">최근 요청·수정순</option><option value="name">이름순</option></select></label></div><div className="flex flex-wrap items-center gap-2"><DatasetButton variant={!filter.status?'primary':'outline'} onClick={()=>patch({status:''})}>전체 {base.length}</DatasetButton>{Object.entries(TEMPORARY_STATES).map(([status,label])=><DatasetButton key={status} variant={filter.status===status?'primary':'outline'} onClick={()=>patch({status})}>{label} {base.filter(r=>r.status===status).length}</DatasetButton>)}<DatasetButton onClick={()=>setAdvanced(v=>!v)}>상세 조건</DatasetButton><DatasetButton onClick={()=>patch({search:'',requester:'',type:'',status:'',min:'',max:'',locationMode:'',costMode:''})}>필터 초기화</DatasetButton></div>{advanced&&<div className="grid min-w-0 gap-3 rounded-lg bg-slate-50 p-3 md:grid-cols-4"><label className="grid gap-2 text-sm">최소 소요시간(분)<input type="number" min="0" className={control} value={filter.min} onChange={e=>patch({min:e.target.value})}/></label><label className="grid gap-2 text-sm">최대 소요시간(분)<input type="number" min="0" className={control} value={filter.max} onChange={e=>patch({max:e.target.value})}/></label><label className="grid gap-2 text-sm">시작 위치<select className={control} value={filter.locationMode??''} onChange={e=>patch({locationMode:e.target.value})}><option value="">전체</option><option value="FIXED">고정 장소</option><option value="DEFERRED">배치 후 결정</option><option value="PREVIOUS_END">이전 일정 종료 장소</option></select></label><label className="grid gap-2 text-sm">원가 방식<select className={control} value={filter.costMode??''} onChange={e=>patch({costMode:e.target.value})}><option value="">전체</option><option value="ITEMIZED">항목별 처리</option><option value="NONE">원가 없음</option><option value="FORMULA">계산 규칙</option><option value="REFERENCE">단가 참조</option><option value="DEFERRED">배치 후 결정</option></select></label>{filter.min&&filter.max&&Number(filter.min)>Number(filter.max)&&<p role="alert" className="text-sm text-rose-700 md:col-span-4">최대 시간은 최소 시간 이상으로 입력해주세요.</p>}<p className="text-xs text-slate-500 md:col-span-4">정규 기본값의 시간·위치·원가를 검색합니다. 시간 미정인 요소는 범위 검색에서 제외됩니다.</p></div>}<p className="text-xs text-slate-500">상태별 수량은 검색 조건에 맞는 고유 요소 기준입니다. 제출 횟수를 중복 집계하지 않습니다.{!list.data?.catalogTemporaryElements.complete?' · 최대1,000건 범위입니다.':''}</p></section>
+ const active=visible.find(r=>r.id===selected);
+ function choose(id:string, open=true) {
+   initialSelection.current=false;
+   setMobileDetail(open && Boolean(id));
+   const next=new URLSearchParams(params);
+   if(id)next.set('id',id);else next.delete('id');
+   setParams(next,{replace:true});
+ }
+ useEffect(()=>{
+   if(!list.data || list.loading || list.error)return;
+   if(selected && !active)choose('');
+   else if(initialSelection.current && visible.length && window.matchMedia('(min-width: 900px)').matches)choose(visible[0]!.id,false);
+ },[selected,active?.id,list.data,list.loading,visible[0]?.id]);
+ function patch(v:Partial<Filter>) {initialSelection.current=false;setFilter(s=>({...s,...v}));}
+ const filterCount=[filter.requester,filter.type,filter.min,filter.max,filter.locationMode,filter.costMode].filter(Boolean).length;
+ const pending=base.find(r=>r.status==='PENDING' && r.id!==selected);
+ return <div className={'temp-review'+(mobileDetail&&active?' temp-show-detail':'')}>
+ <DatasetPageHeader breadcrumb="일정 데이터 관리 / 일정요소" title="임시 활동 검토" description="승인하면 제출한 기본값으로 정규 활동을 등록합니다." actions={<Link className="temp-link" to="/dataset/elements">일정요소 목록</Link>}/>
+ <DatasetSearchSection title="임시 요청 검색" label="요청 검색 조건" className="temp-search" onReset={()=>patch({...emptyFilter,status:'',sort:filter.sort})} resetDisabled={!filterCount && !filter.search && !filter.status}>
+ <div className="temp-status dataset-tabs" aria-label="요청 상태">{(['PENDING','NEEDS_CHANGES','APPROVED','DRAFT',''] as const).map(status=><button key={status} aria-pressed={filter.status===status} onClick={()=>patch({status})}>{status?TEMPORARY_STATES[status]:'전체'} <small>{status?base.filter(r=>r.status===status).length:base.length}</small></button>)}</div>
+ <div className="temp-tools"><label className="grid flex-1 gap-2 text-sm">활동명·ID·요청 이유<DatasetSearchInput aria-label="임시 요청 검색" placeholder="활동명·ID·요청 이유 검색" value={filter.search} onChange={e=>patch({search:e.target.value})}/></label>
+ <DatasetButton aria-haspopup="dialog" onClick={()=>setAdvanced(true)}>필터 {filterCount||''}</DatasetButton>
+ </div>
+ {advanced&&<JourneyDialog title="요청 필터" onClose={()=>setAdvanced(false)}><DatasetSearchSection embedded label="요청 필터" className="temp-filters"><label className="grid gap-2 text-sm">요청자<AppSelect aria-label="임시 요청자" className={control} value={filter.requester} onChange={e=>patch({requester:e.target.value})}><option value="">전체</option>{[...new Map(rows.map(r=>[r.requester.id,r.requester])).values()].map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</AppSelect></label>
+<div className="request-filter-row"><label className="grid gap-2 text-sm">활동 유형<AppSelect aria-label="임시 유형" className={control} value={filter.type} onChange={e=>patch({type:e.target.value})}><option value="">전체</option>{Object.entries(ELEMENT_ACTION_TYPES).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</AppSelect></label><fieldset className="search-duration"><legend>소요시간 (분)</legend><div>
+  <input type="number" min="0" aria-label="최소 소요시간(분)" placeholder="최소" value={filter.min} onChange={e=>patch({min:e.target.value})}/>
+  <span aria-hidden="true">–</span>
+  <input type="number" min="0" aria-label="최대 소요시간(분)" placeholder="최대" value={filter.max} onChange={e=>patch({max:e.target.value})}/>
+ </div></fieldset></div>
+<div className="request-filter-row"><label className="grid gap-2 text-sm">시작 위치<AppSelect className={control} value={filter.locationMode??''} onChange={e=>patch({locationMode:e.target.value})}><option value="">전체</option><option value="FIXED">고정 장소</option><option value="DEFERRED">배치 후 결정</option><option value="PREVIOUS_END">이전 일정 종료 장소</option></AppSelect></label><label className="grid gap-2 text-sm">원가 방식<AppSelect className={control} value={filter.costMode??''} onChange={e=>patch({costMode:e.target.value})}><option value="">전체</option><option value="ITEMIZED">항목별 처리</option><option value="NONE">원가 없음</option><option value="FORMULA">계산 규칙</option><option value="REFERENCE">단가 참조</option><option value="DEFERRED">배치 후 결정</option></AppSelect></label></div>
+{filter.min&&filter.max&&Number(filter.min)>Number(filter.max)&&<p role="alert" className="text-sm text-rose-700">최대 시간은 최소 시간 이상으로 입력해주세요.</p>}<p className="text-xs text-slate-500">시간 범위를 입력하면 소요시간이 정해진 활동만 표시합니다.</p></DatasetSearchSection><div className="temp-buttons"><DatasetButton onClick={()=>setAdvanced(false)}>결과 보기</DatasetButton></div></JourneyDialog>}
+ {list.data&&!list.data.catalogTemporaryElements.complete&&<small>최근 조회한 최대 1,000건에서 검색합니다.</small>}</DatasetSearchSection>
  {list.error&&<p role="alert">{list.error.message}<DatasetButton onClick={()=>void list.refetch()}>다시 조회</DatasetButton></p>}
- <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]"><aside className={card} aria-label="임시 요청 목록"><h2 className="font-semibold">{filter.status?TEMPORARY_STATES[filter.status as Status]:'전체 요청'} · {visible.length}개</h2>{list.loading&&<p role="status">요청 조회 중…</p>}{visible.map(r=><button key={r.id} onClick={()=>choose(r.id)} className={'grid min-w-0 gap-3 rounded-xl border p-4 text-left text-sm '+(selected===r.id?'border-slate-900 bg-slate-900 text-white':'border-slate-200 bg-white')}><strong>{r.name}</strong><span>{r.code} · {actorType(r.type)} · {TEMPORARY_STATES[r.status]}</span><span className={'text-xs '+(selected===r.id?'text-slate-200':'text-slate-500')}>{r.requester.name} · {when(r.updatedAt)}</span></button>)}{!visible.length&&!list.loading&&<p className="text-sm">해당 조건의 요청이 없습니다. 필터를 초기화해주세요.</p>}<p className="border-t pt-4 text-xs leading-5 text-slate-500">한 번만 사용하는 값은 블록에서 적용하면 됩니다. 임시 복사·승인은 재사용할 정규 기본값을 만들 때 진행합니다.</p></aside>{selected?<TemporaryDetail key={selected} id={selected} onRefresh={()=>list.refetch()} onNext={()=>{const next=base.find(r=>r.status==='PENDING'&&r.id!==selected);if(next)choose(next.id);}} hasNext={base.some(r=>r.status==='PENDING'&&r.id!==selected)}/>:<section className={card}>왼쪽에서 요청 한 건을 선택해주세요.</section>}</div></div>;
+ {completed&&<div role="status" className="temp-reason"><strong>{completed.name} · {TEMPORARY_STATES[completed.status]}</strong>
+ {completed.status==='APPROVED'&&<Link className="temp-link" to={`/dataset/elements/${completed.id}`}>등록한 활동 보기</Link>}
+ <button className="temp-icon" title="결과 닫기" aria-label="결과 닫기" onClick={()=>setCompleted(null)}><JourneyIcon name="close"/></button></div>}
+ <div className="temp-layout">
+ <aside className="temp-panel temp-list" aria-label="임시 요청 목록"><div className="temp-heading"><h2>요청 {visible.length}건</h2><label className="text-sm"><span className="sr-only">정렬</span><AppSelect className={control} value={filter.sort} onChange={e=>patch({sort:e.target.value})}><option value="recent">최근 요청·수정순</option><option value="name">이름순</option></AppSelect></label></div>
+ {list.loading&&<p role="status">요청을 불러오는 중…</p>}
+ {visible.map(r=><button key={r.id} aria-pressed={selected===r.id} className="temp-row" onClick={e=>openRow(e.currentTarget,r.id)}>
+ <strong>{r.name}</strong><small>{r.code} · {actorType(r.type)}{!filter.status&&' · '+TEMPORARY_STATES[r.status]}</small><small>{r.requester.name} · {new Date(r.updatedAt).toLocaleDateString('ko-KR')}</small></button>)}
+ {!visible.length&&!list.loading&&!list.error&&<p>조건에 맞는 요청이 없습니다.</p>}</aside>
+ {active&&!list.error?<div className="temp-detail"><button className="temp-back" onClick={backToList}><JourneyIcon name="left"/>목록으로</button>
+ <TemporaryDetail key={active.id} id={active.id} onRefresh={status=>{setCompleted({id:active.id,name:active.name,status});return list.refetch();}} hasNext={!!pending} onNext={()=>{if(pending){patch({status:'PENDING'});choose(pending.id);}}}/></div>
+ :visible.length>0&&<p className="temp-panel temp-placeholder">검토할 요청을 선택하세요.</p>}</div></div>;
 }
-function TemporaryDetail({id,onRefresh,onNext,hasNext}:{id:string;onRefresh:()=>Promise<unknown>;onNext:()=>void;hasNext:boolean}){
- const {employee}=useAuth(),query=useQuery<{catalogTemporaryElement:Detail}>(DETAIL,{variables:{id},fetchPolicy:'network-only'}),data=query.data?.catalogTemporaryElement,places=usePlaceWorkspace(),commands=useCatalogWorkspaceCommands(),noteKey=`catalog.temporary.memo:${employee?.id}:${id}`,[note,setNote]=useState(()=>{try{return sessionStorage.getItem(noteKey)??'';}catch{return '';}}),[creationReason,setCreationReason]=useState<string|null>(null),[error,setError]=useState(''),[action,setAction]=useState(''),[stamp,setStamp]=useState(''),[success,setSuccess]=useState(''),[full,setFull]=useState(false),memo=useRef<HTMLTextAreaElement>(null);
+function TemporaryDetail({id,onRefresh,onNext,hasNext}:{id:string;onRefresh:(status:Status)=>Promise<unknown>;onNext:()=>void;hasNext:boolean}){
+ const {employee}=useAuth(),query=useQuery<{catalogTemporaryElement:Detail}>(DETAIL,{variables:{id},fetchPolicy:'network-only'}),data=query.data?.catalogTemporaryElement,commands=useCatalogWorkspaceCommands(),noteKey=`catalog.temporary.memo:${employee?.id??'unknown'}:${id}`,[note,setNote]=useState(()=>{try{return sessionStorage.getItem(noteKey)??'';}catch{return '';}}),[creationReason,setCreationReason]=useState<string|null>(null),[error,setError]=useState(''),[action,setAction]=useState(''),[stamp,setStamp]=useState(''),[success,setSuccess]=useState(''),[full,setFull]=useState(false),memo=useRef<HTMLTextAreaElement>(null);
  useEffect(()=>{try{sessionStorage.setItem(noteKey,note);}catch{}},[note,noteKey]);
  if(query.loading&&!data)return <section className={card} role="status">제출 내용 조회 중…</section>;
  if(!data)return <section className={card} role="alert">{query.error?.message??'요청을 찾을 수 없습니다.'}<DatasetButton onClick={()=>void query.refetch()}>다시 조회</DatasetButton></section>;
  const signature=JSON.stringify([data.revision,data.version,data.contentHash,note,creationReason]),origin=data.provenance,definition=data.content.elementDefinition;
  async function prepare(next:string){if(!data)return;setSuccess('');setError('');commands.discardPreview();if(next==='REQUEST_CHANGES'&&!note.trim()){setError('보완할 항목과 이유를 입력해주세요.');memo.current?.focus();return;}setAction(next);setStamp(signature);if(next==='SUBMIT')await commands.plan('TEMP_SUBMIT',{entityId:id,expectedRevision:data.revision,expectedVersion:data.currentVersion,creationReason:creationReason??data.creationReason,reason:'임시 요소 승인 요청'});else await commands.plan('TEMP_REVIEW',{entityId:id,expectedRevision:data.revision,expectedVersion:data.version,submittedHash:data.submittedHash,action:next,note,reason:next==='APPROVE'?'임시 요소 정규 등록':'임시 요소 보완 요청'});}
- async function apply(){const receipt=await commands.apply();if(!receipt)return;if(receipt.status==='FAILED'){setError(receipt.errorMessage??'다시 조회해주세요.');return;}setSuccess(receipt.result.status==='APPROVED'?'같은 ID로 정규 요소 등록을 완료했습니다.':receipt.result.status==='PENDING'?'제출 버전을 고정하고 승인 요청했습니다.':'보완 요청을 기록했습니다.');await Promise.all([query.refetch(),onRefresh()]);}
- const linkClass='inline-flex min-h-11 items-center text-violet-700 underline';
- return <article className="grid min-w-0 gap-5" aria-label="선택 임시 요청 검토"><section className={card}><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{data.content.name}</h2><p className="mt-2 break-all text-xs text-slate-500">{id} · 제출/검토 내용 v{data.version} · {actorType(definition.type)} · {TEMPORARY_STATES[data.status]}</p></div><DatasetButton onClick={()=>setFull(v=>!v)}>요소 전체 항목 보기</DatasetButton></div><div className="grid min-w-0 gap-4 rounded-lg bg-slate-50 p-4 md:grid-cols-2"><div><p className="text-xs text-slate-500">복사 출처</p><Link className={linkClass} to={`/dataset/versions?kind=ELEMENT&id=${origin.source.id}&version=${origin.source.version}`}>{origin.source.name} · v{origin.source.version}</Link></div><div><p className="text-xs text-slate-500">사용 위치</p>{origin.owner.id?<Link className={linkClass+' break-all'} to={origin.owner.scope==='USE'?`/dataset/versions?useId=${origin.owner.id}&revision=${origin.owner.version}&focus=${encodeURIComponent(JSON.stringify(origin.owner.placementPath))}`:`/dataset/versions?kind=${origin.owner.kind}&id=${origin.owner.id}&version=${origin.owner.version}&focus=${encodeURIComponent(JSON.stringify(origin.owner.placementPath))}`}>{origin.owner.label||origin.owner.kind} · 고정 배치 열기</Link>:<p className="mt-2 text-sm">{origin.owner.label||'작성 중 블록'} · 미저장 출처 기록</p>}{origin.owner.draft&&<p className="text-xs text-slate-500">제출 당시 편집값은 아래에 보존됩니다. 출처를 열어도 미저장 초안을 저장하지 않습니다.</p>}</div></div>{(data.currentOrigin.sourceChanged||data.currentOrigin.ownerChanged||data.currentOrigin.unavailable)&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">현재 출처가 제출 당시와 다르거나 열 수 없습니다. 아래 비교는 제출 당시 고정값이며 최신값으로 자동 갱신하지 않았습니다.</p>}
- <h3 className="font-semibold">재사용할 기본값 비교</h3><div className="hidden grid-cols-4 gap-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-500 md:grid"><span>항목</span><span>원본값</span><span>당시 배치 사용값</span><span>정규 등록할 기본값</span></div>{data.comparison.filter(c=>full||['name','type','action','duration','startLocation','endLocation','customerText','costMode'].includes(c.key)||c.changed).map(c=><div key={c.key} className={'grid min-w-0 gap-3 rounded-lg p-3 text-sm md:grid-cols-4 '+(c.changed?'bg-violet-50':'border-b border-slate-100')}><strong>{c.label}</strong>{([['원본값',c.original],['배치 사용값',c.used],['등록 기본값',c.submitted]] as const).map(([label,v])=><div key={label} className="min-w-0"><span className="mb-1 block text-xs text-slate-500 md:hidden">{label}</span><p className="break-words">{c.key==='type'?actorType(String(v)):c.key==='action'?(ELEMENT_ACTION_TYPES[definition.type]?.actions as Record<string,string>)?.[String(v)]??String(v):value(v,c.key)}</p></div>)}</div>)}<div className="grid gap-3 border-t pt-4 text-sm"><p>당시 일차·시각: {(()=>{const e=origin.used.event as {startLabel?:string;endLabel?:string}|null;return e?.startLabel?`${e.startLabel} ~ ${e.endLabel??'종료 미정'}`:'시각 미정';})()} · 참여 여행자 {origin.used.memberCount??'미확인'}명</p><p className="text-slate-500">날짜·시각·인원·조 배정은 출처 기록입니다. 새 공통 기본값에 복사하지 않습니다.</p></div>
- {full&&<div className="grid min-w-0 gap-4 rounded-lg border border-slate-200 p-4"><h3 className="font-semibold">제출 버전 v{data.version} 전체 항목 · 읽기 전용</h3><fieldset disabled className="grid min-w-0 gap-4">{(['location','specific','conditions'] as const).map(section=><ElementDetailFields key={section} type={definition.type} action={definition.action} fields={definition.fields??{}} places={places.data?.catalogPlaceWorkspace.places??[]} regions={places.data?.catalogPlaceWorkspace.regions??[]} onChange={()=>undefined} onNewPlace={()=>undefined} section={section} contextLabel={`제출 v${data.version}`}/>)}</fieldset><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs">{JSON.stringify({definition,references:origin.references},null,2)}</pre></div>}
- </section><div className="grid min-w-0 gap-5 lg:grid-cols-2"><section className={card}><h3 className="font-semibold">생성 사유</h3><p className="whitespace-pre-wrap text-sm">{data.creationReason}</p><p className="text-xs text-slate-500">요청자 {data.requester.name}</p></section><section className={card}><h3 className="font-semibold">고객 기본문구</h3><p className="whitespace-pre-wrap text-sm">{data.content.customerText||'문구 없음'}</p><p className="text-xs text-slate-500">새 요소의 기본 표현입니다. 기존 블록의 저장 문구는 유지됩니다.</p></section><section className={card}><h3 className="font-semibold">요청·검토 이력</h3>{data.events.map(e=><div key={e.id} className="border-l-2 border-violet-200 pl-3 text-sm"><p>{TEMPORARY_STATES[e.status]} · 내용 v{e.versionNumber} · {e.actor.name}</p><p className="mt-1 text-xs text-slate-500">{when(e.recordedAt)} · {({CREATED:'임시 요소 생성',SUBMITTED:'승인 요청',EDITED:'요청 내용 수정',APPROVE:'정규 등록',REQUEST_CHANGES:'보완 요청'} as Record<string,string>)[e.action]??e.action}</p>{e.note&&<p className="mt-2 whitespace-pre-wrap">{e.note}</p>}</div>)}</section><section className={card}><h3 className="font-semibold">검토 메모</h3><label className="grid gap-2 text-sm">보완 요청 시 필수 · 승인 시 선택<textarea ref={memo} aria-label="임시 검토 메모" aria-invalid={!!error&&!note.trim()} aria-describedby="temporary-note-error" className={control+' !h-32'} maxLength={1000} value={note} disabled={commands.loading} onChange={e=>{setNote(e.target.value);setError('');commands.discardPreview();}}/></label><p className="text-xs text-slate-500">메모는 이 기기에 임시 보관하므로 요청·출처 화면을 오가도 유지됩니다. 처리 버튼을 실행하면 검토 이력에 기록됩니다.</p>{error&&<p id="temporary-note-error" role="alert" className="text-sm text-rose-700">{error}</p>}</section></div>
- {data.canEdit&&<section className={card}><h3 className="font-semibold">요청자 수정·재제출</h3><Link className={linkClass} to={`/dataset/elements/${id}?returnTemporary=${id}`}>기본값 수정 · 같은 임시 ID 유지</Link><p className="text-sm text-slate-500">내용을 저장하면 기존 제출은 승인할 수 없고 수정한 버전을 다시 요청해야 합니다.</p><label className="grid gap-2 text-sm">재사용할 생성 사유<input className={control} aria-label="임시 요청 생성 사유" maxLength={500} value={creationReason??data.creationReason} onChange={e=>{setCreationReason(e.target.value);commands.discardPreview();}}/></label><DatasetButton disabled={commands.loading||data.status==='PENDING'||!(creationReason??data.creationReason).trim()} onClick={()=>void prepare('SUBMIT')}>수정한 버전 승인 요청</DatasetButton></section>}
- {(success||commands.message)&&<p role="status" className="rounded-lg bg-emerald-50 p-4 text-sm">{success||commands.message}</p>}{data.currentVersion!==data.version&&data.status!=='APPROVED'&&<p role="alert">열어 본 제출 버전과 최신 내용이 다릅니다. 내용을 다시 확인하고 제출해주세요.</p>}<section className="grid gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm"><strong>{data.status==='APPROVED'?'정규 등록 완료 · 같은 ID를 유지합니다.':'승인하면 같은 ID의 정규 요소로 전환됩니다.'}</strong><p>출처 원본과 기존 배치의 연결·개별값·저장 문구는 유지됩니다. 기존 배치 교체는 블록에서 별도로 선택하세요.</p></section><footer className={card}><div className="flex flex-wrap gap-3"><DatasetButton disabled={commands.loading} onClick={()=>{commands.discardPreview();void query.refetch();}}>최신 제출본 다시 확인</DatasetButton>{employee?.role==='ADMIN'&&<><DatasetButton disabled={commands.loading||!data.canReview} onClick={()=>void prepare('REQUEST_CHANGES')}>보완 요청</DatasetButton><DatasetButton variant="primary" disabled={commands.loading||!data.canReview} onClick={()=>void prepare('APPROVE')}>승인·정규 등록 검토</DatasetButton></>}{data.status==='APPROVED'&&<><Link className={linkClass} to={`/dataset/elements/${id}`}>정규 요소 열기</Link><DatasetButton disabled={!hasNext} onClick={onNext}>다음 승인 대기 보기</DatasetButton></>}</div>{commands.preview&&stamp===signature&&<div className="grid gap-3 rounded-lg bg-violet-50 p-4"><p className="text-sm">내용 v{data.version} · {action==='APPROVE'?'같은 ID의 정규 전환':action==='SUBMIT'?'제출 버전 고정':'보완 의견 기록'} · 기존 일정 변경 없음</p><DatasetButton variant="primary" disabled={commands.loading} onClick={()=>void apply()}>{commands.loading?'처리 중…':action==='APPROVE'?'확인한 제출본 승인·정규 등록':action==='SUBMIT'?'확인한 버전 제출':'확인한 보완 요청 기록'}</DatasetButton></div>}</footer>
+ async function apply(){const receipt=await commands.apply();if(!receipt)return;if(receipt.status==='FAILED'){setError(receipt.errorMessage??'다시 조회해주세요.');return;}if(action==='APPROVE'||action==='REQUEST_CHANGES'){
+   setNote('');setAction('');
+   try{sessionStorage.removeItem(noteKey);}catch{/* The submitted memo is already in the review history. */}
+ }setSuccess(receipt.result.status==='APPROVED'?'정규 활동으로 등록했습니다.':receipt.result.status==='PENDING'?'이 버전으로 승인을 요청했습니다.':'보완을 요청했습니다.');await Promise.all([query.refetch(),onRefresh(receipt.result.status as Status)]);}
+ const linkClass='temp-link';
+ const differing=data.comparison.filter(c=>c.changed||usageCanonical(c.used)!==usageCanonical(c.original));
+ const same=data.comparison.filter(c=>!differing.includes(c));
+ const event=origin.used.event as {startLabel?:string;endLabel?:string}|null;
+ function fieldValue(c:Detail['comparison'][number],v:unknown) {
+   if(v==null)return '미설정';
+   if(c.key==='type')return actorType(String(v));
+   if(c.key==='action')return (ELEMENT_ACTION_TYPES[definition.type]?.actions as Record<string,string>)?.[String(v)]??String(v);
+   return value(v,c.key);
+ }
+ const comparisonColumns: DatasetColumn<Detail['comparison'][number]>[] = [
+   {key:'field', label:'항목', rowHeader:true, render:c=>c.key==='customerText'?'고객 안내':c.label},
+   {key:'original', label:'활동 원본값', render:c=>fieldValue(c,c.original)},
+   {key:'used', label:'일정에서 쓴 값', render:c=>fieldValue(c,c.used)},
+   {key:'submitted', label:data.status==='APPROVED'?'승인한 기본값':'요청한 기본값', render:c=>fieldValue(c,c.submitted)},
+ ];
+ function comparison(items:Detail['comparison']) {
+   return <DatasetTable variant="review" aria-label="활동 기본값 비교" className="temp-table">
+     <DatasetTableContent columns={comparisonColumns} rows={items} rowKey={row=>row.key}/>
+   </DatasetTable>;
+ }
+ const preparing=commands.loading;
+ const confirming=commands.preview && stamp===signature;
+ return <article className="temp-panel" aria-label="선택 임시 요청 검토">
+ <header className="temp-heading"><div><small>{actorType(definition.type)} · {data.submittedVersion?'제출':'활동'} v{data.version}</small><h2>{data.content.name}</h2></div>
+ <span className="temp-badge">{TEMPORARY_STATES[data.status]}</span><RefreshButton title="제출본 다시 불러오기" aria-label="제출본 다시 불러오기" disabled={preparing} onClick={()=>{commands.discardPreview();void query.refetch();}}/></header>
+ <div className="temp-reason"><strong>요청 이유</strong><p>{data.creationReason}</p><small>{data.requester.name}</small></div>
+ {(data.currentOrigin.sourceChanged||data.currentOrigin.ownerChanged||data.currentOrigin.unavailable)&&<p className="temp-warning">원래 활동이나 일정이 바뀌었거나 조회되지 않습니다. 제출 당시 값으로 비교합니다.</p>}
+ <section><div className="temp-heading"><h3>활동 기본값 비교</h3><button className="temp-link" aria-haspopup="dialog" onClick={()=>setFull(true)}>출처·이력 보기</button></div>{differing.length?comparison(differing):<p>모든 항목의 값이 같습니다.</p>}
+</section>
+ {data.currentVersion!==data.version && data.status!=='APPROVED'&&<p role="alert">제출 후 내용이 바뀌었습니다. 수정한 버전으로 다시 요청하세요.</p>}
+ {data.canReview && <section className="temp-actions" aria-label="요청 처리">
+ <label>검토 메모 <small>승인 시 선택 · 보완 요청 시 필수</small><textarea ref={memo} aria-label="임시 검토 메모" className={control+' !h-12'} maxLength={1000} value={note} disabled={preparing} onChange={e=>{setNote(e.target.value);setError('');commands.discardPreview();}}/></label>
+ {error&&<p role="alert">{error}</p>}
+ {!confirming&&<div className="temp-buttons">
+ {note.trim()&&<button className="temp-link" disabled={preparing} onClick={()=>void prepare('REQUEST_CHANGES')}>보완 내용 확인</button>}
+ <DatasetButton variant="primary" disabled={preparing} onClick={()=>void prepare('APPROVE')}>등록값 미리보기</DatasetButton>
+ </div>}</section>}
+ {confirming && (action==='SUBMIT'?data.canEdit:data.canReview)&&<section className="temp-confirm" aria-labelledby="temp-confirm-name">
+ <header className="temp-confirm-head">
+ <small>{action==='APPROVE'?'정규 활동 기본값':action==='SUBMIT'?'승인 요청':'보완 요청'} · v{data.version}</small>
+ <h3 id="temp-confirm-name">{data.content.name}</h3>
+ </header>
+ {action==='APPROVE'?<dl className="temp-confirm-values">{differing.filter(c=>c.key!=='name').map(c=>
+ <div key={c.key}><dt>{c.key==='customerText'?'고객 안내':c.label}</dt><dd>{fieldValue(c,c.submitted)}</dd></div>)}</dl>
+ :<dl className="temp-confirm-values"><div><dt>{action==='SUBMIT'?'요청 이유':'보완 사유'}</dt><dd>{action==='SUBMIT'?(creationReason??data.creationReason):note}</dd></div></dl>}
+ <div className="temp-buttons temp-confirm-footer">{action==='APPROVE'&&<small>기존 일정은 원래 활동을 계속 사용합니다.</small>}<DatasetButton disabled={preparing} onClick={()=>{commands.discardPreview();setAction('');}}>취소</DatasetButton><DatasetButton variant="primary" disabled={preparing} onClick={()=>void apply()}>{action==='APPROVE'?'승인하고 등록':action==='SUBMIT'?'승인 요청':'보완 요청'}</DatasetButton></div></section>}
+ {(success||commands.message)&&<p role="status">{success||commands.message}</p>}
+ {data.status==='APPROVED'&&<div className="temp-buttons"><Link className={linkClass} to={`/dataset/elements/${id}`}>등록한 활동 보기</Link><DatasetButton disabled={!hasNext} onClick={onNext}>다음 승인 대기 보기</DatasetButton></div>}
+ {full&&<JourneyDialog wide title={data.content.name+' · 요청 자료'} onClose={()=>setFull(false)}>
+ <div className="temp-record">
+ <section><h3>제출 당시 일정과 출처</h3>
+ <dl className="temp-record-facts">
+ <dt>원래 활동</dt><dd><Link className={linkClass} to={`/dataset/versions?kind=ELEMENT&id=${origin.source.id}&version=${origin.source.version}`}>{origin.source.name} · v{origin.source.version}</Link></dd>
+ <dt>사용한 일정</dt><dd>{origin.owner.id?<Link className={linkClass} to={(origin.owner.scope==='USE'?`/dataset/versions?useId=${origin.owner.id}&revision=${origin.owner.version}`:`/dataset/versions?kind=${origin.owner.kind}&id=${origin.owner.id}&version=${origin.owner.version}`)+`&focus=${encodeURIComponent(JSON.stringify(origin.owner.placementPath))}`}>{origin.owner.label||'제출 당시 일정 보기'}</Link>:origin.owner.label||'작성 중인 일정'} {origin.owner.draft&&<small>작성 중 기록</small>}</dd>
+ <dt>시각 · 인원</dt><dd>{event?.startLabel?`${event.startLabel} ~ ${event.endLabel??'종료 미정'}`:'시각 미정'} · {origin.used.memberCount==null?'인원 미확인':`여행자 ${origin.used.memberCount}명`}</dd></dl></section>
+ <section><h3>검토 이력 <small>{data.events.length}건</small></h3>
+ <ol>{data.events.map(e=><li className="temp-log" key={e.id}><div><strong>{({CREATED:'임시 저장',SUBMITTED:'승인 요청',EDITED:'내용 수정',APPROVE:'정규 등록',REQUEST_CHANGES:'보완 요청'} as Record<string,string>)[e.action]??TEMPORARY_STATES[e.status]}</strong> <span>{e.actor.name}</span></div><small>{when(e.recordedAt)} · v{e.versionNumber}</small>{e.note&&<p>{e.note}</p>}</li>)}</ol></section>
+ {same.length>0&&<section><h3>값이 같은 항목 <small>{same.length}개</small></h3><dl className="temp-shared">{same.map(c=><div key={c.key}><dt>{c.key==='customerText'?'고객 안내':c.label}</dt><dd>{fieldValue(c,c.submitted)}</dd></div>)}</dl></section>}
+ <footer><small>활동 ID {id}</small><a className="temp-link" href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({definition,references:origin.references},null,2))} download={`활동-${id}-v${data.version}.json`}>제출 원본 다운로드 · v{data.version}</a></footer>
+ </div>
+ </JourneyDialog>}
+ {data.canEdit&&<section className={card}><h3 className="font-semibold">활동 수정·재요청</h3><Link className={linkClass} to={`/dataset/elements/${id}?returnTemporary=${id}`}><EditActionLabel>활동 기본값 수정</EditActionLabel></Link><p className="text-sm text-slate-500">수정한 뒤에는 다시 승인을 요청하세요.</p><label className="grid gap-2 text-sm">요청 이유<input className={control} aria-label="임시 요청 생성 사유" maxLength={500} value={creationReason??data.creationReason} onChange={e=>{setCreationReason(e.target.value);commands.discardPreview();}}/></label><DatasetButton disabled={commands.loading||data.status==='PENDING'||!(creationReason??data.creationReason).trim()} onClick={()=>void prepare('SUBMIT')}>수정한 버전 승인 요청</DatasetButton></section>}
  </article>;
 }

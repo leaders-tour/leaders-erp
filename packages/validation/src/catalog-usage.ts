@@ -1,3 +1,5 @@
+import {z} from 'zod';
+
 /** A read model only: selecting occurrences never writes/adopts a source. */
 export interface UsageValue {present:boolean;value:unknown;}
 export interface UsageDifference {path:string;reference:UsageValue;current:UsageValue;target:UsageValue;origin:'SOURCE'|'ADOPTED'|'OVERRIDE'|'UNRESOLVED';adoptedVersion:number|null;versionDifferent:boolean;valueDifferent:boolean|null;}
@@ -10,3 +12,19 @@ export function usageDifference(path:string,reference:UsageValue,current:UsageVa
 export function usageContentDifferences(reference:Record<string,unknown>,target:Record<string,unknown>):UsageDifference[]{const skip=new Set(['placementManifest','referenceManifest','setItems','placements']);const paths=new Set<string>();function walk(v:Record<string,unknown>,prefix=''){for(const [k,x]of Object.entries(v)){if(!prefix&&skip.has(k))continue;const p=prefix?prefix+'.'+k:k;if(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length)walk(x as Record<string,unknown>,p);else paths.add(p);}}walk(reference);walk(target);return [...paths].sort().map(p=>usageDifference(p,usageValue(reference,p),usageValue(reference,p),usageValue(target,p))).filter(d=>d.valueDifferent);}
 export function usageSelectionKey(owner:string,occurrence:string){return JSON.stringify([owner,occurrence]);}
 export function usageCounts(owners:UsageOwner[]):CatalogUsageReport['counts']{return {owners:owners.length,placements:owners.reduce((n,o)=>n+o.occurrences.length,0),versionDifferent:owners.filter(o=>o.occurrences.some(x=>x.versionDifferent)).length,valueDifferent:owners.filter(o=>o.occurrences.some(x=>x.valueDifferent)).length,overrides:owners.filter(o=>o.occurrences.some(x=>x.hasOverride)).length};}
+
+const placementManifest = z.object({
+  schemaVersion: z.literal(1),
+  placements: z.array(z.object({placementId: z.string()}).passthrough()),
+});
+
+export function usageCompositionDifference(previous: unknown, current: unknown) {
+  const before = placementManifest.safeParse(previous), after = placementManifest.safeParse(current);
+  if (!before.success || !after.success) return {};
+  const old = new Map(before.data.placements.map(p => [p.placementId,p]));
+  const next = new Map(after.data.placements.map(p => [p.placementId,p]));
+  const added = [...next.keys()].filter(id => !old.has(id)).length;
+  const removed = [...old.keys()].filter(id => !next.has(id)).length;
+  const changed = [...next].filter(([id,p]) => old.has(id) && usageCanonical(old.get(id)) !== usageCanonical(p)).length;
+  return added || removed || changed ? {composition:{added,removed,changed}} : {};
+}
