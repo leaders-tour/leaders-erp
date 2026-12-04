@@ -1,10 +1,32 @@
 import {z} from 'zod';
+import type { JourneyBlockEdit } from './catalog-journey-edit';
 import {blockMovementEstimateSchema,type BlockMovementEstimate} from './catalog-block-movement-schema';
 const id=z.string().min(1).max(191),path=z.tuple([id,id]),pairs=z.array(z.object({from:id,to:id}).strict()).max(200);
 export const journeyConnectionSchema=z.object({id:z.string().uuid(),placementKey:id,executionId:z.string().uuid(),fromPath:path,toPath:path,members:pairs,resources:pairs,confirmed:z.literal(true),distance:z.object({km:z.number().finite().min(0).nullable(),source:z.string().max(80),policyVersion:z.number().int().positive().nullable(),samples:z.array(z.object({id,revision:z.number().int().positive()}).strict()).max(300)}).strict().optional(),estimate:blockMovementEstimateSchema,chosenMinutes:z.number().int().min(0).max(43200),originalStart:z.number().int().min(0).max(86400)}).strict().superRefine((v,c)=>{if(v.fromPath[0]===v.toPath[0]||!v.members.length&&!v.resources.length)c.addIssue({code:'custom',message:'서로 다른 블록과 명시한 이동 대상이 필요합니다.'});for(const list of [v.members.map(p=>p.from),v.members.map(p=>p.to),v.resources.map(p=>p.from),v.resources.map(p=>p.to)])if(new Set(list).size!==list.length)c.addIssue({code:'custom',message:'연결 이동 대상이 중복됐습니다.'});});
 export type JourneyConnection=z.infer<typeof journeyConnectionSchema>;
 export interface JourneyMovementEvent{path:[string,string];name:string;start:number|null;end:number|null;from:string|null;to:string|null;members:string[]|null;resources:string[];movement:boolean;connector?:boolean;manual:boolean;memberSlots:Record<string,string>;resourceSlots:Record<string,string>;resourceQuantities?:Record<string,number|null>}
 export interface JourneyMovementCandidate{key:string;fromPath:[string,string];toPath:[string,string];fromName:string;toName:string;fromPlaceId:string|null;toPlaceId:string|null;start:number|null;end:number|null;members:Array<{from:string;to:string}>;resources:Array<{from:string;to:string}>;memberIds:string[];resourceIds:string[];state:'NEEDED'|'PENDING'|'CONFLICT'|'EXISTING';message:string;existingPaths:string[][]}
+type JourneyRouteEstimate = BlockMovementEstimate & {
+  distance: NonNullable<JourneyConnection['distance']>;
+};
+
+export interface JourneyMovementReport {
+  options: Array<JourneyMovementCandidate & {
+    routes: JourneyRouteEstimate[];
+    edit: JourneyBlockEdit;
+    localStart: number | null;
+  }>;
+  differences: Array<{
+    link: JourneyConnection;
+    appliedMinutes: number | null;
+    latest: JourneyRouteEstimate | null;
+    changed: boolean;
+    messages: string[];
+  }>;
+  truncated: boolean;
+  actual: boolean;
+}
+
 export const journeyMovementScopeCovered=(members:string[]|null,resources:string[],neededMembers:string[],neededResources:string[])=>neededMembers.every(id=>members?.includes(id))&&neededResources.every(id=>resources.includes(id));
 const same=(a:string[],b:string[])=>a.length===b.length&&a.every(id=>b.includes(id));
 export function journeyMovementCandidates(events:JourneyMovementEvent[]):JourneyMovementCandidate[]{
