@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {blockListRows,filterBlocks,initialBlockList,blockComposition,blockDaySummaries,blockTimeOverview} from './block-list';
+import {blockListRows,filterBlocks,initialBlockList,blockListStateSchema,blockComposition,blockDaySummaries,blockTimeOverview} from './block-list';
 import type {SourceSummary} from './catalog-workspace-hooks';
 import type {CatalogBlockRow} from './hooks';
 const event=(i:number,start:unknown,end:unknown,durationMinutes:number|null)=>({executionId:`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`,placementKey:`p${i}`,start,end,durationMinutes});
@@ -8,6 +8,13 @@ const unset={mode:'UNSET'};
 const time=(events:unknown[],dayCount=3)=>({schemaVersion:1,dayCount,timezone:'Asia/Ulaanbaatar',baseDate:null,events});
 const source=(id:string,content:Record<string,unknown>):SourceSummary=>({kind:'BLOCK',entityId:id,currentVersionNumber:2,revision:2,usageStatus:'ACTIVE',draftCompleteness:'READY',temporaryApproval:'NONE',content});
 describe('block list version and day semantics',()=>{
+ it('restores saved legacy review independently of usage status',()=>{
+  const saved=blockListStateSchema.parse({...initialBlockList(),status:'LEGACY'});
+  expect(saved).toMatchObject({status:'ALL',legacyOnly:true});
+  const rows=blockListRows([],[source('active-old',{}),source('active-current',{blockTime:time([])}),
+    {...source('inactive-old',{}),usageStatus:'INACTIVE'}]);
+  expect(filterBlocks(rows,{...saved,status:'ACTIVE'}).map(r=>r.id)).toEqual(['active-old']);
+ });
  it('uses the current source, never legacy metrics or locations from a different version',()=>{
   const old={id:'a',name:'old',code:'BL-001',dayCount:9,fromLabel:'old place',compositionText:'old composition'} as CatalogBlockRow;
   const current=source('a',{name:'new',dayCount:9,blockTime:time([],2)});

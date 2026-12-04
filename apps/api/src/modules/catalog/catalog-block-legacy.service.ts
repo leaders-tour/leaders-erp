@@ -12,7 +12,7 @@ const uuid=(s:string)=>{const h=createHash('sha256').update(s).digest('hex');ret
 /** Reconstruct a proposal from archived rows; raw legacy links use explicit latest-at-review versions. No writes. */
 export async function previewLegacyBlock(tx:Prisma.TransactionClient,raw:unknown){
  const d=input.parse(raw),source=await new CatalogVersionService(tx).getSource('BLOCK',d.entityId);
- if(!source?.currentVersion||source.currentVersionNumber!==d.expectedVersionNumber||!source.legacyBaseMatchesCurrent)throw new DomainError('CONFLICT','기존 블록 기준이 달라졌습니다. 버전 작업공간에서 먼저 비교해주세요.');
+ if(!source?.currentVersion||source.currentVersionNumber!==d.expectedVersionNumber||!source.legacyBaseMatchesCurrent)throw new DomainError('CONFLICT','기존 블록 기준이 달라졌습니다. 블록 목록에서 다시 열어 확인해주세요.');
  const origin=source.currentVersion,content=origin.content as Record<string,unknown>;
  if(content.blockTime!==undefined&&content.shape==='DAY')throw new DomainError('VALIDATION_FAILED','새 시간표 블록은 기존 편집기에서 수정해주세요.');
  const definition:BlockTime={...newBlockTime(),dayCount:Math.max(1,Number(content.dayCount??1))};

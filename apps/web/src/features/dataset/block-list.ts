@@ -4,12 +4,13 @@ import type {SourceSummary} from './catalog-workspace-hooks';
 import type {CatalogBlockRow} from './hooks';
 
 export const blockListStateSchema=z.object({
- activity:z.string().default(''),relation:z.enum(['ALL','DIRECT','NESTED']).default('ALL'),descending:z.boolean().default(false),search:z.string().max(500),days:z.enum(['ALL','ONE','MULTI']),status:z.enum(['ALL','ACTIVE','INACTIVE','LEGACY']),
+ detailKey:z.string().optional(),
+ activity:z.string().default(''),relation:z.enum(['ALL','DIRECT','NESTED']).default('ALL'),descending:z.boolean().default(false),search:z.string().max(500),days:z.enum(['ALL','ONE','MULTI']),status:z.enum(['ALL','ACTIVE','INACTIVE','LEGACY']),legacyOnly:z.boolean().default(false),
  sort:z.enum(['name','days','code']),page:z.number().int().positive(),size:z.union([z.literal(20),z.literal(50),z.literal(100)]),
  expanded:z.array(z.string()).max(200),selected:z.array(z.string()).max(200),scroll:z.number().nonnegative(),
-});
+}).transform(s => ({...s, status: s.status === 'LEGACY' ? 'ALL' as const : s.status, legacyOnly: s.legacyOnly || s.status === 'LEGACY'}));
 export type BlockListState=z.infer<typeof blockListStateSchema>;
-export const initialBlockList=():BlockListState=>({activity:'',relation:'ALL',descending:false,search:'',days:'ALL',status:'ALL',sort:'code',page:1,size:20,expanded:[],selected:[],scroll:0});
+export const initialBlockList=():BlockListState=>({activity:'',relation:'ALL',descending:false,search:'',days:'ALL',status:'ALL',legacyOnly:false,sort:'code',page:1,size:20,expanded:[],selected:[],scroll:0});
 export interface BlockListRow {id:string;name:string;code:string;days:number|null;source:SourceSummary|null;content:Record<string,unknown>;legacy:CatalogBlockRow|null;}
 const dayCount=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=1&&v<=30?v:null;
 export function blockListRows(native:CatalogBlockRow[],sources:SourceSummary[]):BlockListRow[]{
@@ -23,7 +24,7 @@ export function filterBlocks(rows:BlockListRow[],state:BlockListState){
  const search=state.search.trim().toLocaleLowerCase();
  return rows.filter(r=>[r.name,r.code,r.id].join(' ').toLocaleLowerCase().includes(search))
  .filter(r=>state.days==='ALL'||state.days==='ONE'&&r.days===1||state.days==='MULTI'&&r.days!==null&&r.days>1)
- .filter(r=>state.status==='ALL'||(state.status==='LEGACY'? !r.source||!r.content.blockTime:r.source?.usageStatus===state.status))
+ .filter(r=>(state.status==='ALL'||r.source?.usageStatus===state.status)&&(!state.legacyOnly||!r.source||!r.content.blockTime))
  .sort((a,b)=>state.sort==='days'?(a.days??Infinity)-(b.days??Infinity)||a.name.localeCompare(b.name,'ko'):String(state.sort==='name'?a.name:a.code).localeCompare(String(state.sort==='name'?b.name:b.code),'ko',{numeric:true}));
 }
 export function blockComposition(row:BlockListRow){

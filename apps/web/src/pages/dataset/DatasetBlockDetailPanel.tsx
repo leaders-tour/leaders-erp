@@ -1,3 +1,4 @@
+import { AppSelect } from '../../components/AppSelect';
 import { useState } from 'react';
 import {
   useAddCatalogBlockDay,
@@ -75,23 +76,23 @@ export function DatasetBlockDetailPanel({ block, onClose }: DatasetBlockDetailPa
 
           <div className="mt-4 grid gap-3 md:grid-cols-[120px_minmax(0,1fr)_auto]">
             <DatasetField label="일차">
-              <select className={datasetControlClass} value={dayIndex} onChange={(event) => setDayIndex(Number(event.target.value))}>
+              <AppSelect className={datasetControlClass} value={dayIndex} onChange={(event) => setDayIndex(Number(event.target.value))}>
                 {days.map((day) => (
                   <option key={day} value={day}>
                     {day}일차
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </DatasetField>
             <DatasetField label="요소">
-              <select className={datasetControlClass} value={elementId} onChange={(event) => setElementId(event.target.value)}>
+              <AppSelect className={datasetControlClass} value={elementId} onChange={(event) => setElementId(event.target.value)}>
                 <option value="">선택</option>
                 {elements.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </DatasetField>
             <div className="flex items-end">
               <DatasetButton
