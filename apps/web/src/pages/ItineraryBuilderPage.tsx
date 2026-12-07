@@ -201,6 +201,9 @@ import {
   type SegmentOption,
 } from '../features/plan-template/route-autofill';
 import { resolveTemplateStopDisplayName } from '../features/plan-template/template-stop-display';
+import { LocationChoicePicker } from '../features/plan-template/LocationChoicePicker';
+import { RouteDaySummary } from '../features/plan-template/RouteDaySummary';
+import { appendLocationChoice, buildLocationChoices } from '../features/plan-template/location-choice-model';
 import {
   ManualAdjustmentsModal,
   type ManualAdjustmentDraftRow,
@@ -1199,6 +1202,7 @@ const REGIONS_FIRST_DAY_BOOST_QUERY = gql`
   query ItineraryBuilderRegionsFirstDayBoost {
     regions {
       id
+      name
       alwaysIncludeFirstDayStart
     }
   }
@@ -3030,7 +3034,7 @@ export function ItineraryBuilderPage(): JSX.Element {
     variables: { includeInactive: true },
   });
   const { data: regionsFirstDayData } = useQuery<{
-    regions: Array<{ id: string; alwaysIncludeFirstDayStart: boolean }>;
+    regions: Array<{ id: string; name: string; alwaysIncludeFirstDayStart: boolean }>;
   }>(REGIONS_FIRST_DAY_BOOST_QUERY);
   const { data: locationData, loading: locationsLoading } = useQuery<{ locations: LocationRow[] }>(
     LOCATIONS_QUERY,
@@ -3738,6 +3742,34 @@ export function ItineraryBuilderPage(): JSX.Element {
       travelStartDate,
       travelEndDate,
       variantType,
+    ],
+  );
+
+  const locationChoices = useMemo(
+    () => buildLocationChoices({
+      options: selectedRoute.length === 0 ? firstDayOptions : nextOptions,
+      selectedRoute,
+      segments: filteredSegments,
+      connections: filteredOvernightStayConnections,
+      regionNames: new Map((regionsFirstDayData?.regions ?? []).map((region) => [region.id, region.name])),
+      totalDays,
+      buildRows: buildAutoRowsForRoute,
+      getNextLocations: (route) => buildNextOptions({
+        filteredLocations,
+        filteredSegments,
+        filteredMultiDayBlockConnections: filteredOvernightStayConnections,
+        selectedRoute: route,
+        totalDays,
+        variantType,
+        targetDate: travelStartDate
+          ? getRouteDateForDayIndex(travelStartDate, getConsumedRouteDayCount(route) + 1)
+          : undefined,
+      }),
+    }),
+    [
+      selectedRoute, firstDayOptions, nextOptions, filteredSegments,
+      filteredOvernightStayConnections, regionsFirstDayData, totalDays,
+      buildAutoRowsForRoute, filteredLocations, variantType, travelStartDate,
     ],
   );
 
@@ -7372,7 +7404,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                   <span>일정 선택</span>
                 </h2>
                 <p className="mt-1 text-xs text-slate-600">
-                  이전 일차와 연결 가능한 목적지만 버튼으로 노출됩니다.
+                  이전 일차와 연결 가능한 목적지를 검색하고, 식사·일정 구성을 비교해 선택하세요.
                 </p>
                 <div className="mt-4 grid gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm">
                   <div className="text-xs font-semibold text-slate-700">
@@ -7424,28 +7456,18 @@ export function ItineraryBuilderPage(): JSX.Element {
                       <p className="mt-1 text-xs text-slate-500">
                         첫날 가능 목적지로 시작하거나, 연박/기차 블록으로 바로 시작할 수 있습니다.
                       </p>
-                      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3">
-                        {firstDayOptions.map((location) => (
-                          <button
-                            key={`start-${location.id}`}
-                            type="button"
-                            onClick={() => {
-                              applySelectedRouteChange([
-                                {
-                                  kind: 'LOCATION',
-                                  locationId: location.id,
-                                  locationVersionId: getDefaultVersionId(location),
-                                },
-                              ]);
-                              setIsMultiDayBlockSectionOpen(false);
-                            }}
-                            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-100"
-                          >
-                            <span className="whitespace-pre-line">
-                              {formatLocationNameMultiline(location.name)}
-                            </span>
-                          </button>
-                        ))}
+                      <div className="mt-3">
+                        <LocationChoicePicker
+                          dayLabel="1일차"
+                          disabled={routeGraphLoading}
+                          choices={locationChoices}
+                          onSelect={(location) => {
+                            applySelectedRouteChange(appendLocationChoice(
+                              [], location, filteredSegments, filteredOvernightStayConnections,
+                            ));
+                            setIsMultiDayBlockSectionOpen(false);
+                          }}
+                        />
                       </div>
                       {firstDayOptions.length === 0 ? (
                         <p className="mt-3 text-xs text-amber-700">
@@ -7528,6 +7550,17 @@ export function ItineraryBuilderPage(): JSX.Element {
 
                   {selectedRoute.map((stop, index) => {
                     const isLastSelectedStop = index === selectedRoute.length - 1;
+                    const summaryStart = getRouteStopStartDayIndex(selectedRoute, index);
+                    const summaryEnd = getRouteStopEndDayIndex(selectedRoute, index);
+                    const summaryRows = planRows
+                      .filter((row) => row.rowType !== 'EXTERNAL_TRANSFER')
+                      .slice(summaryStart - 1, summaryEnd);
+                    const summaryDestination = stop.kind === 'MULTI_DAY_BLOCK'
+                      ? filteredOvernightStays.find((item) => item.id === stop.multiDayBlockId)?.title ?? '연속 일정'
+                      : formatLocationNameInline(resolveTemplateStopDisplayName(
+                          stop.locationId, summaryStart, locationById, planRows,
+                          templateStopByDayForDisplay.get(summaryStart),
+                        ));
                     return (
                     <div
                       key={`selected-${index + 1}`}
@@ -7551,6 +7584,11 @@ export function ItineraryBuilderPage(): JSX.Element {
                           ×
                         </button>
                       ) : null}
+                      <RouteDaySummary
+                        dayLabel={summaryStart === summaryEnd ? `${summaryStart}일차` : `${summaryStart}~${summaryEnd}일차`}
+                        destination={summaryDestination}
+                        rows={summaryRows}
+                      >
                       {(() => {
                         const startDayIndex = getRouteStopStartDayIndex(selectedRoute, index);
                         const endDayIndex = getRouteStopEndDayIndex(selectedRoute, index);
@@ -7784,6 +7822,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                           </>
                         );
                       })()}
+                      </RouteDaySummary>
                     </div>
                     );
                   })}
@@ -7796,59 +7835,15 @@ export function ItineraryBuilderPage(): JSX.Element {
                         {getConsumedRouteDayCount(selectedRoute) + 1}일차 선택
                       </div>
                       <div className="grid gap-3">
-                        <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-                          {nextOptions.map((location) => (
-                            <button
-                              key={location.id}
-                              type="button"
-                              onClick={() =>
-                                applySelectedRouteChange((prev) => {
-                                  const lastStop = prev[prev.length - 1];
-                                  if (lastStop?.kind === 'MULTI_DAY_BLOCK') {
-                                    const connection = findMultiDayBlockConnection(
-                                      filteredOvernightStayConnections,
-                                      lastStop.multiDayBlockId,
-                                      location.id,
-                                    );
-                                    return [
-                                      ...prev,
-                                      {
-                                        kind: 'LOCATION',
-                                        locationId: location.id,
-                                        locationVersionId: getDefaultVersionId(location),
-                                        multiDayBlockConnectionId: connection?.id,
-                                        multiDayBlockConnectionVersionId:
-                                          getDefaultMultiDayBlockConnectionVersionId(connection) || undefined,
-                                      },
-                                    ];
-                                  }
-
-                                  const fromId = prev[prev.length - 1]?.locationId ?? '';
-                                  const segment = findSegment(
-                                    filteredSegments,
-                                    fromId,
-                                    location.id,
-                                  );
-                                  return [
-                                    ...prev,
-                                    {
-                                      kind: 'LOCATION',
-                                      locationId: location.id,
-                                      locationVersionId: getDefaultVersionId(location),
-                                      segmentId: segment?.id,
-                                      segmentVersionId: undefined,
-                                    },
-                                  ];
-                                })
-                              }
-                              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-100"
-                            >
-                              <span className="whitespace-pre-line">
-                                {formatLocationNameMultiline(location.name)}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
+                        <LocationChoicePicker
+                          dayLabel={`${nextRouteDayIndex}일차`}
+                          contextLabel={`앞선 경로: ${formatLocationNameInline(locationById.get(selectedRoute[selectedRoute.length - 1]?.locationId ?? '')?.name)}`}
+                          disabled={routeGraphLoading}
+                          choices={locationChoices}
+                          onSelect={(location) => applySelectedRouteChange((previous) =>
+                            appendLocationChoice(previous, location, filteredSegments, filteredOvernightStayConnections),
+                          )}
+                        />
                         {nextOptions.length === 0 ? (
                           <p className="text-xs text-amber-700">
                             선택 가능한 다음 목적지가 없습니다.
