@@ -91,12 +91,14 @@ function placeNameParts(name: LocationOption['name']): string[] {
 }
 
 export function getChoiceDifferences(choices: LocationChoice[]): ChoiceDifference[] {
+  // Compare what is displayed; line endings and surrounding spaces are not a different itinerary.
+  const text = (value: string | undefined) => (value ?? '').normalize('NFC').replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).join('\n');
   const fields: Array<[ChoiceDifference, (choice: LocationChoice) => string]> = [
-    ['식사', (choice) => choice.row?.mealCellText ?? ''],
-    ['시간', (choice) => choice.row?.timeCellText ?? ''],
-    ['일정', (choice) => choice.row?.scheduleCellText ?? ''],
-    ['숙박', (choice) => choice.row?.lodgingCellText ?? ''],
-    ['다음 목적지', (choice) => JSON.stringify(choice.nextLocations?.map((location) => location.id).sort()) ?? 'unknown'],
+    ['식사', (choice) => text(choice.row?.mealCellText)],
+    ['시간', (choice) => text(choice.row?.timeCellText)],
+    ['일정', (choice) => text(choice.row?.scheduleCellText)],
+    ['숙박', (choice) => text(choice.row?.lodgingCellText)],
+    ['다음 목적지', (choice) => choice.isLastDay ? 'last-day' : JSON.stringify(choice.nextLocations?.map((location) => location.id).sort()) ?? 'unknown'],
   ];
   return fields.filter(([, read]) => new Set(choices.map(read)).size > 1).map(([label]) => label);
 }

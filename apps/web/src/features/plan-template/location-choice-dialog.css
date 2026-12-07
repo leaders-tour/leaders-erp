@@ -10,8 +10,17 @@
 .location-choice-dialog__body { display: grid; grid-template-columns: minmax(200px, 27%) minmax(0, 1fr); flex: 1; min-height: 0; }
 .location-choice-dialog__places { overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid #e2e8f0; padding: 12px; background: #f8fafc; }
 .location-choice-dialog__comparison { overflow-y: auto; overscroll-behavior: contain; min-width: 0; padding: 20px; }
-.location-choice-dialog__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; align-items: start; }
+.location-choice-dialog__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; align-items: start; }
 .location-choice-dialog__mobile-places { display: none; }
+.location-choice-card { position: relative; min-width: 0; padding: 16px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; }
+.location-choice-card__select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+.location-choice-card__select:hover { box-shadow: inset 0 0 0 2px #2563eb; }
+.location-choice-card__select:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.location-choice-card__differences { border-left: 4px solid #d97706; border-radius: 8px; background: #fffbeb; padding: 12px; }
+/* The disclosure is a sibling of the native card button. Reading/copying details must not select a location. */
+.location-choice-card__details { position: relative; z-index: 2; margin-top: 8px; border-top: 1px solid #e2e8f0; cursor: auto; }
+.location-choice-card__details > summary { border-radius: 4px; }
+.location-choice-card__details > summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 @media (max-width: 640px) {
   .location-choice-dialog { inset: 0; transform: none; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
   .location-choice-dialog__body { grid-template-columns: minmax(0, 1fr); }
