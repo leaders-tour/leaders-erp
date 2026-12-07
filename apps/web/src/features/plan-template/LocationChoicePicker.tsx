@@ -1,12 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { formatLocationNameInline } from '../location/display';
 import {
   filterLocationChoiceGroups,
   groupLocationChoices,
-  type ChoiceDifference,
   type LocationChoice,
   type LocationChoiceGroup,
 } from './location-choice-model';
+import { describeNextLocations, getChoiceDifferenceDetails, type ChoiceDifferenceDetail } from './location-choice-comparison';
 import type { LocationOption } from './route-autofill';
 import './location-choice-dialog.css';
 
@@ -18,63 +17,55 @@ interface Props {
   disabled?: boolean;
 }
 
-function DifferenceLabel({ label, differences }: { label: ChoiceDifference; differences: ChoiceDifference[] }) {
+function ChoiceContents({ choice, group }: { choice: LocationChoice; group: LocationChoiceGroup }) {
+  const fields = [
+    ['식사 · 아침 / 점심 / 저녁', choice.row?.mealCellText || '등록된 식사 없음'],
+    ['시간', choice.row?.timeCellText || '등록된 시간 없음'],
+    ['일정', choice.row?.scheduleCellText || '등록된 일정 없음'],
+    ['숙박', choice.row?.lodgingCellText || '등록된 숙박 없음'],
+    ['다음 목적지', describeNextLocations(choice, group.choices)],
+  ];
   return (
-    <span className="mb-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
-      {label}
-      {differences.includes(label) ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">구성별 다름</span> : null}
-    </span>
+    <dl className="space-y-3">
+      {fields.map(([label, value]) => <div key={label}>
+        <dt className="mb-1 text-xs font-semibold text-slate-500">{label}</dt>
+        <dd className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{value}</dd>
+      </div>)}
+    </dl>
   );
 }
 
-function ChoiceCard({ choice, group, onSelect }: {
+function ChoiceCard({ choice, group, differences, onSelect }: {
   choice: LocationChoice;
   group: LocationChoiceGroup;
+  differences: ChoiceDifferenceDetail[];
   onSelect: (location: LocationOption) => void;
 }) {
+  const id = useId();
   const number = group.choices.findIndex((item) => item.location.id === choice.location.id) + 1;
-  const nextNames = [...new Set((choice.nextLocations ?? []).map((location) => formatLocationNameInline(location.name)))];
   return (
-    <article className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4" aria-label={`${group.name} 구성 ${number}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <article className="location-choice-card" aria-label={`${group.name} 구성 ${number}`}>
+      <button type="button" className="location-choice-card__select" onClick={() => onSelect(choice.location)}
+        aria-label={`${group.name} 구성 ${number} 선택`} aria-describedby={differences.length ? `${id}-differences` : undefined} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-semibold text-slate-900">구성 {number}</h4>
         {choice.regionName ? <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{choice.regionName}</span> : null}
       </div>
-      <div>
-        <DifferenceLabel label="식사" differences={group.differences} />
-        <div className={`rounded-lg p-2.5 text-sm ${group.differences.includes('식사') ? 'bg-amber-50 text-amber-950' : 'bg-slate-50 text-slate-800'}`}>
-          <span className="mb-1 block text-xs text-slate-500">아침 · 점심 · 저녁 순서</span>
-          <span className="whitespace-pre-wrap break-words">{choice.row?.mealCellText || '등록된 식사 없음'}</span>
+      {differences.length ? <>
+        <div id={`${id}-differences`} className="location-choice-card__differences">
+          <p className="mb-2 text-xs font-bold text-amber-900">다른 내용</p>
+          <dl className="space-y-3">
+            {differences.map((difference) => <div key={difference.label}>
+              <dt className="mb-1 text-xs font-medium text-amber-800">{difference.label}</dt>
+              <dd className="whitespace-pre-wrap break-words text-base font-bold leading-6 text-slate-900">{difference.value}</dd>
+            </div>)}
+          </dl>
         </div>
-      </div>
-      <div>
-        <DifferenceLabel label="시간" differences={group.differences} />
-        <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{choice.row?.timeCellText || '등록된 시간 없음'}</p>
-      </div>
-      <div>
-        <DifferenceLabel label="일정" differences={group.differences} />
-        <p className="line-clamp-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{choice.row?.scheduleCellText || '등록된 일정 없음'}</p>
-        {choice.row?.scheduleCellText ? (
-          <details className="mt-1 text-sm">
-            <summary className="cursor-pointer py-1 text-blue-700">일정 전문 보기</summary>
-            <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 leading-6 text-slate-700">{choice.row.scheduleCellText}</p>
-          </details>
-        ) : null}
-      </div>
-      <div>
-        <DifferenceLabel label="숙박" differences={group.differences} />
-        <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{choice.row?.lodgingCellText || '등록된 숙박 없음'}</p>
-      </div>
-      <div>
-        <DifferenceLabel label="다음 목적지" differences={group.differences} />
-        <p className="break-words text-xs leading-5 text-slate-600">
-          {choice.isLastDay ? '마지막 일차' : !choice.nextLocations ? '연결 정보 확인 전' : nextNames.length ? `${nextNames.join(' · ')} (${choice.nextLocations.length}개 구성)` : '연결된 다음 목적지 없음'}
-        </p>
-      </div>
-      <button type="button" onClick={() => onSelect(choice.location)} aria-label={`${group.name} 구성 ${number} 선택`}
-        className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
-        이 구성 선택
-      </button>
+        <details className="location-choice-card__details">
+          <summary className="cursor-pointer py-3 text-sm font-medium text-blue-700">전체 내용 보기</summary>
+          <div className="pb-2"><ChoiceContents choice={choice} group={group} /></div>
+        </details>
+      </> : <ChoiceContents choice={choice} group={group} />}
     </article>
   );
 }
@@ -90,6 +81,8 @@ export function LocationChoicePicker({ choices, onSelect, dayLabel = '', context
   const visibleGroups = useMemo(() => filterLocationChoiceGroups(groups, query), [groups, query]);
   const activeGroup = visibleGroups.find((group) => group.key === activeKey) ?? visibleGroups[0];
   const fullGroup = activeGroup ? groups.find((group) => group.key === activeGroup.key) : undefined;
+  // Compare the entire place group, so searching for one variant does not hide its differences or renumber it.
+  const differenceDetails = useMemo(() => getChoiceDifferenceDetails(fullGroup?.choices ?? []), [fullGroup]);
   const resultCount = visibleGroups.reduce((count, group) => count + group.choices.length, 0);
   const title = `${dayLabel ? dayLabel + ' ' : ''}목적지 선택`;
 
@@ -176,9 +169,13 @@ export function LocationChoicePicker({ choices, onSelect, dayLabel = '', context
                 {activeGroup && fullGroup ? (
                   <>
                     <h3 className="mb-1 text-base font-bold">{activeGroup.name}</h3>
-                    <p className="mb-4 text-xs leading-5 text-slate-500">현재 날짜와 경로에 맞는 구성입니다. 선택하면 이 창이 닫히고 일정에 추가됩니다.</p>
+                    <p className="mb-3 text-sm leading-6 text-slate-600">원하는 <strong className="font-semibold text-blue-700">구성 카드를 누르면 바로 선택</strong>됩니다. 전체 내용 보기는 선택 없이 펼쳐집니다.</p>
+                    {fullGroup.choices.length > 1 ? <p className="mb-4 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+                      {fullGroup.differences.length ? '다른 내용만 노란 영역에 모았습니다. 공통 내용은 전체 내용 보기에서 확인하세요.' : '이 구성들은 표시되는 식사·시간·일정·숙박과 다음 목적지가 같습니다.'}
+                    </p> : null}
                     <div className="location-choice-dialog__cards">
-                      {activeGroup.choices.map((choice) => <ChoiceCard key={choice.location.id} choice={choice} group={fullGroup} onSelect={select} />)}
+                      {activeGroup.choices.map((choice) => <ChoiceCard key={choice.location.id} choice={choice} group={fullGroup}
+                        differences={differenceDetails.get(choice.location.id) ?? []} onSelect={select} />)}
                     </div>
                   </>
                 ) : <p className="py-8 text-sm text-slate-600">검색 결과가 없습니다. 장소 이름이나 다른 식사·일정으로 검색해 주세요.</p>}
