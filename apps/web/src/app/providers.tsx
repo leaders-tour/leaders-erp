@@ -4,31 +4,27 @@ import { AuthProvider, useAuth } from '../features/auth/context';
 import { createApolloClient } from '../lib/apollo';
 
 function ApolloAppProvider({ children }: PropsWithChildren): JSX.Element {
-  const { employee, ensureAccessToken, getAccessToken, status } = useAuth();
+  const { employee, ensureAccessToken, getAccessToken } = useAuth();
+  const sessionKey = employee?.id ?? null;
   const client = useMemo(
     () =>
       createApolloClient({
         ensureAccessToken,
         getAccessToken,
       }),
-    [ensureAccessToken, getAccessToken],
+    [ensureAccessToken, getAccessToken, sessionKey],
   );
-  const previousSessionKeyRef = useRef<string | null>(null);
+  const previousClientRef = useRef<typeof client | null>(null);
 
   useEffect(() => {
-    const sessionKey = employee?.id ?? status;
-    const previousSessionKey = previousSessionKeyRef.current;
-
-    if (
-      previousSessionKey &&
-      previousSessionKey !== 'loading' &&
-      sessionKey !== 'loading' &&
-      previousSessionKey !== sessionKey
-    ) {
-      void client.clearStore();
+    const previousClient = previousClientRef.current;
+    // Only clear the retired session. Clearing the current client here cancels
+    // queries started by screens that mounted during sign-in.
+    if (previousClient && previousClient !== client) {
+      void previousClient.clearStore();
     }
-    previousSessionKeyRef.current = sessionKey;
-  }, [client, employee?.id, status]);
+    previousClientRef.current = client;
+  }, [client]);
 
   return <ApolloProvider client={client}>{children}</ApolloProvider>;
 }
