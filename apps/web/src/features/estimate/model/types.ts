@@ -136,6 +136,7 @@ export interface EstimateTeamPricing {
 }
 
 export interface EstimateDocumentData {
+  firstDayMealNotice?: string;
   mode: EstimateSourceMode;
   isDraft: boolean;
   planTitle: string;
@@ -261,6 +262,7 @@ export interface EstimatePage1Editor {
 }
 
 export interface EstimatePage2Editor {
+  getSourceRow?: (mainRowIndex: number) => { scheduleCellText: string; timeCellText: string } | undefined;
   onMovementIntensityColorOverrideChange: (mainRowIndex: number, color: string | null) => void;
   onOverallMovementIntensityColorOverrideChange: (color: string | null) => void;
   onTimeCellTextChange?: (mainRowIndex: number, value: string) => void;

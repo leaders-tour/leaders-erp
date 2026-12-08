@@ -21,6 +21,7 @@ import {
   type SpecialMealSelectionValue,
   type SpecialMealRowContext,
   MEAL_SLOTS,
+  parseMealCellText,
   SPECIAL_MEAL_KINDS,
   getAssignmentsFromPlanRows,
   mealSlotToLabel,
@@ -80,14 +81,15 @@ function formatMealPlacementsSummary(list: SpecialMealSelectionValue[]): string 
 function getAllowedMealSlots(
   _specialMeal: SpecialMealKind,
   row: PlanRowForSpecialMeals | undefined,
-  _dayIndex: number,
+  dayIndex: number,
   _rules: SpecialMealDestinationRules,
 ): MealSlot[] {
   if (!row) {
     return [];
   }
 
-  return [...MEAL_SLOTS];
+  const meals = parseMealCellText(row.mealCellText);
+  return MEAL_SLOTS.filter(slot => !row.blockedMealSlots?.includes(slot) && (dayIndex !== 0 || meals[slot] !== 'X'));
 }
 
 export function SpecialMealsModal({

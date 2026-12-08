@@ -1,4 +1,5 @@
 import { buildMainPlanRowPhysicalIndexes, isMainPlanStopRow } from './plan-stop-row';
+import type { MealSlot } from './special-meals';
 
 export interface PlanRowSourceFields {
   rowType?: 'MAIN' | 'EXTERNAL_TRANSFER' | null;
@@ -16,6 +17,8 @@ export interface PlanRowSourceFields {
 }
 
 export interface PlanRowMergeFields extends PlanRowSourceFields {
+  keepImportedFirstDayMeals?: boolean;
+  reviewMealSlots?: MealSlot[];
   dateCellText?: string;
   destinationCellText?: string;
   timeCellText?: string;
@@ -114,14 +117,22 @@ export function mergeAutoRowsWithDirtyValues<T extends PlanRowMergeFields>(
   const mergedMainRows = autoRows.map((autoRow, mainIndex) => {
     const physicalIndex = mainPhysicalIndexes[mainIndex];
     const positionalCurrentRow = physicalIndex !== undefined ? current[physicalIndex] : undefined;
-    const currentRow =
-      currentMainRowBySource.get(getPlanRowSourceKey(autoRow)) ?? positionalCurrentRow;
+    const currentRow = isSamePlanRowSource(positionalCurrentRow, autoRow)
+      ? positionalCurrentRow
+      : currentMainRowBySource.get(getPlanRowSourceKey(autoRow));
 
     if (!currentRow || !isSamePlanRowSource(currentRow, autoRow)) {
       return autoRow;
     }
 
     const mergedRow = { ...autoRow };
+    if (currentRow.keepImportedFirstDayMeals) {
+      mergedRow.keepImportedFirstDayMeals = true;
+      mergedRow.reviewMealSlots = currentRow.reviewMealSlots;
+      mergedRow.mealCellText = currentRow.mealCellText;
+      mergedRow.scheduleCellText = currentRow.scheduleCellText;
+      mergedRow.timeCellText = currentRow.timeCellText;
+    }
     const sourceKey = getPlanRowSourceKey(currentRow);
     for (const field of PRESERVED_PLAN_ROW_FIELDS) {
       if (

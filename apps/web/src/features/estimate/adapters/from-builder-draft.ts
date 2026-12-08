@@ -1,6 +1,7 @@
 import { mergeLodgingSelectionDisplayLines } from '../../pricing/merge-lodging-selection-display';
 import { buildPricingViewBuckets, getPricingLineLabel } from '../../pricing/view-model';
 import { countMainPlanStopRows } from '../../plan/plan-stop-row';
+import { firstDayMealNotice, getFirstDayTourStart } from '../../plan/first-day-meals';
 import { formatVehicleAssignmentsForDisplay, resolveVehicleDisplayNote } from '@tour/validation';
 import { ESTIMATE_PAGE3_TITLE } from '../model/constants';
 import type { EstimateBuilderDraftSnapshot, EstimateDocumentData } from '../model/types';
@@ -23,6 +24,7 @@ export function fromBuilderDraft(snapshot: EstimateBuilderDraftSnapshot): Estima
 
   return {
     mode: 'draft',
+    firstDayMealNotice: firstDayMealNotice(getFirstDayTourStart(snapshot.travelStartDate, snapshot.transportGroups), snapshot.transportGroups, snapshot.planStops),
     isDraft: true,
     planTitle: snapshot.planTitle,
     page2Title: buildPage2Title(snapshot.regionName, countMainPlanStopRows(snapshot.planStops)),

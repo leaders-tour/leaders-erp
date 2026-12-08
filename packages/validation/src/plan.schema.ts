@@ -30,6 +30,16 @@ const dateTimeInputSchema = z.preprocess(
   z.string().datetime(),
 );
 
+const mealSlots = z.array(z.enum(['breakfast', 'lunch', 'dinner'])).max(3);
+const firstDaySourceSchema = z.object({
+  timeCellText: z.string(),
+  scheduleCellText: z.string(),
+  mealCellText: z.string(),
+  editedMealSlots: mealSlots,
+  reviewMealSlots: mealSlots.default([]),
+});
+export type FirstDaySource = z.infer<typeof firstDaySourceSchema>;
+
 export const planStopNestedSchema = z.object({
   rowType: z.enum(planStopRowTypes).default('MAIN'),
   segmentId: z.string().min(1).optional(),
@@ -48,6 +58,7 @@ export const planStopNestedSchema = z.object({
   scheduleCellText: z.string(),
   lodgingCellText: z.string(),
   mealCellText: z.string(),
+  firstDaySource: firstDaySourceSchema.nullish(),
 });
 
 export const extraLodgingInputSchema = z.object({

@@ -344,9 +344,12 @@ function EditableItineraryTextCell({
     );
   }
 
+  const editingSource = activeEditor?.kind === field &&
+    activeEditor.mainRowIndex === mainRowIndex && activeEditor.pageIndex === pageIndex ? editor.getSourceRow?.(mainRowIndex) : undefined;
+  const sourceText = field === 'time' ? editingSource?.timeCellText : editingSource?.scheduleCellText;
   return (
     <EstimatePage2InlineEditor
-      value={toEditableTextValue(value)}
+      value={sourceText ?? toEditableTextValue(value)}
       displayLines={displayLines}
       pairedLineStyle={pairedLineStyle}
       onFocus={() => onActivate({ kind: field, pageIndex, mainRowIndex })}
@@ -819,6 +822,7 @@ export function EstimatePage2({
             </div>
 
             <ul className="estimate-itinerary-footer">
+              {pageIndex === 0 && data.firstDayMealNotice && <li>{data.firstDayMealNotice}</li>}
               {ESTIMATE_PAGE2_FOOTER_NOTICES.map((notice) => (
                 <li key={notice}>{notice}</li>
               ))}

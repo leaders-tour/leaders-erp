@@ -1893,6 +1893,7 @@ model PlanStop {
   scheduleCellText                 String          @db.Text
   lodgingCellText                  String          @db.Text
   mealCellText                     String          @db.Text
+  firstDaySource                   Json?
   movementIntensityColorOverride   String? @db.VarChar(7)
 
   planVersion                    PlanVersion                     @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
