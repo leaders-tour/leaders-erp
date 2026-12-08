@@ -5,6 +5,7 @@ import { publishedTotalsFromPlanVersionPricing } from '../../pricing/published-p
 import { buildPricingViewBuckets, getPricingLineLabel } from '../../pricing/view-model';
 import type { PlanVersionDetail } from '../../plan/hooks';
 import { countMainPlanStopRows } from '../../plan/plan-stop-row';
+import { firstDayMealNotice, getFirstDayTourStart } from '../../plan/first-day-meals';
 import { ESTIMATE_PAGE3_TITLE, ESTIMATE_VALIDITY_DAYS } from '../model/constants';
 import type { EstimateDocumentData, EstimateSecurityDepositScope } from '../model/types';
 import { normalizeEstimateGuideImagesPerPage, normalizeEstimateGuidePageSplits } from '../utils/guide-layout';
@@ -59,6 +60,8 @@ export function fromVersion(version: PlanVersionDetail): EstimateDocumentData {
 
   return {
     mode: 'version',
+    firstDayMealNotice: meta && version.planStops.some(row => row.firstDaySource)
+      ? firstDayMealNotice(getFirstDayTourStart(meta.travelStartDate, transportGroups), transportGroups, version.planStops) : undefined,
     isDraft: false,
     planTitle: version.plan.title,
     page2Title: buildPage2Title(regionSetName, countMainPlanStopRows(version.planStops)),

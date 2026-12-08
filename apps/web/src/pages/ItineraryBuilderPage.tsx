@@ -103,10 +103,17 @@ import { SpecialMealsModal } from '../features/plan/components/SpecialMealsModal
 import { TransportTeamHeadcountModal } from '../features/plan/components/TransportTeamHeadcountModal';
 import { adjustLastDayMealCellText } from '../features/plan/last-day-plan';
 import {
+  applyFirstDayPickupMeals, captureFirstDaySource, excludedOnTourDay, firstDayMealNotice, getFirstDayTourStart, isFirstDayMealExcluded,
+  legacyMealReviewSlots, mergeMealCellEdits,
+} from '../features/plan/first-day-meals';
+import {
   getAssignmentsFromPlanRows,
   parseMealCellText,
   toMealCellText,
   type MealCellFields,
+  type MealSlot,
+  MEAL_SLOTS,
+  mealSlotToLabel,
 } from '../features/plan/special-meals';
 import {
   buildExternalTransferDirectionText,
@@ -269,6 +276,8 @@ interface EventOptionRow {
 }
 
 interface PlanRow extends PlanStopRowBase {
+  keepImportedFirstDayMeals?: boolean;
+  reviewMealSlots?: MealSlot[];
   segmentId?: string;
   segmentVersionId?: string;
   overnightStayId?: string;
@@ -1153,6 +1162,8 @@ function arePlanRowsEqual(left: PlanRow[], right: PlanRow[]): boolean {
       row.overnightStayId === other.overnightStayId &&
       row.overnightStayDayOrder === other.overnightStayDayOrder &&
       row.rowType === other.rowType &&
+      row.keepImportedFirstDayMeals === other.keepImportedFirstDayMeals &&
+      row.reviewMealSlots === other.reviewMealSlots &&
       row.locationId === other.locationId &&
       row.locationVersionId === other.locationVersionId &&
       row.movementIntensity === other.movementIntensity &&
@@ -2631,6 +2642,8 @@ function templateUsesEarlyFirstDay(input: {
 
 function buildDefaultLodgingRow(input: {
   rowType?: PlanStopRowType;
+  keepImportedFirstDayMeals?: boolean;
+  reviewMealSlots?: MealSlot[];
   segmentId?: string;
   segmentVersionId?: string;
   overnightStayId?: string;
@@ -2653,6 +2666,8 @@ function buildDefaultLodgingRow(input: {
 }): PlanRow {
   return {
     rowType: input.rowType ?? 'MAIN',
+    keepImportedFirstDayMeals: input.keepImportedFirstDayMeals,
+    reviewMealSlots: input.reviewMealSlots,
     segmentId: input.segmentId,
     segmentVersionId: input.segmentVersionId,
     overnightStayId: input.overnightStayId,
@@ -2834,7 +2849,8 @@ export function ItineraryBuilderPage(): JSX.Element {
 
   const [selectedRoute, setSelectedRoute] = useState<RouteSelection[]>([]);
   const [isMultiDayBlockSectionOpen, setIsMultiDayBlockSectionOpen] = useState<boolean>(false);
-  const [planRows, setPlanRows] = useState<PlanRow[]>([]);
+  const [unmaskedPlanRows, setPlanRows] = useState<PlanRow[]>([]);
+  const [editingScheduleCell, setEditingScheduleCell] = useState<{ row: number; field: 'timeCellText' | 'scheduleCellText' } | null>(null);
   const [extraLodgingCounts, setExtraLodgingCounts] = useState<number[]>(
     Array.from({ length: 6 }, () => 0),
   );
@@ -3371,9 +3387,15 @@ export function ItineraryBuilderPage(): JSX.Element {
       meta.lodgingSelections.map((selection) => [selection.dayIndex, selection] as const),
     );
     let mainDayIndex = 0;
+    // Older versions were projected using their first listed team.
+    const legacyStart = getFirstDayTourStart(meta.travelStartDate, hydratedTransportGroups.slice(0, 1));
     const hydratedPlanRows = parentVersion.planStops.map((stop) => {
+      const source = stop.firstDaySource;
       const nextRow = buildDefaultLodgingRow({
         rowType: stop.rowType ?? 'MAIN',
+        keepImportedFirstDayMeals: stop === firstStop || Boolean(source) || undefined,
+        reviewMealSlots: stop === firstStop
+          ? source?.reviewMealSlots ?? legacyMealReviewSlots(stop.mealCellText, legacyStart) : undefined,
         segmentId: stop.segmentId ?? undefined,
         segmentVersionId: stop.segmentVersionId ?? undefined,
         overnightStayId: stop.multiDayBlockId ?? undefined,
@@ -3388,14 +3410,17 @@ export function ItineraryBuilderPage(): JSX.Element {
         movementIntensityColorOverride: stop.movementIntensityColorOverride ?? null,
         dateCellText: stop.dateCellText,
         destinationCellText: stop.destinationCellText,
-        timeCellText: stop.timeCellText,
-        scheduleCellText: stop.scheduleCellText,
-        mealCellText: stop.mealCellText,
+        timeCellText: source?.timeCellText ?? stop.timeCellText,
+        scheduleCellText: source?.scheduleCellText ?? stop.scheduleCellText,
+        mealCellText: source?.mealCellText ?? stop.mealCellText,
         baseLodgingName: '',
         lodgingCellText: stop.lodgingCellText,
       });
       if (nextRow.rowType === 'EXTERNAL_TRANSFER') {
         return nextRow;
+      }
+      for (const slot of source?.editedMealSlots ?? []) {
+        dirtyPlanRowFieldKeysRef.current.add(getDirtyPlanRowFieldKey(getPlanRowSourceKey(nextRow), 'mealCellText.' + slot));
       }
       mainDayIndex += 1;
       const selection = lodgingSelectionByDayIndex.get(mainDayIndex);
@@ -3650,6 +3675,18 @@ export function ItineraryBuilderPage(): JSX.Element {
     [filteredLocations],
   );
 
+  const tourStart = useMemo(() => getFirstDayTourStart(travelStartDate, transportGroups), [travelStartDate, transportGroups]);
+  const mealPickupTime = tourStart.pickupTime;
+  const afterFirstDay = tourStart.status === 'after-first-day';
+  const useEarlyMealSet = variantType === VariantType.Early || variantType === VariantType.EarlyExtend;
+  const firstDayMeals = useMemo(() => ({
+    pickupTime: mealPickupTime, afterFirstDay, tourStart, versions: allLocationVersionById, useEarlyMealSet,
+  }), [mealPickupTime, afterFirstDay, tourStart, allLocationVersionById, useEarlyMealSet]);
+  const planRows = useMemo(() => applyFirstDayPickupMeals(unmaskedPlanRows, firstDayMeals, (row, slot) =>
+    row.reviewMealSlots?.includes(slot) || dirtyPlanRowFieldKeysRef.current.has(getDirtyPlanRowFieldKey(getPlanRowSourceKey(row), `mealCellText.${slot}`)),
+  ), [unmaskedPlanRows, firstDayMeals]);
+  const pickupMealNotice = useMemo(() => firstDayMealNotice(tourStart, transportGroups, planRows), [tourStart, transportGroups, planRows]);
+
   const firstDayOptions = useMemo(
     () => buildFirstDayOptions(firstDayScopedLocations),
     [firstDayScopedLocations],
@@ -3694,18 +3731,12 @@ export function ItineraryBuilderPage(): JSX.Element {
     [filteredOvernightStays, selectedRoute, totalDays],
   );
 
+  const firstDayTimeOverride = useEarlyMealSet && tourStart.status === 'confirmed' ? mealPickupTime : undefined;
+  const routeDropDate = transportGroups[0]?.dropDate?.trim() ?? '';
+  const routeDropTime = transportGroups[0]?.dropTime?.trim() ?? '';
+  const routeFlightOutTime = transportGroups[0]?.flightOutTime?.trim() ?? '';
   const buildAutoRowsForRoute = useCallback(
     (route: RouteSelection[]): PlanRow[] => {
-      const firstPickupTime = transportGroups[0]?.pickupTime?.trim() ?? '';
-      const dropDate = transportGroups[0]?.dropDate?.trim() ?? '';
-      const dropTime = transportGroups[0]?.dropTime?.trim() ?? '';
-      const flightOutTime = transportGroups[0]?.flightOutTime?.trim() ?? '';
-      const firstDayTimeOverride =
-        (variantType === VariantType.Early || variantType === VariantType.EarlyExtend) &&
-        firstPickupTime
-          ? firstPickupTime
-          : undefined;
-
       const baseRows = buildAutoRowsFromRoute({
         selectedRoute: route,
         filteredSegments,
@@ -3716,7 +3747,7 @@ export function ItineraryBuilderPage(): JSX.Element {
         totalDays,
         variantType,
         travelStartDate,
-        flightOutTime,
+        flightOutTime: routeFlightOutTime,
         firstDayTimeOverride,
       }).map((row) => ({
         ...row,
@@ -3726,9 +3757,9 @@ export function ItineraryBuilderPage(): JSX.Element {
       }));
       return applyLastDayAutoRowAdjustments(baseRows, {
         travelEndDate,
-        dropDate,
-        dropTime,
-        flightOutTime,
+        dropDate: routeDropDate,
+        dropTime: routeDropTime,
+        flightOutTime: routeFlightOutTime,
       });
     },
     [
@@ -3738,7 +3769,10 @@ export function ItineraryBuilderPage(): JSX.Element {
       locationById,
       locationVersionById,
       totalDays,
-      transportGroups,
+      firstDayTimeOverride,
+      routeDropDate,
+      routeDropTime,
+      routeFlightOutTime,
       travelStartDate,
       travelEndDate,
       variantType,
@@ -3753,7 +3787,7 @@ export function ItineraryBuilderPage(): JSX.Element {
       connections: filteredOvernightStayConnections,
       regionNames: new Map((regionsFirstDayData?.regions ?? []).map((region) => [region.id, region.name])),
       totalDays,
-      buildRows: buildAutoRowsForRoute,
+      buildRows: (route) => applyFirstDayPickupMeals(buildAutoRowsForRoute(route), firstDayMeals),
       getNextLocations: (route) => buildNextOptions({
         filteredLocations,
         filteredSegments,
@@ -3769,7 +3803,7 @@ export function ItineraryBuilderPage(): JSX.Element {
     [
       selectedRoute, firstDayOptions, nextOptions, filteredSegments,
       filteredOvernightStayConnections, regionsFirstDayData, totalDays,
-      buildAutoRowsForRoute, filteredLocations, variantType, travelStartDate,
+      buildAutoRowsForRoute, firstDayMeals, filteredLocations, variantType, travelStartDate,
     ],
   );
 
@@ -4394,7 +4428,7 @@ export function ItineraryBuilderPage(): JSX.Element {
   useEffect(() => {
     const elements = document.querySelectorAll<HTMLTextAreaElement>('[data-plan-cell="true"]');
     elements.forEach((element) => autoResizeTextarea(element));
-  }, [planRows]);
+  }, [planRows, editingScheduleCell]);
 
   useEffect(() => {
     if (!hasValidContext || createdId) {
@@ -4486,15 +4520,25 @@ export function ItineraryBuilderPage(): JSX.Element {
     vehicleAssignments,
   ]);
 
+  const markMealSlotEdited = (row: PlanRow, slot: MealSlot): void => {
+    dirtyPlanRowFieldKeysRef.current.add(getDirtyPlanRowFieldKey(getPlanRowSourceKey(row), `mealCellText.${slot}`));
+    markPlanRowFieldDirty(dirtyPlanRowFieldKeysRef.current, row, 'mealCellText');
+  };
+
   const updateCell = (rowIndex: number, field: keyof PlanRow, value: string): void => {
     setPlanRows((prev) => {
       const row = prev[rowIndex];
       if (!row) {
         return prev;
       }
+      const mainDay = buildMainPlanRowPhysicalIndexes(prev).indexOf(rowIndex);
+      const nextValue = field === 'mealCellText' && mainDay >= 0 && mainDay <= (tourStart.joinDayIndex ?? 0)
+        ? mergeMealCellEdits(row.mealCellText, planRows[rowIndex]?.mealCellText ?? row.mealCellText, value,
+          (slot) => markMealSlotEdited(row, slot), slot => !excludedOnTourDay(tourStart, mainDay, slot))
+        : value;
       markPlanRowFieldDirty(dirtyPlanRowFieldKeysRef.current, row, field as PreservedPlanRowField);
       return prev.map((currentRow, index) =>
-        index === rowIndex ? { ...currentRow, [field]: value } : currentRow,
+        index === rowIndex ? { ...currentRow, [field]: nextValue } : currentRow,
       );
     });
   };
@@ -4564,7 +4608,7 @@ export function ItineraryBuilderPage(): JSX.Element {
       if (!row) {
         return prev;
       }
-      markPlanRowFieldDirty(dirtyPlanRowFieldKeysRef.current, row, 'mealCellText');
+      markMealSlotEdited(row, field);
       return prev.map((currentRow, index) => {
         if (index !== rowIndex) {
           return currentRow;
@@ -4672,9 +4716,19 @@ export function ItineraryBuilderPage(): JSX.Element {
         : (lodgingUpgradeRows.find((row) => row.planRowIndex === lodgingSelectionModalState.rowIndex) ?? null),
     [lodgingSelectionModalState.rowIndex, lodgingUpgradeRows],
   );
+  const firstDayIndex = unmaskedPlanRows.findIndex(isMainPlanStopRow);
+  const firstDaySource = unmaskedPlanRows[firstDayIndex];
+  const savedFirstDaySource = useMemo(() => firstDaySource && captureFirstDaySource(firstDaySource,
+    MEAL_SLOTS.filter(slot => dirtyPlanRowFieldKeysRef.current.has(
+      getDirtyPlanRowFieldKey(getPlanRowSourceKey(firstDaySource), 'mealCellText.' + slot))),
+    firstDaySource.reviewMealSlots,
+  ), [firstDaySource]);
   const planStopInputs = useMemo(
     () =>
-      planRows.map((row) => ({
+      planRows.map((row, i) => ({
+        firstDaySource: i === firstDayIndex ? savedFirstDaySource :
+          isMainPlanStopRow(row) && (row !== unmaskedPlanRows[i] || unmaskedPlanRows[i]?.keepImportedFirstDayMeals)
+            ? captureFirstDaySource(unmaskedPlanRows[i]!, []) : undefined,
         rowType: row.rowType,
         segmentId: row.segmentId,
         segmentVersionId: row.segmentVersionId,
@@ -4695,7 +4749,7 @@ export function ItineraryBuilderPage(): JSX.Element {
         lodgingCellText: row.lodgingCellText,
         mealCellText: row.mealCellText,
       })),
-    [planRows],
+    [planRows, unmaskedPlanRows, firstDayIndex, savedFirstDaySource],
   );
   const normalizedExternalTransfers = useMemo(
     () => normalizeExternalTransfers(externalTransfers),
@@ -4712,6 +4766,7 @@ export function ItineraryBuilderPage(): JSX.Element {
         const overnightStayDayOrder =
           'overnightStayDayOrder' in row ? row.overnightStayDayOrder : undefined;
         return {
+          firstDaySource: 'firstDaySource' in row ? row.firstDaySource : undefined,
           rowType: row.rowType,
           segmentId: 'segmentId' in row ? row.segmentId ?? undefined : undefined,
           segmentVersionId: 'segmentVersionId' in row ? row.segmentVersionId ?? undefined : undefined,
@@ -4747,6 +4802,10 @@ export function ItineraryBuilderPage(): JSX.Element {
     () => buildMainPlanRowPhysicalIndexes(planRows),
     [planRows],
   );
+  const firstDayDisplay = planRows[firstDayIndex];
+  const adjustedFirstDaySource = firstDaySource && firstDayDisplay &&
+    (firstDaySource.scheduleCellText !== firstDayDisplay.scheduleCellText || firstDaySource.timeCellText !== firstDayDisplay.timeCellText)
+    ? firstDaySource : undefined;
   const displayPlanRows = useMemo(() => {
     let mainRowIndex = 0;
     return buildMergedPlanStops(planRows, normalizedExternalTransfers, transportGroups).map((row) => {
@@ -4824,6 +4883,7 @@ export function ItineraryBuilderPage(): JSX.Element {
     setPlanRows(
       orderedStops.map((stop) =>
         buildDefaultLodgingRow({
+          keepImportedFirstDayMeals: stop.dayIndex === 1 || undefined,
           segmentId: stop.segmentId ?? undefined,
           segmentVersionId: stop.segmentVersionId ?? undefined,
           overnightStayId: stop.overnightStayId ?? undefined,
@@ -5795,6 +5855,7 @@ export function ItineraryBuilderPage(): JSX.Element {
     onRemarkTextChange: setRemark,
   };
   const previewPage2Editor: EstimatePage2Editor = {
+    getSourceRow: index => unmaskedPlanRows[mainPlanRowPhysicalIndexes[index] ?? -1],
     onMovementIntensityColorOverrideChange: (mainRowIndex, color) => {
       updateMovementIntensityColorOverride(
         resolveMainPlanRowPhysicalIndex(planRows, mainRowIndex),
@@ -6936,6 +6997,9 @@ export function ItineraryBuilderPage(): JSX.Element {
                   </span>
                   <span>항공 및 이동</span>
                 </h2>
+                {pickupMealNotice && (
+                  <p className="mt-2 text-sm text-slate-700" aria-live="polite">{pickupMealNotice}</p>
+                )}
                 <div className="mt-5 grid gap-5 [&>*+*]:border-t [&>*+*]:border-slate-200 [&>*+*]:pt-5">
                   <div className="grid gap-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -8894,6 +8958,18 @@ export function ItineraryBuilderPage(): JSX.Element {
                   입력으로 편집됩니다. 기간외 픽드랍 행은 견적서 출력 문구만 직접 수정할 수 있으며,
                   픽드랍 원본 정보는 위 설정에서 관리됩니다.
                 </p>
+                {adjustedFirstDaySource && (
+                  <p className="mt-1 text-xs text-slate-600">
+                    첫날 식사 문구를 출발 조건에 맞췄습니다. 첫날 시간·일정 칸을 누르면 전체 원문을 편집할 수 있습니다.
+                  </p>
+                )}
+                {savedFirstDaySource?.reviewMealSlots.some(slot => !isFirstDayMealExcluded(slot, mealPickupTime, afterFirstDay)) && (
+                  <p className="mt-1 text-sm text-amber-800">
+                    이전 견적에는 제외 전 메뉴가 없습니다. 예약 내역에서{' '}
+                    {savedFirstDaySource.reviewMealSlots.filter(slot => !isFirstDayMealExcluded(slot, mealPickupTime, afterFirstDay)).map(mealSlotToLabel).join('·')}
+                    {' '}식사와 일정 문구를 확인해 주세요.
+                  </p>
+                )}
               </div>
 
               <div className="overflow-auto">
@@ -9016,7 +9092,9 @@ export function ItineraryBuilderPage(): JSX.Element {
                           <Td>
                             <div className="space-y-1">
                               <textarea
-                                value={row.timeCellText}
+                                value={planRowIndex !== null && editingScheduleCell?.row === planRowIndex && editingScheduleCell.field === 'timeCellText' ? unmaskedPlanRows[planRowIndex]?.timeCellText ?? row.timeCellText : row.timeCellText}
+                                onFocus={() => { if (planRowIndex !== null) setEditingScheduleCell({row: planRowIndex, field: 'timeCellText'}); }}
+                                onBlur={() => setEditingScheduleCell(null)}
                                 onChange={(event) => {
                                   if (externalTransferIndex !== null) {
                                     updateExternalTransferCell(
@@ -9045,7 +9123,9 @@ export function ItineraryBuilderPage(): JSX.Element {
                           </Td>
                           <Td>
                             <textarea
-                              value={row.scheduleCellText}
+                              value={planRowIndex !== null && editingScheduleCell?.row === planRowIndex && editingScheduleCell.field === 'scheduleCellText' ? unmaskedPlanRows[planRowIndex]?.scheduleCellText ?? row.scheduleCellText : row.scheduleCellText}
+                              onFocus={() => { if (planRowIndex !== null) setEditingScheduleCell({row: planRowIndex, field: 'scheduleCellText'}); }}
+                              onBlur={() => setEditingScheduleCell(null)}
                               onChange={(event) => {
                                 if (externalTransferIndex !== null) {
                                   updateExternalTransferCell(
@@ -9194,6 +9274,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                       <input
                                         type="text"
                                         value={mealValue}
+                                        disabled={mainRowIndex !== null && excludedOnTourDay(tourStart, mainRowIndex, field)}
                                         onChange={(event) => {
                                           if (planRowIndex === null) {
                                             return;
@@ -9209,6 +9290,7 @@ export function ItineraryBuilderPage(): JSX.Element {
                                       />
                                       <button
                                         type="button"
+                                        disabled={mainRowIndex !== null && excludedOnTourDay(tourStart, mainRowIndex, field)}
                                         onClick={() => {
                                           if (planRowIndex === null) {
                                             return;
@@ -9641,7 +9723,8 @@ export function ItineraryBuilderPage(): JSX.Element {
           open={specialMealsModalState.open}
           rows={planRows
             .filter((r) => isMainPlanStopRow(r))
-            .map((r) => ({
+            .map((r, day) => ({
+              blockedMealSlots: MEAL_SLOTS.filter(slot => excludedOnTourDay(tourStart, day, slot)),
               mealCellText: r.mealCellText,
               destinationCellText: r.destinationCellText,
               scheduleCellText: r.scheduleCellText,
@@ -9652,18 +9735,19 @@ export function ItineraryBuilderPage(): JSX.Element {
             const mainIndices = planRows
               .map((r, i) => (isMainPlanStopRow(r) ? i : -1))
               .filter((i) => i >= 0);
-            mainIndices.forEach((rowIndex) => {
-              const row = planRows[rowIndex];
-              if (row) {
-                markPlanRowFieldDirty(dirtyPlanRowFieldKeysRef.current, row, 'mealCellText');
-              }
-            });
             setPlanRows((prev) =>
               prev.map((row, i) => {
                 const j = mainIndices.indexOf(i);
                 if (j < 0) return row;
                 const updated = updatedRows[j];
-                return updated ? { ...row, mealCellText: updated.mealCellText } : row;
+                if (!updated) return row;
+                if (j > (tourStart.joinDayIndex ?? 0)) {
+                  markPlanRowFieldDirty(dirtyPlanRowFieldKeysRef.current, row, 'mealCellText');
+                  return { ...row, mealCellText: updated.mealCellText };
+                }
+                const mealCellText = mergeMealCellEdits(row.mealCellText, planRows[i]!.mealCellText,
+                  updated.mealCellText, (slot) => markMealSlotEdited(row, slot));
+                return mealCellText === row.mealCellText ? row : { ...row, mealCellText };
               }),
             );
           }}

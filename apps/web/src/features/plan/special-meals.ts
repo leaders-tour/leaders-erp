@@ -61,6 +61,10 @@ export interface MealCellFields {
 }
 
 export function parseMealCellText(value: string | null | undefined): MealCellFields {
+  const lines = (value ?? '').split(/\r?\n/);
+  if (lines.length === 3 && !lines.some(line => /^\s*(아침|점심|저녁)/.test(line))) {
+    return { breakfast: lines[0]!.trim(), lunch: lines[1]!.trim(), dinner: lines[2]!.trim() };
+  }
   const result: MealCellFields = {
     breakfast: '',
     lunch: '',
@@ -139,6 +143,7 @@ export function createEmptySpecialMealSelectionMap(): SpecialMealSelectionMap {
 }
 
 export interface PlanRowForSpecialMeals {
+  blockedMealSlots?: MealSlot[];
   mealCellText: string;
   destinationCellText?: string | null;
   scheduleCellText?: string | null;

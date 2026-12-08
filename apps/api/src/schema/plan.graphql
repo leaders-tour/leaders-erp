@@ -779,6 +779,22 @@ enum PlanStopRowType {
   EXTERNAL_TRANSFER
 }
 
+type FirstDaySource {
+  timeCellText: String!
+  scheduleCellText: String!
+  mealCellText: String!
+  editedMealSlots: [String!]!
+  reviewMealSlots: [String!]!
+}
+
+input FirstDaySourceInput {
+  timeCellText: String!
+  scheduleCellText: String!
+  mealCellText: String!
+  editedMealSlots: [String!]!
+  reviewMealSlots: [String!]!
+}
+
 type PlanStop {
   id: ID!
   planVersionId: String!
@@ -801,6 +817,7 @@ type PlanStop {
   scheduleCellText: String!
   lodgingCellText: String!
   mealCellText: String!
+  firstDaySource: FirstDaySource
   createdAt: DateTime!
   updatedAt: DateTime!
 }
@@ -823,6 +840,7 @@ input PlanStopNestedInput {
   scheduleCellText: String!
   lodgingCellText: String!
   mealCellText: String!
+  firstDaySource: FirstDaySourceInput
 }
 
 input UserCreateInput {

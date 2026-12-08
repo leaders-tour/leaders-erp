@@ -1,4 +1,5 @@
 import { gql, useMutation, useQuery, type ApolloClient } from '@apollo/client';
+import type { FirstDaySource } from '@tour/validation';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/context';
 import { CONFIRMED_TRIP_QUERY, type TourListRentalItem } from '../confirmed-trip/hooks';
@@ -560,6 +561,7 @@ export interface PlanVersionDetail extends PlanVersionRow {
     movementIntensity?: 'LEVEL_1' | 'LEVEL_2' | 'LEVEL_3' | 'LEVEL_4' | 'LEVEL_5' | null;
     movementIntensityColorOverride?: string | null;
     destinationMovementIntensityColorOverride?: string | null;
+    firstDaySource?: FirstDaySource | null;
     timeCellText: string;
     scheduleCellText: string;
     lodgingCellText: string;
@@ -1000,6 +1002,7 @@ const PLAN_VERSION_DETAIL_QUERY = gql`
         movementIntensity
         movementIntensityColorOverride
         destinationMovementIntensityColorOverride
+        firstDaySource { timeCellText scheduleCellText mealCellText editedMealSlots reviewMealSlots }
         timeCellText
         scheduleCellText
         lodgingCellText
